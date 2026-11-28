@@ -2060,6 +2060,10 @@
         .feed-post-tagged-chip { background: rgba(var(--primary-rgb), 0.1); color: var(--primary-blue); font-size: 12.5px; font-weight: 600; padding: 3px 10px; border-radius: 50px; cursor: pointer; transition: background 0.15s ease; }
         .feed-post-tagged-chip:hover { background: rgba(var(--primary-rgb), 0.18); }
         .feed-post-tagged-chip:active { transform: scale(0.96); }
+        .feed-post-tagged-chip { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .feed-post-tagged-more { background: var(--bg-hover); color: var(--text-secondary); font-size: 12.5px; font-weight: 700; padding: 3px 10px; border-radius: 50px; cursor: pointer; white-space: nowrap; transition: background 0.15s ease; }
+        .feed-post-tagged-more:active { transform: scale(0.96); }
+        .tagged-list-count { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-left: 6px; }
         /* Hashtags stay a fixed blue in every theme (light/dark/glass/neumorphic/black-accent)
            rather than following --primary-blue, which is black/graphite in this app's themes —
            using it here made hashtags blend in instead of standing out. */
@@ -9612,6 +9616,16 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                 <button type="button" id="btn-delete-shop-item" class="btn-pill" style="display:none; background: var(--bg-alt); color:var(--danger-red); border:none;">Delete</button>
                 <button type="button" id="btn-submit-shop-item" class="btn-pill" style="flex:1; background: var(--gradient-brand); color:#fff; border:none;">Save Item</button>
             </div>
+        </div>
+    </div>
+
+    <div id="tagged-list-sheet-overlay" class="bottom-sheet-overlay">
+        <div class="bottom-sheet" style="max-height: 82vh; display:flex; flex-direction:column; padding: 12px 0 0;">
+            <div class="notif-sheet-header">
+                <h3 style="margin:0; font-size:16px;">Tagged people<span id="tagged-list-count" class="tagged-list-count"></span></h3>
+                <svg id="btn-close-tagged-list-sheet" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="cursor:pointer;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </div>
+            <div id="tagged-list-body" style="flex:1; overflow-y:auto; padding: 8px 20px 24px;"></div>
         </div>
     </div>
 
@@ -26081,11 +26095,13 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                     <span>${escapeHtmlForPost(post.adCta || 'Learn More')}</span>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
                 </a>`) : '';
+            const TAGGED_PREVIEW_COUNT = 3; // show a few names inline, the rest open in a sheet
             const taggedUids = post.mentions ? Object.keys(post.mentions).filter(uid => uid !== post.uid) : [];
             const taggedHtml = taggedUids.length ? `
                 <div class="feed-post-tagged-row">
                     <span class="feed-post-tagged-label">with</span>
-                    ${taggedUids.map(uid => `<span class="feed-post-tagged-chip" data-tagged-uid="${uid}"></span>`).join('')}
+                    ${taggedUids.slice(0, TAGGED_PREVIEW_COUNT).map(uid => `<span class="feed-post-tagged-chip" data-tagged-uid="${uid}"></span>`).join('')}
+                    ${taggedUids.length > TAGGED_PREVIEW_COUNT ? `<span class="feed-post-tagged-more" data-tagged-all="${taggedUids.join(',')}">+${taggedUids.length - TAGGED_PREVIEW_COUNT} more</span>` : ''}
                 </div>` : '';
             const menuBtnHtml = `
                 <button type="button" class="feed-post-menu-btn">
@@ -26224,6 +26240,12 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                     e.stopPropagation();
                     pauseAllFeedMedia();
                     openUserProfileSheet(uid);
+                });
+            });
+            card.querySelectorAll('.feed-post-tagged-more').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    openTaggedListSheet((btn.dataset.taggedAll || '').split(',').filter(Boolean));
                 });
             });
 
@@ -28792,6 +28814,39 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             searchInput.value = '';
             renderTagPeopleList('');
             document.getElementById('tag-people-sheet-overlay').classList.add('active');
+        }
+
+        // Full list of people tagged on a post (the post only shows the first few inline).
+        function openTaggedListSheet(uids) {
+            const body = document.getElementById('tagged-list-body');
+            document.getElementById('tagged-list-count').textContent = uids.length ? `(${uids.length})` : '';
+            const render = () => {
+                body.innerHTML = '';
+                uids.forEach((uid) => {
+                    const u = cachedUsers[uid] || {};
+                    const item = document.createElement('div');
+                    item.className = 'tag-people-item';
+                    item.innerHTML = `
+                        ${feedAvatarHtml(u)}
+                        <div class="tag-people-item-body">
+                            <div class="tag-people-item-name"></div>
+                            <div class="tag-people-item-username"></div>
+                        </div>`;
+                    item.querySelector('.tag-people-item-name').innerHTML = escapeHtmlForPost(u.name || 'User') + verifiedBadgeFor(uid, uid === AI_UID);
+                    item.querySelector('.tag-people-item-username').textContent = u.username ? '@' + u.username : '';
+                    item.addEventListener('click', () => {
+                        closeTaggedListSheet();
+                        openUserProfileSheet(uid);
+                    });
+                    body.appendChild(item);
+                });
+            };
+            render();
+            document.getElementById('tagged-list-sheet-overlay').classList.add('active');
+            loadUsers(uids).then((changed) => { if (changed) render(); });
+        }
+        function closeTaggedListSheet() {
+            document.getElementById('tagged-list-sheet-overlay').classList.remove('active');
         }
 
         function closeTagPeopleSheet() {
@@ -31563,6 +31618,10 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
 
         document.getElementById('feed-composer-tag-btn').addEventListener('click', openTagPeopleSheet);
         document.getElementById('feed-composer-gif-btn').addEventListener('click', () => openGifPickerSheet('post'));
+        document.getElementById('btn-close-tagged-list-sheet').addEventListener('click', closeTaggedListSheet);
+        document.getElementById('tagged-list-sheet-overlay').addEventListener('click', (e) => {
+            if (e.target.id === 'tagged-list-sheet-overlay') closeTaggedListSheet();
+        });
         document.getElementById('btn-close-tag-people-sheet').addEventListener('click', closeTagPeopleSheet);
         document.getElementById('btn-done-tagging').addEventListener('click', closeTagPeopleSheet);
         document.getElementById('tag-people-sheet-overlay').addEventListener('click', (e) => {

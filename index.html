@@ -12661,12 +12661,13 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                 <div id="tab-search" class="tab-content">
                     <div class="chat-header-area search-tab-header">
                         <div class="search-tab-header-row">
+                            <button type="button" class="sp-back-btn" id="sp-back-btn" aria-label="Back" title="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg></button>
                             <div class="profile-btn header-profile-btn x-search-avatar" data-profile-trigger title="View Profile"></div>
                             <div class="search-box search-tab-box">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                                     <input type="search" id="search-discover" placeholder="Search" autocomplete="off" name="haba-search-discover" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')">
                             </div>
-                            <button type="button" class="x-search-gear" id="x-search-gear" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></button>
+                            <button type="button" class="x-search-gear" id="x-search-gear" aria-label="Filters and settings" title="Filters and settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"></rect><line x1="9" y1="7" x2="9" y2="17"></line><line x1="15" y1="7" x2="15" y2="17"></line><line x1="6.5" y1="10.5" x2="11.5" y2="10.5"></line><line x1="12.5" y1="13.5" x2="17.5" y2="13.5"></line></svg></button>
                         </div>
                     </div>
                     <div class="explore-tabs-bar" id="explore-tabs-bar">
@@ -12685,6 +12686,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                              renderAdsBannerRow / onSearchTabEntered. -->
                         <div id="search-recent-section" style="display:none;"></div>
 <div class="explore-panel active" id="explore-panel-explore">
+                        <div id="search-people-list"></div>
                         <div class="ads-banner-section" id="ads-banner-section" style="display:none;">
                             <div class="ads-banner-scroll" id="ads-banner-scroll"></div>
                             <div class="ads-banner-dots" id="ads-banner-dots"></div>
@@ -20723,8 +20725,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             }
             const whyAdInlineEl = card.querySelector('.feed-post-why-ad-inline');
             if (whyAdInlineEl) whyAdInlineEl.style.display = (card.dataset.isAd === '1') ? '' : 'none';
-            const adFooterNameEl = card.querySelector('.feed-post-ad-card-footer-name');
-            if (adFooterNameEl) adFooterNameEl.textContent = displayName;
+            card.querySelectorAll('.feed-post-ad-card-footer-name').forEach(el => { el.textContent = displayName; });
             const usernameEl = card.querySelector('.x-post-username-text');
             if (usernameEl) usernameEl.textContent = profile.username ? '@' + profile.username : '';
             const handleEl = card.querySelector('.x-post-handle');
@@ -21384,10 +21385,8 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             // Users/follows can land after the tab was opened — fill the suggested row if it
             // came up empty, without reshuffling one that's already showing.
             if (onSearch) {
-                const spScroll = document.getElementById('suggested-people-scroll');
-                if (spScroll && !spScroll.children.length) renderSuggestedPeopleRow();
-                const adsScroll = document.getElementById('ads-banner-scroll');
-                if (adsScroll && !adsScroll.children.length) renderAdsBannerRow();
+                const spList = document.getElementById('search-people-list');
+                if (spList && !spList.querySelector('.sp-row')) renderSearchPeopleList();
             }
         }
 
@@ -21399,7 +21398,6 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             if (typeof renderSearchRecent === 'function') { try { renderSearchRecent(); } catch (e) { /* input not ready yet */ } }
             renderExploreTrending();
             renderExplorePeople();
-            renderAdsBannerRow();
             renderExploreHome();
         }
         function onSearchTabLeft() {
@@ -21758,7 +21756,35 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             row.addEventListener('click', () => { if (article.url) window.open(article.url, '_blank', 'noopener'); });
             return row;
         }
+        // Search tab = flat people list (avatar, @username, name, followers, Follow). No news.
+        function renderSearchPeopleList() {
+            const list = document.getElementById('search-people-list');
+            if (!list) return;
+            const uids = rankByMutuals(shuffleWithSeed(getSuggestableUsers(), 'search-people-' + discoverShuffleSeed), getFreshMutualsCache()).slice(0, 40);
+            if (!uids.length) {
+                list.innerHTML = `<div class="explore-empty">No one new to find right now</div>`;
+                return;
+            }
+            list.innerHTML = uids.map(uid => {
+                const profile = cachedUsers[uid] || {};
+                const name = profile.name || 'Haba User';
+                const handle = profile.username || name;
+                const n = profile.followersCount || 0;
+                return `
+                    <div class="sp-row" data-uid="${uid}">
+                        <div class="sp-row-avatar">${feedAvatarHtml(profile)}</div>
+                        <div class="sp-row-text">
+                            <div class="sp-row-handle"><span>${escapeHtmlForPost(handle)}</span>${verifiedBadgeFor(uid, false)}</div>
+                            <div class="sp-row-name">${escapeHtmlForPost(name)}</div>
+                            <div class="sp-row-followers">${formatProfileCount(n)} follower${n === 1 ? '' : 's'}</div>
+                        </div>
+                        <button type="button" class="discover-card-add-btn sp-row-follow" data-uid="${uid}">Follow</button>
+                    </div>`;
+            }).join('');
+        }
         function renderExploreHome() {
+            renderSearchPeopleList();
+            return; // news removed from the Search tab
             const list = document.getElementById('explore-today-news');
             const title = document.getElementById('explore-today-title');
             if (!list) return;
@@ -21770,6 +21796,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             });
         }
         function renderExploreNews() {
+            return; // news removed from the Search tab
             const list = document.getElementById('explore-news-list');
             if (!list) return;
             fetchNewsHeadlines().then(() => {
@@ -21873,7 +21900,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             }
             const btn = e.target.closest('.discover-card-add-btn');
             if (!btn) {
-                const card = e.target.closest('.discover-card, .sp-card');
+                const card = e.target.closest('.discover-card, .sp-card, .sp-row');
                 if (card && card.dataset.uid) openUserProfileSheet(card.dataset.uid);
                 return;
             }
@@ -26086,19 +26113,26 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                     <div class="feed-post-music-track"><span></span></div>
                 </div>` : '';
             const isCardAd = !!(post.isAd && post.adUrl);
+            // Multi-image posts (ads included) are a Threads-style swipe carousel: each slide is a
+            // rounded card and the next one peeks in from the right. On ads every slide carries its
+            // own footer (name, host, CTA) so the CTA stays visible whichever slide you are on.
+            const isSwipeMedia = postImages.length > 1;
+            const adSlideFooterHtml = (isCardAd && isSwipeMedia) ? (() => {
+                let host = '';
+                try { host = new URL(post.adUrl).hostname.replace(/^www\./, ''); } catch (e) { host = post.adUrl; }
+                return `<a class="feed-post-ad-card-footer" href="${escapeHtmlForPost(post.adUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">
+                    <span class="feed-post-ad-card-footer-info">
+                        <span class="feed-post-ad-card-footer-name"></span>
+                        <span class="feed-post-ad-card-footer-url">${escapeHtmlForPost(host)}</span>
+                    </span>
+                    <span class="feed-post-ad-card-footer-btn">${escapeHtmlForPost(post.adCta || 'Learn More')}</span>
+                </a>`;
+            })() : '';
             const imageHtml = postImages.length ? `
-                <div class="x-media-grid${isCardAd ? ' has-ad-cta' : ''}" data-count="${postImages.length}">
-                    ${postImages.length > 1 ? (() => {
-                        // Facebook-style collage (see .x-media-collage): show at most 5 tiles, and
-                        // put a "+N" overlay on the last one when there are more images than that.
-                        const shown = postImages.slice(0, 5);
-                        const extra = postImages.length - shown.length;
-                        return `<div class="x-media-collage" data-n="${shown.length}">
-                            ${shown.map((url, idx) => `<div class="x-media-grid-item"><img src="${url}" data-idx="${idx}" alt="" loading="lazy" decoding="async">${(extra > 0 && idx === shown.length - 1) ? `<span class="x-media-collage-more">+${extra}</span>` : ''}</div>`).join('')}
-                        </div>`;
-                    })() : `<div class="x-media-carousel-track">
-                        ${postImages.map((url, idx) => `<div class="x-media-grid-item"><img src="${url}" data-idx="${idx}" alt="" loading="lazy" decoding="async"></div>`).join('')}
-                    </div>`}
+                <div class="x-media-grid${isCardAd && !isSwipeMedia ? ' has-ad-cta' : ''}${isSwipeMedia ? ' x-media-swipe' : ''}${isSwipeMedia && isCardAd ? ' x-media-swipe-ad' : ''}" data-count="${postImages.length}">
+                    <div class="x-media-carousel-track">
+                        ${postImages.map((url, idx) => `<div class="x-media-grid-item"><img src="${url}" data-idx="${idx}" alt="" loading="lazy" decoding="async">${adSlideFooterHtml}</div>`).join('')}
+                    </div>
                 </div>` : '';
             const videoHtml = post.videoUrl ? `
                 <div class="feed-post-video-wrap${isCardAd ? ' has-ad-cta' : ''}" data-has-music="${post.music ? '1' : '0'}">
@@ -26143,7 +26177,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             // to the plain floating pill below.
             const adHasMedia = isCardAd && (postImages.length || post.videoUrl);
             const adDestinationHost = isCardAd ? (() => { try { return new URL(post.adUrl).hostname.replace(/^www\./, ''); } catch (e) { return post.adUrl; } })() : '';
-            const adCtaHtml = isCardAd ? (adHasMedia ? `
+            const adCtaHtml = isCardAd ? ((adHasMedia && isSwipeMedia) ? '' : adHasMedia ? `
                 <a class="feed-post-ad-card-footer" href="${escapeHtmlForPost(post.adUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">
                     <span class="feed-post-ad-card-footer-info">
                         <span class="feed-post-ad-card-footer-name"></span>
@@ -53925,6 +53959,8 @@ html body #tab-search .trend-item-more svg { width: 20px; height: 20px; }
 </style>
 <script>
 (function xExploreWiring(){
+  var back=document.getElementById('sp-back-btn');
+  if(back) back.addEventListener('click',function(){ try{triggerHaptic(10)}catch(e){} try{goToTab('tab-status')}catch(e){} });
   var gear=document.getElementById('x-search-gear');
   if(gear) gear.addEventListener('click',function(){ try{triggerHaptic(12)}catch(e){} var b=document.getElementById('btn-open-settings'); if(b) b.click(); });
   var hero=document.getElementById('x-explore-hero-btn');
@@ -56609,6 +56645,62 @@ html:root body .discover-suggest-card .profile-suggested-info h4{font-size:15px;
 html:root body .discover-suggest-card .profile-suggested-username{display:none}
 html:root body .discover-suggest-card .profile-suggested-bio{font-size:12.5px;line-height:1.3;color:var(--th-sub);margin:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 html:root body .discover-suggest-card .profile-suggested-follow-btn{order:3;position:static;width:100%;height:32px;margin:0;padding:0;border:0;border-radius:10px;background:var(--th-text);color:var(--bg-base);font-size:14px;font-weight:600;box-shadow:none}
+</style>
+<style id="feed-media-swipe-cards">
+/* Multi-image posts and ads: swipeable rounded cards with the next one peeking in (Threads style). */
+html:root body .feed-post-card.feed-post-card-ig .x-media-grid.x-media-swipe.x-media-swipe .x-media-carousel-track{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-x pan-y;scrollbar-width:none;width:100%;max-width:none}
+html:root body .feed-post-card.feed-post-card-ig .x-media-grid.x-media-swipe.x-media-swipe .x-media-carousel-track::-webkit-scrollbar{display:none}
+html:root body .feed-post-card.feed-post-card-ig .x-media-grid.x-media-swipe.x-media-swipe .x-media-grid-item{flex:0 0 78%!important;width:78%;max-width:78%;aspect-ratio:1/1!important;max-height:none!important;scroll-snap-align:start;border:.5px solid var(--th-media-bd,var(--border-color))!important;border-radius:14px!important;overflow:hidden;box-sizing:border-box}
+html:root body .feed-post-card.feed-post-card-ig .x-media-grid.x-media-swipe.x-media-swipe .x-media-grid-item img{width:100%;height:100%;object-fit:cover;border-radius:0}
+/* Ads: slide = image on top + footer underneath, as one card */
+html:root body .feed-post-card.feed-post-card-ig .x-media-grid.x-media-swipe-ad.x-media-swipe-ad .x-media-grid-item{display:flex;flex-direction:column;aspect-ratio:auto!important;background:var(--bg-base)}
+html:root body .feed-post-card.feed-post-card-ig .x-media-grid.x-media-swipe-ad.x-media-swipe-ad .x-media-grid-item img{flex:none;height:auto;aspect-ratio:1/1}
+html:root body .feed-post-card.feed-post-card-ig .x-media-grid.x-media-swipe-ad.x-media-swipe-ad .feed-post-ad-card-footer{flex:none;margin:0!important;width:100%!important;box-sizing:border-box;border:0!important;border-top:.5px solid var(--th-media-bd,var(--border-color))!important;border-radius:0!important;padding:10px 12px;background:var(--bg-base)}
+/* Beat the full-bleed / edge-to-edge rules for the swipe wrapper itself */
+html:root body :is(#feed-posts-container,#my-profile-posts-list,#user-info-posts-list,.pg-feed-list) .feed-post-card.feed-post-card-ig>.x-media-grid.x-media-swipe{width:100%!important;max-width:100%!important;margin-left:0!important;margin-right:0!important;border:0!important;border-radius:0!important;overflow:visible!important}
+html:root body .feed-post-card.feed-post-card-ig>.x-media-grid.x-media-swipe{border:0!important;border-radius:0!important;overflow:visible!important}
+@media (max-width:768px){
+  html:root body :is(#feed-posts-container,#my-profile-posts-list,#user-info-posts-list,.pg-feed-list) .feed-post-card.feed-post-card-ig>.x-media-grid.x-media-swipe{width:100%!important;max-width:100%!important;margin-left:0!important}
+}
+</style>
+<style id="search-tab-people-list">
+/* Search tab: back arrow + "Search" title, pill search + filter icon, then a flat people list. No tabs, no news. */
+html body #tab-search .search-tab-header{padding:12px 16px 8px!important}
+html body #tab-search .search-tab-header-row{display:grid!important;grid-template-columns:auto 1fr auto!important;grid-template-areas:"back title title" "search search gear"!important;align-items:center;column-gap:12px;row-gap:14px}
+html body #tab-search .search-tab-header-row::before{content:"Search"!important;grid-area:title;font-size:34px;font-weight:800;letter-spacing:-.5px}
+html body #tab-search .x-search-avatar{display:none!important}
+html body #tab-search .sp-back-btn{grid-area:back;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--text-primary);padding:0;cursor:pointer}
+html body #tab-search .sp-back-btn svg{width:26px;height:26px}
+html body #tab-search .search-tab-box{grid-area:search!important}
+html body #tab-search .x-search-gear{grid-area:gear!important;width:44px!important;height:44px!important;border-radius:0!important;background:transparent!important;color:var(--text-primary)!important;display:flex;align-items:center;justify-content:center;border:0!important}
+html body #tab-search .x-search-gear svg{width:34px!important;height:34px!important}
+/* no tabs, ads banner, news, trends, other panels, suggested row */
+html body #tab-search #explore-tabs-bar,
+html body #tab-search #ads-banner-section,
+html body #tab-search #explore-today-title,
+html body #tab-search #explore-today-news,
+html body #tab-search #explore-home-trends,
+html body #tab-search #suggested-people-section,
+html body #tab-search #explore-panel-trending,
+html body #tab-search #explore-panel-sports,
+html body #tab-search #explore-panel-entertainment,
+html body #tab-search #explore-panel-people,
+html body #tab-search #explore-panel-news{display:none!important}
+html body #tab-search #explore-panel-explore{display:block!important}
+html body #tab-search .search-tab-scroll{padding:0!important}
+/* rows */
+html body #tab-search .sp-row{display:flex;align-items:center;gap:14px;padding:0 16px;cursor:pointer}
+html body #tab-search .sp-row-avatar{flex:0 0 auto;width:62px;height:62px;border-radius:50%;overflow:hidden;align-self:flex-start;margin-top:14px}
+html body #tab-search .sp-row-avatar>*{width:100%!important;height:100%!important;border-radius:50%}
+html body #tab-search .sp-row-text{flex:1 1 auto;min-width:0;padding:14px 0;border-bottom:.5px solid var(--border-color);align-self:stretch;display:flex;flex-direction:column;justify-content:center}
+html body #tab-search .sp-row:last-child .sp-row-text{border-bottom:0}
+html body #tab-search .sp-row-handle{display:flex;align-items:center;gap:5px;font-size:16.5px;font-weight:600;color:var(--text-primary);line-height:1.3}
+html body #tab-search .sp-row-handle span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html body #tab-search .sp-row-name{font-size:16px;color:var(--text-secondary);line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html body #tab-search .sp-row-followers{font-size:16px;color:var(--text-primary);line-height:1.3}
+html body #tab-search .sp-row-follow{flex:0 0 auto;width:auto;min-width:0;height:auto;margin:0;padding:12px 0;width:162px;border:0;border-radius:14px;background:var(--text-primary);color:var(--bg-base);font-size:16px;font-weight:600;text-align:center}
+html body #tab-search .sp-row-follow.added,html body #tab-search .sp-row-follow:disabled{background:var(--bg-input);color:var(--text-primary)}
+@media (max-width:380px){html body #tab-search .sp-row-follow{width:110px}}
 </style>
 </body>
 </html>

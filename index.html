@@ -23867,6 +23867,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                 adUrlInput.value = '';
                 adCtaSelect.selectedIndex = 0;
                 updateComposerAdUI();
+                if (window.resetComposerLinkCard) window.resetComposerLinkCard();
                 input.value = '';
                 input.style.height = 'auto';
                 updateCharCount();
@@ -23904,7 +23905,14 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                     let linkPreview = null;
                     const firstUrl = (!resolvedImageUrls.length && !resolvedVideo) ? extractFirstUrlFromText(text) : null;
                     if (firstUrl) {
-                        linkPreview = await fetchLinkPreview(firstUrl);
+                        const snap = window.__composerLinkSnapshot;
+                        if (snap && snap.url === firstUrl && snap.dismissedUrl === firstUrl) {
+                            linkPreview = null; // person removed the card in the composer
+                        } else if (snap && snap.url === firstUrl && snap.preview) {
+                            linkPreview = snap.preview; // already fetched while composing
+                        } else {
+                            linkPreview = await getLinkPreviewCached(firstUrl);
+                        }
                     }
 
                     const newPostRef = push(ref(database, 'posts'));
@@ -25715,6 +25723,12 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
 
         const FEED_TEXT_TOKEN_REGEX = /(#[A-Za-z0-9_]+)|(https?:\/\/[^\s<]+)|(www\.[^\s<]+)|(\b(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+(?:co\.za|co\.uk|com|net|org|io|co|app|dev|me|ai|edu|gov|info|biz|xyz|za|ca|uk|us|ly|sh|to|so|tech|store|shop|link|live|tv|news|blog)(?![a-zA-Z0-9-]|\.[a-zA-Z0-9])(?:\/[^\s<]*)?\b)/g;
 
+        // Long links read as "open.spotify.com/episo…": no protocol / www, cut at ~26 characters.
+        // Only the visible label is shortened — the href (and the title tooltip) keep the full URL.
+        function shortenUrlForDisplay(url, max = 26) {
+            const bare = String(url || '').replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/$/, '');
+            return bare.length > max ? bare.slice(0, max).replace(/[\/?#&=.\-_]+$/, '') + '\u2026' : bare;
+        }
         function linkifyHashtags(text) {
             if (!text) return '';
             FEED_TEXT_TOKEN_REGEX.lastIndex = 0;
@@ -25741,7 +25755,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                         result += escapeHtmlForPost(raw);
                     } else {
                         const href = /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
-                        result += `<a href="${escapeHtmlForPost(href)}" target="_blank" rel="noopener noreferrer" class="feed-link" onclick="event.stopPropagation()">${escapeHtmlForPost(cleaned)}</a>${escapeHtmlForPost(trailing)}`;
+                        result += `<a href="${escapeHtmlForPost(href)}" target="_blank" rel="noopener noreferrer" class="feed-link" title="${escapeHtmlForPost(cleaned)}" onclick="event.stopPropagation()">${escapeHtmlForPost(shortenUrlForDisplay(cleaned))}</a>${escapeHtmlForPost(trailing)}`;
                     }
                 }
                 lastIndex = match.index + raw.length;
@@ -25869,6 +25883,96 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             if (!linkPreviewCache.has(url)) linkPreviewCache.set(url, fetchLinkPreview(url));
             return linkPreviewCache.get(url);
         }
+        // ── Composer: live link card ──
+        // While typing / pasting a link into the post box, fetch its card right away and show it under
+        // the text (with an × to drop it), exactly as it will appear on the post. The posted card reuses
+        // this fetch, so posting doesn't wait on the link lookup again.
+        const composerLinkState = { url: null, preview: null, dismissedUrl: null, token: 0, timer: null, wrap: null };
+        window.__composerLinkSnapshot = null;
+        function getComposerLinkWrap() {
+            if (composerLinkState.wrap && composerLinkState.wrap.isConnected) return composerLinkState.wrap;
+            const anchorEl = document.getElementById('feed-composer-preview');
+            if (!anchorEl || !anchorEl.parentNode) return null;
+            const wrap = document.createElement('div');
+            wrap.id = 'feed-composer-link-card';
+            wrap.className = 'feed-composer-link-wrap';
+            wrap.style.display = 'none';
+            anchorEl.parentNode.insertBefore(wrap, anchorEl);
+            wrap.addEventListener('click', (e) => {
+                if (e.target.closest('.fclw-remove')) {
+                    e.preventDefault();
+                    composerLinkState.dismissedUrl = composerLinkState.url;
+                    composerLinkState.preview = null;
+                    composerLinkState.token++;
+                    wrap.style.display = 'none';
+                    wrap.innerHTML = '';
+                } else if (e.target.closest('a')) {
+                    e.preventDefault(); // tapping the card in the composer shouldn't leave the page
+                }
+            });
+            // A photo / video in the composer replaces the link card (media posts don't carry one).
+            const mediaPreview = document.getElementById('feed-composer-preview');
+            new MutationObserver(() => {
+                const hasMedia = mediaPreview.style.display !== 'none';
+                wrap.classList.toggle('fclw-hidden', hasMedia);
+            }).observe(mediaPreview, { attributes: true, attributeFilter: ['style'] });
+            composerLinkState.wrap = wrap;
+            return wrap;
+        }
+        function renderComposerLinkCard() {
+            const wrap = getComposerLinkWrap();
+            if (!wrap) return;
+            if (!composerLinkState.preview) { wrap.style.display = 'none'; wrap.innerHTML = ''; return; }
+            wrap.innerHTML = buildLinkCardHtml(composerLinkState.preview) +
+                '<button type="button" class="fclw-remove" aria-label="Remove link preview">&times;</button>';
+            wrap.style.display = '';
+        }
+        function updateComposerLinkCard(text) {
+            const wrap = getComposerLinkWrap();
+            if (!wrap) return;
+            const url = extractFirstUrlFromText(text || '');
+            if (!url) {
+                composerLinkState.url = null; composerLinkState.preview = null; composerLinkState.dismissedUrl = null;
+                composerLinkState.token++;
+                wrap.style.display = 'none'; wrap.innerHTML = '';
+                return;
+            }
+            if (url === composerLinkState.url) return; // same link, nothing to do
+            composerLinkState.url = url;
+            composerLinkState.preview = null;
+            if (composerLinkState.dismissedUrl && composerLinkState.dismissedUrl !== url) composerLinkState.dismissedUrl = null;
+            if (composerLinkState.dismissedUrl === url) { wrap.style.display = 'none'; return; }
+            const token = ++composerLinkState.token;
+            wrap.innerHTML = '<div class="feed-link-card flc-skeleton" aria-busy="true"><span class="flc-thumb"></span><span class="flc-body"><span class="flc-sk-line"></span><span class="flc-sk-line short"></span></span></div>';
+            wrap.style.display = '';
+            getLinkPreviewCached(url).then(lp => {
+                if (token !== composerLinkState.token) return; // typed something else meanwhile
+                composerLinkState.preview = lp;
+                renderComposerLinkCard();
+            });
+        }
+        // Called when the post is submitted: keeps what the card showed for the save step, then clears the box.
+        window.resetComposerLinkCard = function () {
+            const hasMedia = (document.getElementById('feed-composer-preview') || {}).style && document.getElementById('feed-composer-preview').style.display !== 'none';
+            window.__composerLinkSnapshot = { url: composerLinkState.url, preview: composerLinkState.preview, dismissedUrl: composerLinkState.dismissedUrl, hasMedia };
+            clearTimeout(composerLinkState.timer);
+            composerLinkState.url = null; composerLinkState.preview = null; composerLinkState.dismissedUrl = null;
+            composerLinkState.token++;
+            const wrap = composerLinkState.wrap;
+            if (wrap) { wrap.style.display = 'none'; wrap.innerHTML = ''; }
+        };
+        document.addEventListener('input', (e) => {
+            if (!e.target || e.target.id !== 'feed-composer-input') return;
+            clearTimeout(composerLinkState.timer);
+            const value = e.target.value;
+            composerLinkState.timer = setTimeout(() => updateComposerLinkCard(value), 450);
+        });
+        document.addEventListener('paste', (e) => {
+            if (!e.target || e.target.id !== 'feed-composer-input') return;
+            clearTimeout(composerLinkState.timer);
+            setTimeout(() => updateComposerLinkCard(e.target.value), 80);
+        });
+
         function hydrateLinkCard(card, post) {
             const url = extractFirstUrlFromText(post.text);
             if (!url) return;
@@ -56856,6 +56960,19 @@ html body .feed-link-card .flc-source{display:flex;align-items:center;gap:6px;mi
 html body .feed-link-card .flc-source img{flex:0 0 auto;width:18px;height:18px;border-radius:4px;object-fit:cover}
 html body .feed-link-card .flc-source span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 html body .feed-link-card.flc-nothumb .flc-title{-webkit-line-clamp:2}
+</style>
+<style id="composer-link-card">
+html body .feed-composer-link-wrap{position:relative;margin:10px 0 4px}
+html body .feed-composer-link-wrap.fclw-hidden{display:none!important}
+html body .feed-composer-link-wrap .feed-link-card{margin-top:0}
+html body .feed-composer-link-wrap .fclw-remove{position:absolute;top:8px;right:8px;width:26px;height:26px;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;z-index:2}
+html body .feed-link-card.flc-skeleton{background:var(--bg-input);pointer-events:none}
+html body .feed-link-card.flc-skeleton .flc-thumb{background:rgba(127,127,127,.25);animation:flcPulse 1.1s ease-in-out infinite}
+html body .feed-link-card.flc-skeleton .flc-sk-line{display:block;height:12px;border-radius:6px;background:rgba(127,127,127,.25);animation:flcPulse 1.1s ease-in-out infinite}
+html body .feed-link-card.flc-skeleton .flc-sk-line.short{width:60%}
+@keyframes flcPulse{0%,100%{opacity:1}50%{opacity:.45}}
+/* long links in captions: never wrap into a wall of text */
+html body .feed-post-text a.feed-link,html body .feed-link{word-break:normal;overflow-wrap:normal;white-space:nowrap}
 </style>
 </body>
 </html>

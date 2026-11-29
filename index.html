@@ -25810,18 +25810,79 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
         async function fetchLinkPreview(url) {
             try {
                 const controller = new AbortController();
-                const timeout = setTimeout(() => controller.abort(), 6000);
-                const res = await fetch(`https://api.microlink.io/?url=${encodeURIComponent(url)}&meta=false&palette=false`, { signal: controller.signal });
+                const timeout = setTimeout(() => controller.abort(), 7000);
+                const res = await fetch(`https://api.microlink.io/?url=${encodeURIComponent(url)}&meta=false&palette=true`, { signal: controller.signal });
                 clearTimeout(timeout);
                 if (!res.ok) return null;
                 const json = await res.json();
                 if (json.status !== 'success' || !json.data) return null;
-                const image = (json.data.image && json.data.image.url) || (json.data.screenshot && json.data.screenshot.url) || '';
-                if (!image) return null;
-                return { url, image, title: (json.data.title || '').slice(0, 200) };
+                const d = json.data;
+                const image = (d.image && d.image.url) || (d.screenshot && d.screenshot.url) || '';
+                const title = (d.title || '').trim().slice(0, 200);
+                if (!image && !title) return null;
+                return {
+                    url,
+                    image,
+                    title,
+                    description: (d.description || '').trim().slice(0, 240),
+                    publisher: (d.publisher || '').trim().slice(0, 60),
+                    logo: (d.logo && d.logo.url) || '',
+                    bg: (d.image && (d.image.background_color || (d.image.palette && d.image.palette[0]))) || ''
+                };
             } catch (e) {
                 return null;
             }
+        }
+
+        // Threads-style link card: square thumbnail on the left, title / description / source on the
+        // right, tinted with the thumbnail's dominant colour (text flips light/dark to stay readable).
+        function linkCardColors(bg) {
+            if (!bg) return '';
+            let r, g, b, m;
+            if ((m = /^#?([0-9a-f]{6})$/i.exec(bg))) { r = parseInt(m[1].slice(0, 2), 16); g = parseInt(m[1].slice(2, 4), 16); b = parseInt(m[1].slice(4, 6), 16); }
+            else if ((m = /^#?([0-9a-f]{3})$/i.exec(bg))) { r = parseInt(m[1][0] + m[1][0], 16); g = parseInt(m[1][1] + m[1][1], 16); b = parseInt(m[1][2] + m[1][2], 16); }
+            else if ((m = /rgba?\((\d+)[ ,]+(\d+)[ ,]+(\d+)/i.exec(bg))) { r = +m[1]; g = +m[2]; b = +m[3]; }
+            else return '';
+            const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+            return `--flc-bg:rgb(${r},${g},${b});--flc-fg:${lum > 0.6 ? '#111' : '#fff'};`;
+        }
+        function buildLinkCardHtml(lp) {
+            if (!lp || !lp.url || (!lp.title && !lp.image)) return '';
+            let host = '';
+            try { host = new URL(lp.url).hostname.replace(/^www\./, ''); } catch (e) { host = lp.url.replace(/^https?:\/\//i, ''); }
+            const colors = linkCardColors(lp.bg);
+            const source = lp.publisher || host;
+            return `
+                <a class="feed-link-card${colors ? ' flc-tinted' : ''}${lp.image ? '' : ' flc-nothumb'}" style="${colors}" href="${escapeHtmlForPost(lp.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">
+                    ${lp.image ? `<span class="flc-thumb"><img src="${escapeHtmlForPost(lp.image)}" alt="" loading="lazy" onerror="var c=this.closest('.feed-link-card');this.closest('.flc-thumb').remove();c.classList.add('flc-nothumb')"></span>` : ''}
+                    <span class="flc-body">
+                        <span class="flc-title">${escapeHtmlForPost(lp.title || host)}</span>
+                        ${lp.description ? `<span class="flc-desc">${escapeHtmlForPost(lp.description)}</span>` : ''}
+                        <span class="flc-source">${lp.logo ? `<img src="${escapeHtmlForPost(lp.logo)}" alt="" onerror="this.remove()">` : ''}<span>${escapeHtmlForPost(source)}</span></span>
+                    </span>
+                </a>`;
+        }
+        // Older posts (and posts whose preview fetch failed at post time) get their card filled in
+        // lazily when first shown; results are cached per link so a feed never fetches one twice.
+        const linkPreviewCache = new Map();
+        function getLinkPreviewCached(url) {
+            if (!linkPreviewCache.has(url)) linkPreviewCache.set(url, fetchLinkPreview(url));
+            return linkPreviewCache.get(url);
+        }
+        function hydrateLinkCard(card, post) {
+            const url = extractFirstUrlFromText(post.text);
+            if (!url) return;
+            getLinkPreviewCached(url).then(lp => {
+                if (!lp || !card.isConnected || card.querySelector('.feed-link-card')) return;
+                const body = card.querySelector('.feed-post-body');
+                if (!body) return;
+                const tmp = document.createElement('div');
+                tmp.innerHTML = buildLinkCardHtml(lp).trim();
+                const el = tmp.firstElementChild;
+                if (!el) return;
+                const quote = body.querySelector('.quote-embed-card');
+                if (quote) body.insertBefore(el, quote); else body.appendChild(el);
+            });
         }
 
         // Small "reposted by" banner shown above a repost-wrapper card, built from the
@@ -26170,11 +26231,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                     </div>
                 </div>` : '';
             const textHtml = post.text ? `<p class="feed-post-text"></p>` : '';
-            const linkPreviewHtml = (post.linkPreview && post.linkPreview.image) ? `
-                <a class="feed-link-preview" href="${escapeHtmlForPost(post.linkPreview.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">
-                    <img class="feed-link-preview-img" src="${escapeHtmlForPost(post.linkPreview.image)}" alt="" onerror="this.closest('.feed-link-preview').remove()">
-                    <span class="feed-link-preview-url">${escapeHtmlForPost(post.linkPreview.url.replace(/^https?:\/\//i, ''))}</span>
-                </a>` : '';
+            const linkPreviewHtml = post.linkPreview ? buildLinkCardHtml(post.linkPreview) : '';
             const pollHtml = post.poll ? buildFeedPollHtml(post.poll, myUid) : '';
             // Ads with media get the CTA attached as a footer bar directly under the image/video
             // (see .has-ad-cta / .feed-post-ad-card-footer), reading as one continuous card the way
@@ -26241,13 +26298,13 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                 </div>
                 <div class="feed-post-body">
                     ${textHtml ? `<div class="ig-caption">${textHtml}</div>` : ''}
+                    ${vinylHtml}
                     ${taggedHtml}
                     ${pollHtml}
                     ${linkPreviewHtml}
                     ${isQuote ? `<div class="quote-embed-card" data-quote-original-id="${originalId}"></div>` : ''}
                     ${isCommentQuote ? `<div class="quote-embed-card" data-quote-comment-post-id="${wrapperPost.quotedCommentPostId}" data-quote-comment-id="${wrapperPost.quotedCommentId}"></div>` : ''}
                 </div>
-                ${vinylHtml}
                 ${imageHtml}
                 ${videoHtml}
                 ${adCtaHtml}
@@ -26292,6 +26349,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             if (isCommentQuote) fillCommentQuoteEmbed(card, wrapperPost.quotedCommentPostId, wrapperPost.quotedCommentId);
             getFeedImpressionObserver().observe(card);
             if (textHtml) setExpandableFeedText(card.querySelector('.feed-post-text'), post.text, FEED_CAPTION_TRUNCATE_LIMIT);
+            if (!post.linkPreview && !post.isAd && post.text && !postImages.length && !post.videoUrl) hydrateLinkCard(card, post);
             const vinylCardEl = card.querySelector('.feed-music-vinyl-card');
             if (vinylCardEl && post.music) {
                 vinylCardEl.querySelector('.fmv-title').textContent = post.music.trackName || 'Unknown track';
@@ -56777,6 +56835,27 @@ html body #tab-search .chat-search-dropdown-empty svg{width:44px;height:44px;mar
 html body #tab-search .chat-search-dropdown-empty strong{font-size:17px;font-weight:700;color:var(--text-primary);word-break:break-word}
 html body #tab-search .chat-search-dropdown-empty span{font-size:14px}
 html body #tab-search .explore-empty{padding:40px 24px;text-align:center;color:var(--text-secondary);font-size:14.5px}
+</style>
+<style id="music-card-under-caption">
+/* Music card sits right under the caption (inside the post body), above any photos. Same on feed + profile posts. */
+html body .feed-post-card .feed-post-body>.feed-music-vinyl-card{margin:10px 0 2px;width:100%;max-width:100%;box-sizing:border-box}
+html body .feed-post-card .feed-post-body>.ig-caption+.feed-music-vinyl-card{margin-top:10px}
+html body .feed-post-card .feed-post-body>.feed-music-vinyl-card:first-child{margin-top:6px}
+</style>
+<style id="link-card-threads">
+/* Link card (Threads style): thumbnail left, title / description / source right, tinted from the thumbnail. */
+html body .feed-link-card{display:flex;align-items:stretch;gap:12px;box-sizing:border-box;width:100%;max-width:100%;margin:10px 0 0;padding:12px;border-radius:20px;overflow:hidden;text-decoration:none;cursor:pointer;background:var(--flc-bg,var(--bg-input));color:var(--flc-fg,var(--text-primary));border:.5px solid transparent}
+html body .feed-link-card:not(.flc-tinted){border-color:var(--border-color)}
+html body .feed-link-card:active{opacity:.92}
+html body .feed-link-card .flc-thumb{flex:0 0 36%;max-width:150px;aspect-ratio:1/1;align-self:center;border-radius:12px;overflow:hidden;background:rgba(127,127,127,.2);border:.5px solid rgba(127,127,127,.25)}
+html body .feed-link-card .flc-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+html body .feed-link-card .flc-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:6px}
+html body .feed-link-card .flc-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-size:16px;font-weight:600;line-height:1.3;color:inherit;word-break:break-word}
+html body .feed-link-card .flc-desc{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:13.5px;line-height:1.35;color:inherit;opacity:.72}
+html body .feed-link-card .flc-source{display:flex;align-items:center;gap:6px;min-width:0;font-size:13px;font-weight:600;color:inherit;opacity:.85}
+html body .feed-link-card .flc-source img{flex:0 0 auto;width:18px;height:18px;border-radius:4px;object-fit:cover}
+html body .feed-link-card .flc-source span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html body .feed-link-card.flc-nothumb .flc-title{-webkit-line-clamp:2}
 </style>
 </body>
 </html>

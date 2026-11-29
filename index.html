@@ -3633,6 +3633,7 @@
         .group-badge-pill.gold-business { background: rgba(212, 160, 23, 0.14); color: #B8860B; }
         /* Muted, low-key label for ads — deliberately quieter than the gold "Business" pill so
            disclosure doesn't read like a promo callout (see feed-post-business-pill toggle). */
+        .group-badge-pill.ai-pill { background: rgba(10, 132, 255, 0.14); color: #0A84FF; font-weight: 800; letter-spacing: 0.4px; }
         .group-badge-pill.sponsored-pill { background: rgba(var(--primary-rgb), 0.08); color: var(--text-secondary); }
         .feed-post-why-ad-inline { background: none; border: none; padding: 0; margin-left: 3px; font-size: 10px; font-weight: 600; color: var(--text-secondary); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
         .feed-post-why-ad-inline:hover { color: var(--text-primary); }
@@ -17797,7 +17798,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
         // Maps needs raw horizontal drags for panning — without this, panning the map would
         // also flip between Home/Explore/Map mid-drag.
         (function initSubtabSwipeGesture() {
-            const SWIPE_EXEMPT_SELECTOR = '.feed-video-progress-track, input, textarea, [contenteditable="true"], #communities-map-view';
+            const SWIPE_EXEMPT_SELECTOR = '.feed-video-progress-track, input, textarea, [contenteditable="true"], #communities-map-view, .notif-item';
             const SCREEN_SELECTOR = '.tab-content, .bottom-sheet-overlay, .modal-overlay';
             const SUBTAB_BAR_SELECTOR = '.feed-subtabs, .profile-subtabs, .segmented-control';
 
@@ -19736,6 +19737,11 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
         // --- HABA AI ASSISTANT (xAI/Grok, via Haba's own habaAIChat Cloud Function) ---
         const AI_UID = "goza-ai-assistant";
         const AI_NAME = "Haba AI";
+        // Haba AI's public *account* (separate from the chat assistant above): a verified-style
+        // profile that posts AI-generated short videos on its own. The server (functions/habaAIPoster.js)
+        // creates users/{uid} and writes the posts; the client only decorates it (avatar, AI pill).
+        const HABA_AI_ACCOUNT_UID = 'haba-ai-official';
+        function isHabaAIAccount(uid) { return uid === HABA_AI_ACCOUNT_UID; }
         // Full-size version of the AI avatar (black background, white ring) shown when the
         // avatar is tapped to "view avatar" — there's no uploaded photo to fetch, so this is
         // generated inline as a data URI instead of a Storage URL.
@@ -19894,7 +19900,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
         }
 
         function verifiedBadgeFor(uid, isAI) {
-            if (isAI) return VERIFIED_BADGE_SVG;
+            if (isAI || isHabaAIAccount(uid)) return VERIFIED_BADGE_SVG;
             const profile = cachedUsers[uid];
             if (profile && profile.isBusinessAccount) return BUSINESS_BADGE_SVG;
             if (profile && profile.paidVerifiedAt) return VERIFIED_BADGE_SVG;
@@ -19905,7 +19911,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
         // rendering a badge): true for AI, a Business Account, a purchased or streak-earned
         // Verified Badge, or reaching FRIENDS_BADGE_THRESHOLD followers organically.
         function isVerifiedUid(uid) {
-            if (uid === AI_UID) return true;
+            if (uid === AI_UID || isHabaAIAccount(uid)) return true;
             const profile = cachedUsers[uid];
             if (!profile) return false;
             if (profile.isBusinessAccount) return true;
@@ -20707,11 +20713,13 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             const businessPillEl = card.querySelector('.feed-post-business-pill');
             if (businessPillEl) {
                 const isAdPost = card.dataset.isAd === '1';
-                businessPillEl.style.display = (isAdPost || profile.isBusinessAccount) ? '' : 'none';
-                businessPillEl.textContent = isAdPost ? 'Sponsored' : 'Business';
+                const isAIAcct = !!(profile.isAIAccount || isHabaAIAccount(uid));
+                businessPillEl.style.display = (isAdPost || profile.isBusinessAccount || isAIAcct) ? '' : 'none';
+                businessPillEl.textContent = isAdPost ? 'Sponsored' : (isAIAcct ? 'AI' : 'Business');
                 // Ads get the quieter grey pill, verified business accounts keep the gold one.
                 businessPillEl.classList.toggle('sponsored-pill', isAdPost);
-                businessPillEl.classList.toggle('gold-business', !isAdPost);
+                businessPillEl.classList.toggle('gold-business', !isAdPost && !isAIAcct);
+                businessPillEl.classList.toggle('ai-pill', !isAdPost && isAIAcct);
             }
             const whyAdInlineEl = card.querySelector('.feed-post-why-ad-inline');
             if (whyAdInlineEl) whyAdInlineEl.style.display = (card.dataset.isAd === '1') ? '' : 'none';
@@ -42775,10 +42783,17 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                 try { if (usersChangedHook) usersChangedHook(); } catch (e) { console.warn('users hook', e); }
             }, 150);
         }
+        // Haba AI's account always shows the AI avatar (unless the server set a real photo) and the AI flag.
+        function decorateHabaAIAccount(uid, v) {
+            if (!isHabaAIAccount(uid) || !v || typeof v !== 'object') return;
+            v.isAIAccount = true;
+            if (!v.photoURL || v.photoURL === DEFAULT_AVATAR_URL) v.photoURL = AI_AVATAR_VIEWER_SRC;
+        }
         function storeUserSnapshot(uid, snap, quiet) {
             if (snap.exists()) {
                 const v = snap.val();
                 if (v && typeof v === 'object' && !v.photoURL) v.photoURL = DEFAULT_AVATAR_URL;
+                decorateHabaAIAccount(uid, v);
                 userStore[uid] = v;
                 userMissing.delete(uid);
             } else {
@@ -42821,6 +42836,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                 const v = obj[uid];
                 if (!v || typeof v !== 'object') return;
                 if (!v.photoURL) v.photoURL = DEFAULT_AVATAR_URL;
+                decorateHabaAIAccount(uid, v);
                 if (!userLive[uid]) userStore[uid] = v;
                 userMissing.delete(uid);
             });
@@ -53621,7 +53637,7 @@ Speak naturally for a phone call: short turns of 1–2 sentences, everyday words
 <script>
 (function mainTabSwipe(){
   var ORDER=['tab-status','tab-search','tab-notifications','tab-chats']; // same order as the bottom nav (Profile is desktop-only)
-  var EXEMPT='.feed-video-progress-track, input, textarea, select, [contenteditable="true"], #communities-map-view, .reel-viewer-overlay, #reel-viewer-overlay';
+  var EXEMPT='.feed-video-progress-track, input, textarea, select, [contenteditable="true"], #communities-map-view, .reel-viewer-overlay, #reel-viewer-overlay, .notif-item'; // .notif-item: those cards use horizontal swipes for seen/delete
   var BARS='.feed-subtabs, .profile-subtabs, .segmented-control';
   var sx=0,sy=0,st=null,track=false,horiz=null;
   function mobile(){return window.matchMedia('(max-width: 768px)').matches;}

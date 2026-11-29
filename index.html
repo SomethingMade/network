@@ -12665,9 +12665,10 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                             <div class="profile-btn header-profile-btn x-search-avatar" data-profile-trigger title="View Profile"></div>
                             <div class="search-box search-tab-box">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                                    <input type="search" id="search-discover" placeholder="Search" autocomplete="off" name="haba-search-discover" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')">
+                                    <input type="search" id="search-discover" placeholder="Search people, posts, tags" enterkeyhint="search" autocomplete="off" name="haba-search-discover" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly')">
+                                    <button type="button" class="sp-clear-btn" id="sp-clear-btn" aria-label="Clear search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="7" y1="7" x2="17" y2="17"></line><line x1="17" y1="7" x2="7" y2="17"></line></svg></button>
                             </div>
-                            <button type="button" class="x-search-gear" id="x-search-gear" aria-label="Filters and settings" title="Filters and settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"></rect><line x1="9" y1="7" x2="9" y2="17"></line><line x1="15" y1="7" x2="15" y2="17"></line><line x1="6.5" y1="10.5" x2="11.5" y2="10.5"></line><line x1="12.5" y1="13.5" x2="17.5" y2="13.5"></line></svg></button>
+                            <button type="button" class="sp-cancel-btn" id="sp-cancel-btn">Cancel</button>
                         </div>
                     </div>
                     <div class="explore-tabs-bar" id="explore-tabs-bar">
@@ -12693,6 +12694,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                         </div>
                             <h2 class="xs-section-title" id="explore-today-title" style="display:none;">Today’s News</h2>
                             <div id="explore-today-news"></div>
+                            <h3 class="sp-section-title" id="sp-trending-title" style="display:none;">Trending</h3>
                             <div id="explore-home-trends"></div>
                         </div>
                         <div class="explore-panel" id="explore-panel-trending">
@@ -21440,12 +21442,15 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             const homeTrends = document.getElementById('explore-home-trends');
             const trendHtml = (tag, i) => `
                 <div class="trend-item" data-action="trend" data-tag="${escapeHtmlForSearch(tag)}">
-                    <div class="trend-item-eyebrow">Trending on Haba</div>
-                    <div class="trend-item-tag">#${escapeHtmlForSearch(tag)}</div>
-                    <div class="trend-item-count">${counts[tag]} post${counts[tag] === 1 ? '' : 's'}</div>
-                    <span class="trend-item-more" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></span>
+                    <span class="trend-rank">${i + 1}</span>
+                    <div class="trend-item-body">
+                        <div class="trend-item-tag">#${escapeHtmlForSearch(tag)}</div>
+                        <div class="trend-item-count">${counts[tag]} post${counts[tag] === 1 ? '' : 's'}</div>
+                    </div>
                 </div>`;
             if (homeTrends) homeTrends.innerHTML = tags.slice(0, 5).map(trendHtml).join('');
+            const spTrendTitle = document.getElementById('sp-trending-title');
+            if (spTrendTitle) spTrendTitle.style.display = tags.length ? '' : 'none';
             if (!tags.length) {
                 list.innerHTML = `<div class="explore-empty">No trending hashtags yet — post something with a #hashtag to kick one off</div>`;
                 return;
@@ -21765,7 +21770,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                 list.innerHTML = `<div class="explore-empty">No one new to find right now</div>`;
                 return;
             }
-            list.innerHTML = uids.map(uid => {
+            list.innerHTML = `<h3 class="sp-section-title">People to follow</h3>` + uids.map(uid => {
                 const profile = cachedUsers[uid] || {};
                 const name = profile.name || 'Haba User';
                 const handle = profile.username || name;
@@ -22145,7 +22150,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                 </div>`) : '';
 
             const body = tagsHtml + peopleHtml + commsHtml + postsHtml;
-            discoverSearchDropdownEl.innerHTML = chips + (body || `<div class="chat-search-dropdown-empty">No results for "${escapeHtmlForSearch(query)}"</div>`);
+            discoverSearchDropdownEl.innerHTML = chips + (body || `<div class="chat-search-dropdown-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg><strong>No results for "${escapeHtmlForSearch(query)}"</strong><span>Check the spelling or try a different keyword.</span></div>`);
             discoverSearchDropdownEl.classList.add('active');
         }
 
@@ -53958,6 +53963,30 @@ html body #tab-search .trend-item-more svg { width: 20px; height: 20px; }
 @media (hover: hover) { html body #tab-search .trend-item:hover { background: var(--bg-hover) !important; } }
 </style>
 <script>
+(function searchBarWiring(){
+  var tab=document.getElementById('tab-search'), input=document.getElementById('search-discover');
+  var clear=document.getElementById('sp-clear-btn'), cancel=document.getElementById('sp-cancel-btn');
+  if(!tab||!input) return;
+  function sync(){
+    var has=!!input.value.length, focused=document.activeElement===input;
+    tab.classList.toggle('sp-hasText',has);
+    tab.classList.toggle('sp-active',has||focused);
+  }
+  input.addEventListener('focus',sync);
+  input.addEventListener('blur',function(){ setTimeout(sync,0); });
+  input.addEventListener('input',sync);
+  if(clear) clear.addEventListener('click',function(e){
+    e.preventDefault(); input.value='';
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    input.focus(); sync();
+  });
+  if(cancel) cancel.addEventListener('click',function(){
+    input.value=''; input.dispatchEvent(new Event('input',{bubbles:true}));
+    input.blur(); sync();
+  });
+  // keep in sync when the tab resets the query itself (leaving the tab)
+  new MutationObserver(sync).observe(tab,{attributes:true,attributeFilter:['class']});
+})();
 (function xExploreWiring(){
   var back=document.getElementById('sp-back-btn');
   if(back) back.addEventListener('click',function(){ try{triggerHaptic(10)}catch(e){} try{goToTab('tab-status')}catch(e){} });
@@ -56663,23 +56692,36 @@ html:root body .feed-post-card.feed-post-card-ig>.x-media-grid.x-media-swipe{bor
   html:root body :is(#feed-posts-container,#my-profile-posts-list,#user-info-posts-list,.pg-feed-list) .feed-post-card.feed-post-card-ig>.x-media-grid.x-media-swipe{width:100%!important;max-width:100%!important;margin-left:0!important}
 }
 </style>
-<style id="search-tab-people-list">
-/* Search tab: back arrow + "Search" title, pill search + filter icon, then a flat people list. No tabs, no news. */
-html body #tab-search .search-tab-header{padding:12px 16px 8px!important}
-html body #tab-search .search-tab-header-row{display:grid!important;grid-template-columns:auto 1fr auto!important;grid-template-areas:"back title title" "search search gear"!important;align-items:center;column-gap:12px;row-gap:14px}
-html body #tab-search .search-tab-header-row::before{content:"Search"!important;grid-area:title;font-size:34px;font-weight:800;letter-spacing:-.5px}
+<style id="search-tab-pro">
+/* ═══ SEARCH TAB — professional pattern ═══
+   Header: back · search field (icon, clear ×) · Cancel (while focused/typing).
+   Idle:   Recent → Trending → People to follow.   Typing: filter chips + live results. */
+html body #tab-search .search-tab-header{padding:10px 12px 10px!important;background:var(--bg-base)!important;border:0!important;border-bottom:.5px solid var(--border-color)!important;box-shadow:none!important}
+html body #tab-search .search-tab-header-row{display:flex!important;align-items:center;gap:6px;padding:0!important}
+html body #tab-search .search-tab-header-row::before{content:none!important;display:none!important}
 html body #tab-search .x-search-avatar{display:none!important}
-html body #tab-search .sp-back-btn{grid-area:back;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--text-primary);padding:0;cursor:pointer}
+html body #tab-search .sp-back-btn{flex:0 0 auto;width:40px;height:40px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--text-primary);padding:0;margin-left:-4px;cursor:pointer;border-radius:50%}
 html body #tab-search .sp-back-btn svg{width:26px;height:26px}
-html body #tab-search .search-tab-box{grid-area:search!important}
-html body #tab-search .x-search-gear{grid-area:gear!important;width:44px!important;height:44px!important;border-radius:0!important;background:transparent!important;color:var(--text-primary)!important;display:flex;align-items:center;justify-content:center;border:0!important}
-html body #tab-search .x-search-gear svg{width:34px!important;height:34px!important}
-/* no tabs, ads banner, news, trends, other panels, suggested row */
+html body #tab-search .sp-back-btn:active{background:var(--bg-hover)}
+html body #tab-search #tab-search-field,
+html body #tab-search .search-tab-box{flex:1 1 auto;min-width:0;position:relative;display:flex;align-items:center;height:44px!important;margin:0!important;border-radius:12px!important;background:var(--bg-input)!important;border:1.5px solid transparent!important;box-shadow:none!important;transition:border-color .15s ease,background .15s ease}
+html body #tab-search .search-tab-box>svg{position:absolute;left:14px;top:50%!important;transform:translateY(-50%);width:20px;height:20px;color:var(--text-secondary);pointer-events:none}
+html body #tab-search .search-tab-box input{width:100%;height:100%;padding:0 42px 0 44px!important;text-align:left!important;font-size:16px;font-weight:500;color:var(--text-primary);background:transparent!important;border:0!important;box-shadow:none!important;outline:none;-webkit-appearance:none;appearance:none}
+html body #tab-search .search-tab-box input::-webkit-search-cancel-button,
+html body #tab-search .search-tab-box input::-webkit-search-decoration{-webkit-appearance:none;display:none}
+html body #tab-search .search-tab-box input::placeholder{color:var(--text-secondary);font-weight:400}
+html body #tab-search .search-tab-box:focus-within{border-color:var(--text-primary)!important;background:var(--bg-base)!important}
+html body #tab-search .sp-clear-btn{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:24px;height:24px;display:none;align-items:center;justify-content:center;padding:0;border:0;border-radius:50%;background:var(--text-secondary);color:var(--bg-base);cursor:pointer}
+html body #tab-search .sp-clear-btn svg{width:12px;height:12px}
+html body #tab-search.sp-hasText .sp-clear-btn{display:flex}
+html body #tab-search .sp-cancel-btn{flex:0 0 auto;display:none;border:0;background:transparent;color:var(--text-primary);font:inherit;font-size:16px;font-weight:600;padding:8px 6px 8px 8px;cursor:pointer}
+html body #tab-search.sp-active .sp-cancel-btn{display:block}
+html body #tab-search.sp-active .sp-back-btn{display:none}
+/* hide everything that isn't search: tabs, ads banner, news, extra panels, old suggested row */
 html body #tab-search #explore-tabs-bar,
 html body #tab-search #ads-banner-section,
 html body #tab-search #explore-today-title,
 html body #tab-search #explore-today-news,
-html body #tab-search #explore-home-trends,
 html body #tab-search #suggested-people-section,
 html body #tab-search #explore-panel-trending,
 html body #tab-search #explore-panel-sports,
@@ -56687,20 +56729,54 @@ html body #tab-search #explore-panel-entertainment,
 html body #tab-search #explore-panel-people,
 html body #tab-search #explore-panel-news{display:none!important}
 html body #tab-search #explore-panel-explore{display:block!important}
-html body #tab-search .search-tab-scroll{padding:0!important}
-/* rows */
-html body #tab-search .sp-row{display:flex;align-items:center;gap:14px;padding:0 16px;cursor:pointer}
-html body #tab-search .sp-row-avatar{flex:0 0 auto;width:62px;height:62px;border-radius:50%;overflow:hidden;align-self:flex-start;margin-top:14px}
+html body #tab-search .search-tab-scroll{padding:0 0 calc(var(--nav-bar-total,100px) + 16px)!important;background:var(--bg-base)!important}
+/* section titles */
+html body #tab-search .sp-section-title,
+html body #tab-search #search-recent-section .chat-search-dropdown-label{display:flex;align-items:center;justify-content:space-between;margin:0;padding:18px 16px 8px;font-size:13px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--text-secondary)}
+html body #tab-search #search-recent-section .chat-search-dropdown-label .clear-history-btn{font-size:13px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--text-primary);cursor:pointer}
+html body #tab-search #search-recent-section{padding:0!important}
+html body #tab-search #search-recent-section .search-dropdown-item{padding:10px 16px;border-radius:0;gap:14px}
+html body #tab-search #search-recent-section .search-dropdown-icon{width:40px;height:40px;background:var(--bg-input)}
+html body #tab-search #search-recent-section .search-dropdown-text{font-size:16px}
+/* trending rows */
+html body #tab-search .trend-item{display:flex;align-items:center;gap:14px;padding:10px 16px!important;border:0!important;background:transparent!important;position:relative;cursor:pointer}
+html body #tab-search .trend-item:active{background:var(--bg-hover)!important}
+html body #tab-search .trend-rank{flex:0 0 auto;width:26px;font-size:15px;font-weight:700;color:var(--text-secondary);text-align:center}
+html body #tab-search .trend-item-body{min-width:0}
+html body #tab-search .trend-item-tag{margin:0;font-size:16.5px;font-weight:700;color:var(--text-primary);line-height:1.25}
+html body #tab-search .trend-item-count{margin:2px 0 0;font-size:13.5px;font-weight:400;color:var(--text-secondary)}
+/* people rows */
+html body #tab-search .sp-row{display:flex;align-items:center;gap:12px;padding:10px 16px;cursor:pointer;border:0}
+html body #tab-search .sp-row:active{background:var(--bg-hover)}
+html body #tab-search .sp-row-avatar{flex:0 0 auto;width:52px;height:52px;margin:0;border-radius:50%;overflow:hidden}
 html body #tab-search .sp-row-avatar>*{width:100%!important;height:100%!important;border-radius:50%}
-html body #tab-search .sp-row-text{flex:1 1 auto;min-width:0;padding:14px 0;border-bottom:.5px solid var(--border-color);align-self:stretch;display:flex;flex-direction:column;justify-content:center}
-html body #tab-search .sp-row:last-child .sp-row-text{border-bottom:0}
-html body #tab-search .sp-row-handle{display:flex;align-items:center;gap:5px;font-size:16.5px;font-weight:600;color:var(--text-primary);line-height:1.3}
+html body #tab-search .sp-row-text{flex:1 1 auto;min-width:0;padding:0;border:0;display:flex;flex-direction:column;justify-content:center;gap:1px}
+html body #tab-search .sp-row-handle{display:flex;align-items:center;gap:4px;font-size:15.5px;font-weight:700;color:var(--text-primary);line-height:1.25}
 html body #tab-search .sp-row-handle span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-html body #tab-search .sp-row-name{font-size:16px;color:var(--text-secondary);line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-html body #tab-search .sp-row-followers{font-size:16px;color:var(--text-primary);line-height:1.3}
-html body #tab-search .sp-row-follow{flex:0 0 auto;width:auto;min-width:0;height:auto;margin:0;padding:12px 0;width:162px;border:0;border-radius:14px;background:var(--text-primary);color:var(--bg-base);font-size:16px;font-weight:600;text-align:center}
+html body #tab-search .sp-row-name{font-size:14px;color:var(--text-secondary);line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html body #tab-search .sp-row-followers{font-size:13px;color:var(--text-secondary);line-height:1.25}
+html body #tab-search .sp-row-follow{flex:0 0 auto;width:auto;min-width:88px;height:34px;margin:0;padding:0 18px;border:0;border-radius:999px;background:var(--text-primary);color:var(--bg-base);font-size:14px;font-weight:700;text-align:center}
 html body #tab-search .sp-row-follow.added,html body #tab-search .sp-row-follow:disabled{background:var(--bg-input);color:var(--text-primary)}
-@media (max-width:380px){html body #tab-search .sp-row-follow{width:110px}}
+/* results page (while typing) */
+html body #tab-search>.chat-search-dropdown{padding:0 0 calc(var(--nav-bar-total,100px) + 16px)!important;background:var(--bg-base)!important}
+html body #tab-search .search-filter-row{display:flex;gap:8px;overflow-x:auto;padding:10px 16px;background:var(--bg-base);border-bottom:.5px solid var(--border-color);position:sticky;top:0;z-index:3;scrollbar-width:none}
+html body #tab-search .search-filter-row::-webkit-scrollbar{display:none}
+html body #tab-search .search-filter-chip{flex:0 0 auto;height:34px;padding:0 16px;border:0;border-radius:999px;background:var(--bg-input);color:var(--text-primary);font-size:14px;font-weight:600}
+html body #tab-search .search-filter-chip.active{background:var(--text-primary);color:var(--bg-base)}
+html body #tab-search .search-dropdown-item{padding:10px 16px;border-radius:0;gap:12px}
+html body #tab-search .search-dropdown-item .search-dropdown-avatar{width:48px;height:48px}
+html body #tab-search .search-dropdown-item .search-tag-tile{width:48px;height:48px;border-radius:12px;background:var(--bg-input);display:flex;align-items:center;justify-content:center;font-weight:700}
+html body #tab-search .search-dropdown-item .search-dropdown-text{font-size:15.5px;font-weight:600;white-space:normal}
+html body #tab-search .search-dropdown-sub{display:block;margin-top:1px;font-size:13px;font-weight:400;color:var(--text-secondary)}
+html body #tab-search .search-dropdown-item mark{color:inherit;background:none;font-weight:800}
+html body #tab-search .search-follow-btn{height:34px;min-height:0;padding:0 18px;border-radius:999px;background:var(--text-primary);color:var(--bg-base);font-size:14px;font-weight:700}
+html body #tab-search .search-follow-btn.following{background:var(--bg-input);color:var(--text-primary)}
+html body #tab-search .search-post-card{margin:6px 16px;padding:12px;border:.5px solid var(--border-color);border-radius:14px}
+html body #tab-search .chat-search-dropdown-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:64px 32px;text-align:center;color:var(--text-secondary)}
+html body #tab-search .chat-search-dropdown-empty svg{width:44px;height:44px;margin-bottom:6px;opacity:.7}
+html body #tab-search .chat-search-dropdown-empty strong{font-size:17px;font-weight:700;color:var(--text-primary);word-break:break-word}
+html body #tab-search .chat-search-dropdown-empty span{font-size:14px}
+html body #tab-search .explore-empty{padding:40px 24px;text-align:center;color:var(--text-secondary);font-size:14.5px}
 </style>
 </body>
 </html>

@@ -9269,6 +9269,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                 <div class="pcv-title-block">
                     <h3 id="post-comments-sheet-title" style="margin:0; font-size:15.5px; font-weight:700;">Comments</h3>
                     <div class="pcv-sub" id="post-comments-sheet-sub"></div>
+                    <div class="pcv-author-title" id="pcv-author-title"></div>
                 </div>
                 <button type="button" class="pcv-icon-btn" id="pcv-bell" aria-label="Notifications for this thread"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></button>
                 <button type="button" class="pcv-icon-btn pcv-more" id="pcv-more" aria-label="More"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button>
@@ -28589,7 +28590,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             // visible elsewhere on screen the way there is for a plain feed comment tap.
             const threadView = fullView && !fromReel;
             overlay.classList.toggle('pcv-full', threadView);
-            if (titleEl) titleEl.textContent = threadView ? 'Thread' : (fullView ? 'Post' : 'Comments');
+            if (titleEl) titleEl.textContent = fullView ? 'Post' : 'Comments';
             pcvSetupThreadChrome(threadView, postId, post);
             if (backBtn) backBtn.style.display = (fullView && !fromReel) ? 'flex' : 'none';
             if (spacer) spacer.style.display = (fullView && !fromReel) ? 'none' : 'block';
@@ -28652,7 +28653,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             activeCommentsPostId = null;
             activeCommentsIsFullView = false;
             activeCommentsFromReel = false;
-            document.getElementById('post-comments-sheet-overlay').classList.remove('pcv-full');
+            document.getElementById('post-comments-sheet-overlay').classList.remove('pcv-full', 'pcv-scrolled');
             setReplyToComment(null);
             clearCommentGif();
         }
@@ -28869,12 +28870,31 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                 const views = post ? (post.impressionCount || 0) : 0;
                 sub.textContent = (threadView && views > 0) ? `${formatFeedCount(views)} views` : '';
             }
+            // Author avatar + name that replace the "Post" title once the post header scrolls away.
+            const authorEl = document.getElementById('pcv-author-title');
+            const overlayEl = document.getElementById('post-comments-sheet-overlay');
+            if (overlayEl) overlayEl.classList.remove('pcv-scrolled');
+            const scrollEl = document.getElementById('post-comments-scroll');
+            if (scrollEl) scrollEl.scrollTop = 0;
+            if (authorEl) {
+                if (threadView && post) {
+                    const prof = cachedUsers[post.uid] || {};
+                    const nm = prof.username || prof.name || post.name || 'User';
+                    authorEl.innerHTML = feedAvatarHtml(prof.name || prof.photoURL ? prof : { name: nm, photoURL: post.photoURL }) +
+                        `<span class="pcv-author-name">${escapeHtmlForPost(nm)}</span>${verifiedBadgeFor(post.uid, post.uid === AI_UID)}`;
+                } else authorEl.innerHTML = '';
+            }
             pcvSortMode = 'top';
             const label = document.getElementById('pcv-sort-label'); if (label) label.textContent = PCV_SORT_LABELS[pcvSortMode];
             pcvSyncBell(postId);
         }
         (function initThreadChrome() {
             const $ = (id) => document.getElementById(id);
+            $('post-comments-scroll').addEventListener('scroll', (e) => {
+                const ov = $('post-comments-sheet-overlay');
+                if (!ov.classList.contains('pcv-full')) return;
+                ov.classList.toggle('pcv-scrolled', e.currentTarget.scrollTop > 46);
+            }, { passive: true });
             $('pcv-more').addEventListener('click', () => {
                 const post = cachedPosts[activeCommentsPostId];
                 const card = document.querySelector('#post-comments-post-preview .feed-post-card');
@@ -57351,6 +57371,20 @@ html body #post-comments-sheet-overlay.pcv-full .feed-comment-input-row .avatar{
 html body #post-comments-sheet-overlay.pcv-full #post-comment-input{font-size:16px;color:var(--text-primary)}
 html body #post-comments-sheet-overlay.pcv-full #post-comment-input::placeholder{color:var(--text-secondary)}
 html body #post-comments-sheet-overlay.pcv-full .feed-comment-gif-btn{width:34px;height:26px;border:2px solid var(--text-primary);background:transparent;color:var(--text-primary);border-radius:8px;font-size:11px}
+</style>
+<style id="thread-view-title-swap">
+#post-comments-sheet-overlay .pcv-author-title{display:none}
+html body #post-comments-sheet-overlay.pcv-full .pcv-title-block{position:relative;display:flex;flex-direction:column;justify-content:center;min-height:42px}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-sheet-title,
+html body #post-comments-sheet-overlay.pcv-full .pcv-sub{transition:opacity .18s ease,transform .18s ease}
+html body #post-comments-sheet-overlay.pcv-full .pcv-author-title{position:absolute;left:8px;right:0;top:50%;display:flex;align-items:center;gap:10px;min-width:0;opacity:0;transform:translateY(-35%);pointer-events:none;transition:opacity .18s ease,transform .18s ease}
+html body #post-comments-sheet-overlay.pcv-full .pcv-author-title .avatar{flex:0 0 auto;width:30px!important;height:30px!important;font-size:12px;border-radius:50%}
+html body #post-comments-sheet-overlay.pcv-full .pcv-author-name{min-width:0;font-size:16.5px;font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body #post-comments-sheet-overlay.pcv-full.pcv-scrolled #post-comments-sheet-title,
+html body #post-comments-sheet-overlay.pcv-full.pcv-scrolled .pcv-sub{opacity:0;transform:translateY(-8px)}
+html body #post-comments-sheet-overlay.pcv-full.pcv-scrolled .pcv-author-title{opacity:1;transform:translateY(-50%);pointer-events:auto}
+html body #post-comments-sheet-overlay.pcv-full #pcv-header{transition:border-color .18s ease;border-bottom:.5px solid transparent!important}
+html body #post-comments-sheet-overlay.pcv-full.pcv-scrolled #pcv-header{border-bottom-color:var(--border-color)!important}
 </style>
 </body>
 </html>

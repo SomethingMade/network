@@ -9261,16 +9261,30 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
     <div id="post-comments-sheet-overlay" class="bottom-sheet-overlay">
         <div class="bottom-sheet" style="max-height: 85vh; display:flex; flex-direction:column; padding: 10px 0 0;">
             <div class="sheet-handle" id="comments-sheet-handle" style="cursor:pointer; margin-bottom:10px;" title="Close"></div>
-            <div style="padding: 0 20px 12px; display:flex; align-items:center; justify-content:space-between; border-bottom: 1px solid var(--border-color);">
+            <div id="pcv-header" style="padding: 0 20px 12px; display:flex; align-items:center; justify-content:space-between; border-bottom: 1px solid var(--border-color);">
                 <button type="button" id="btn-back-post-detail" class="tm-profile-back-btn" style="display:none;" aria-label="Back">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"></polyline></svg>
                 </button>
                 <span id="comments-sheet-spacer" style="width:19px;"></span>
-                <h3 id="post-comments-sheet-title" style="margin:0; font-size:15.5px; font-weight:700;">Comments</h3>
+                <div class="pcv-title-block">
+                    <h3 id="post-comments-sheet-title" style="margin:0; font-size:15.5px; font-weight:700;">Comments</h3>
+                    <div class="pcv-sub" id="post-comments-sheet-sub"></div>
+                </div>
+                <button type="button" class="pcv-icon-btn" id="pcv-bell" aria-label="Notifications for this thread"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></button>
+                <button type="button" class="pcv-icon-btn pcv-more" id="pcv-more" aria-label="More"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button>
                 <span id="comments-sheet-right-spacer" style="width:19px;"></span>
             </div>
             <div id="post-comments-scroll" style="flex:1; overflow-y:auto; padding: 4px 20px;">
                 <div id="post-comments-post-preview" style="display:none;"></div>
+                <div class="pcv-sort-row" id="pcv-sort-row" style="display:none;">
+                    <button type="button" class="pcv-sort-btn" id="pcv-sort-btn"><span id="pcv-sort-label">Top</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>
+                    <button type="button" class="pcv-activity-btn" id="pcv-activity-btn">View activity<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg></button>
+                    <div class="pcv-sort-menu" id="pcv-sort-menu" hidden>
+                        <button type="button" data-sort="top">Top</button>
+                        <button type="button" data-sort="latest">Latest</button>
+                        <button type="button" data-sort="oldest">Oldest</button>
+                    </div>
+                </div>
                 <div id="post-comments-list"></div>
             </div>
             <div id="post-comments-empty" style="display:none; text-align:center; color: var(--text-secondary); font-size:13px; padding: 24px 0;">No comments yet. Say something!</div>
@@ -9295,11 +9309,6 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
         </div>
     </div>
 
-    <!-- Lightweight comments sheet for news cards — mirrors post-comments-sheet-overlay's look
-         (same .feed-comment-item/.feed-comment-input-row classes) but talks to its own
-         newsComments/{articleId} tree instead of postComments/{postId}, since news headlines
-         aren't real posts (see the .feed-news-card CSS comment). No replies/pins/reactions/GIFs
-         here — just a flat, chronological comment list, which is all a headline needs. -->
     <div id="inapp-browser-overlay" class="bottom-sheet-overlay">
         <div class="bottom-sheet inapp-sheet" id="inapp-sheet" role="dialog" aria-label="Link">
             <div class="sheet-handle" id="inapp-handle"></div>
@@ -9321,6 +9330,11 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             </div>
         </div>
     </div>
+    <!-- Lightweight comments sheet for news cards — mirrors post-comments-sheet-overlay's look
+         (same .feed-comment-item/.feed-comment-input-row classes) but talks to its own
+         newsComments/{articleId} tree instead of postComments/{postId}, since news headlines
+         aren't real posts (see the .feed-news-card CSS comment). No replies/pins/reactions/GIFs
+         here — just a flat, chronological comment list, which is all a headline needs. -->
     <div id="news-comments-sheet-overlay" class="bottom-sheet-overlay">
         <div class="bottom-sheet" style="max-height: 85vh; display:flex; flex-direction:column; padding: 10px 0 0;">
             <div class="sheet-handle" id="news-comments-sheet-handle" style="cursor:pointer;" title="Close"></div>
@@ -28557,7 +28571,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             const post = cachedPosts[postId] || opts.preloadedPost || null;
             const authorProfile = post ? (cachedUsers[post.uid] || {}) : {};
             const authorHandle = authorProfile.username ? `@${authorProfile.username}` : (authorProfile.name || (post && post.name) || 'this post');
-            commentInput.placeholder = `Add a comment for ${authorHandle}`;
+            commentInput.placeholder = (fullView && !fromReel) ? `Reply to ${authorProfile.username || authorProfile.name || (post && post.name) || 'this post'}` : `Add a comment for ${authorHandle}`;
 
             // "Full view" (tapping a post from search) shows the post itself at the top, like an
             // X-style Post detail page, instead of the small Comments-only drawer used elsewhere
@@ -28573,7 +28587,10 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             // the whole screen like a real Post page — but still wants the post preview shown
             // above the comment list, same as fullView, since there's no post card already
             // visible elsewhere on screen the way there is for a plain feed comment tap.
-            if (titleEl) titleEl.textContent = fullView ? 'Post' : 'Comments';
+            const threadView = fullView && !fromReel;
+            overlay.classList.toggle('pcv-full', threadView);
+            if (titleEl) titleEl.textContent = threadView ? 'Thread' : (fullView ? 'Post' : 'Comments');
+            pcvSetupThreadChrome(threadView, postId, post);
             if (backBtn) backBtn.style.display = (fullView && !fromReel) ? 'flex' : 'none';
             if (spacer) spacer.style.display = (fullView && !fromReel) ? 'none' : 'block';
             if (handle) handle.style.display = (fullView && !fromReel) ? 'none' : 'block';
@@ -28635,6 +28652,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             activeCommentsPostId = null;
             activeCommentsIsFullView = false;
             activeCommentsFromReel = false;
+            document.getElementById('post-comments-sheet-overlay').classList.remove('pcv-full');
             setReplyToComment(null);
             clearCommentGif();
         }
@@ -28830,7 +28848,62 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             return item;
         }
 
+        // ── Thread view chrome (header views, bell, ⋯, sort row) ──
+        let pcvSortMode = 'top';
+        let pcvLastComments = {};
+        const PCV_SORT_LABELS = { top: 'Top', latest: 'Latest', oldest: 'Oldest' };
+        function pcvNotifKey(postId) { return 'habaThreadNotif:' + postId; }
+        function pcvSyncBell(postId) {
+            const bell = document.getElementById('pcv-bell'); if (!bell) return;
+            let on = false; try { on = localStorage.getItem(pcvNotifKey(postId)) === '1'; } catch (e) {}
+            bell.classList.toggle('on', on);
+            const svg = bell.querySelector('svg'); if (svg) svg.setAttribute('fill', on ? 'currentColor' : 'none');
+        }
+        function pcvSetupThreadChrome(threadView, postId, post) {
+            const sub = document.getElementById('post-comments-sheet-sub');
+            const row = document.getElementById('pcv-sort-row');
+            const menu = document.getElementById('pcv-sort-menu');
+            if (menu) menu.hidden = true;
+            if (row) row.style.display = threadView ? 'flex' : 'none';
+            if (sub) {
+                const views = post ? (post.impressionCount || 0) : 0;
+                sub.textContent = (threadView && views > 0) ? `${formatFeedCount(views)} views` : '';
+            }
+            pcvSortMode = 'top';
+            const label = document.getElementById('pcv-sort-label'); if (label) label.textContent = PCV_SORT_LABELS[pcvSortMode];
+            pcvSyncBell(postId);
+        }
+        (function initThreadChrome() {
+            const $ = (id) => document.getElementById(id);
+            $('pcv-more').addEventListener('click', () => {
+                const post = cachedPosts[activeCommentsPostId];
+                const card = document.querySelector('#post-comments-post-preview .feed-post-card');
+                if (post && card) openPostOptions(activeCommentsPostId, post, card);
+            });
+            $('pcv-bell').addEventListener('click', () => {
+                if (!activeCommentsPostId) return;
+                let on = false; try { on = localStorage.getItem(pcvNotifKey(activeCommentsPostId)) === '1'; } catch (e) {}
+                try { localStorage.setItem(pcvNotifKey(activeCommentsPostId), on ? '0' : '1'); } catch (e) {}
+                pcvSyncBell(activeCommentsPostId);
+                try { triggerHaptic(10); } catch (e) {}
+                notify(on ? 'Thread notifications off' : 'Thread notifications on', 'info');
+            });
+            $('pcv-activity-btn').addEventListener('click', () => { if (activeCommentsPostId) openReactorsSheet(activeCommentsPostId); });
+            const sortBtn = $('pcv-sort-btn'), menu = $('pcv-sort-menu');
+            sortBtn.addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; });
+            menu.addEventListener('click', (e) => {
+                const b = e.target.closest('[data-sort]'); if (!b) return;
+                pcvSortMode = b.dataset.sort;
+                $('pcv-sort-label').textContent = PCV_SORT_LABELS[pcvSortMode];
+                menu.querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b));
+                menu.hidden = true;
+                renderPostComments(pcvLastComments);
+            });
+            document.addEventListener('click', (e) => { if (!menu.hidden && !e.target.closest('#pcv-sort-menu')) menu.hidden = true; });
+        })();
+
         function renderPostComments(commentsObj) {
+            pcvLastComments = commentsObj || {};
             const list = document.getElementById('post-comments-list');
             const emptyEl = document.getElementById('post-comments-empty');
             list.innerHTML = '';
@@ -28846,9 +28919,17 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
 
             // Pinned comments float to the top (like the post author pinning a comment on
             // Instagram); everything else stays in chronological order underneath.
+            const threadSort = activeCommentsIsFullView && !activeCommentsFromReel;
+            const commentScore = ([id, c]) => Object.keys(c.reactions || {}).length * 3 + Object.keys(c.reposts || {}).length * 2 + (repliesByParent[id] || []).length * 2;
             const topLevel = entries.filter(([, c]) => !c.parentId).sort((a, b) => {
                 const pinnedA = !!a[1].pinned, pinnedB = !!b[1].pinned;
                 if (pinnedA !== pinnedB) return pinnedA ? -1 : 1;
+                if (threadSort && pcvSortMode === 'top') {
+                    const d = commentScore(b) - commentScore(a);
+                    if (d) return d;
+                    return (a[1].timestamp || 0) - (b[1].timestamp || 0);
+                }
+                if (threadSort && pcvSortMode === 'latest') return (b[1].timestamp || 0) - (a[1].timestamp || 0);
                 return (a[1].timestamp || 0) - (b[1].timestamp || 0);
             });
 
@@ -57170,6 +57251,106 @@ html body .iab-land-media{border-radius:16px;overflow:hidden;background:var(--bg
 html body .iab-land-media img{display:block;width:100%;max-height:300px;object-fit:cover}
 html body .iab-land-about h4{margin:0 0 8px;font-size:18px;font-weight:700}
 html body .iab-land-about p{margin:0;font-size:15px;line-height:1.5;color:var(--text-secondary)}
+</style>
+<style id="thread-view-theme">
+/* ═══ THREAD VIEW (full post page) ═══ */
+#post-comments-sheet-overlay .pcv-icon-btn,#post-comments-sheet-overlay .pcv-sub,#post-comments-sheet-overlay .pcv-sort-row{display:none}
+html body #post-comments-sheet-overlay .pcv-title-block{text-align:center;min-width:0}
+html body #post-comments-sheet-overlay.pcv-full{--pcv-pad:14px}
+html body #post-comments-sheet-overlay.pcv-full #pcv-header{padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 8px 6px!important;border-bottom:0!important;gap:4px;justify-content:flex-start}
+html body #post-comments-sheet-overlay.pcv-full #btn-back-post-detail{flex:0 0 auto;width:42px;height:42px;display:flex;align-items:center;justify-content:center;color:var(--text-primary)}
+html body #post-comments-sheet-overlay.pcv-full #btn-back-post-detail svg{width:26px;height:26px}
+html body #post-comments-sheet-overlay.pcv-full #comments-sheet-spacer,html body #post-comments-sheet-overlay.pcv-full #comments-sheet-right-spacer{display:none!important}
+html body #post-comments-sheet-overlay.pcv-full .pcv-title-block{flex:1 1 auto;text-align:left;padding-left:8px}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-sheet-title{font-size:21px!important;font-weight:700!important;line-height:1.15}
+html body #post-comments-sheet-overlay.pcv-full .pcv-sub{display:block;margin-top:1px;font-size:13.5px;color:var(--text-secondary)}
+html body #post-comments-sheet-overlay.pcv-full .pcv-sub:empty{display:none}
+html body #post-comments-sheet-overlay.pcv-full .pcv-icon-btn{flex:0 0 auto;width:40px;height:40px;display:flex;align-items:center;justify-content:center;padding:0;border:0;background:transparent;color:var(--text-primary);border-radius:50%;cursor:pointer}
+html body #post-comments-sheet-overlay.pcv-full .pcv-icon-btn:active{background:var(--bg-hover)}
+html body #post-comments-sheet-overlay.pcv-full .pcv-more{width:34px;height:34px;margin-left:6px;border:1.8px solid var(--text-primary)}
+html body #post-comments-sheet-overlay.pcv-full #pcv-bell.on{color:var(--primary-blue,#0a84ff)}
+/* scroll area + post */
+html body #post-comments-sheet-overlay.pcv-full #post-comments-scroll{padding:0!important}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-card.feed-post-card-ig{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:none;grid-auto-rows:auto;column-gap:10px;row-gap:0;align-items:center;box-sizing:border-box;width:100%;max-width:100%;margin:0!important;padding:6px var(--pcv-pad) 0!important;border:0!important;border-radius:0!important;background:var(--bg-base)!important;box-shadow:none!important}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-card>*{grid-column:1/-1;min-width:0}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-thread-connector{display:none!important}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .x-post-row,
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .x-post-content-col,
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .x-post-headline{display:contents!important}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .x-post-avatar-col{grid-column:1;grid-row:1;display:block;width:auto!important;padding:0!important;margin:0!important}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .x-post-avatar-col::after{display:none!important}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .x-post-avatar-col .avatar{width:38px!important;height:38px!important;font-size:15px;border-radius:50%}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .x-post-headline-main{grid-column:2;grid-row:1;display:flex!important;flex-wrap:nowrap!important;align-items:center;gap:6px;min-width:0;margin:0}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .x-post-headline-main .name{flex:0 1 auto;min-width:0;font-size:16px;font-weight:700;line-height:20px;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .x-post-headline-main .name-badge{flex:none}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .x-post-headline-main .time{display:inline;flex:0 0 auto;font-size:15px;line-height:20px;font-weight:400;color:var(--text-secondary);margin:0;order:0}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .x-post-handle{display:none}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-menu-btn{display:none!important}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-follow-pill{grid-column:3;grid-row:1;position:static;transform:none;display:flex;align-items:center;justify-content:center;width:auto;height:34px;margin:0;padding:0 20px;border:0;border-radius:999px;background:var(--text-primary);color:var(--bg-base);font-size:14.5px;line-height:1;font-weight:700}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-follow-pill::before,html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-follow-pill::after{content:none;display:none}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .x-post-username{grid-column:1/-1;grid-row:2;display:flex;flex-wrap:wrap;gap:0 6px;margin:0;min-height:0;font-size:13px;color:var(--text-secondary)}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .x-post-username>.x-post-username-text,
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .x-post-username>.sc-date,
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .x-post-username>.sc-dot{display:none}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .x-post-username::after{content:none!important}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-location{margin-top:8px}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-music-line{grid-row:3}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-body{grid-row:4;margin:10px 0 0!important;padding:0!important;width:auto}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-body .ig-caption,
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-body .feed-post-text{font-size:16px;line-height:1.4;color:var(--text-primary)}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .x-media-grid,
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-video-wrap{grid-row:5;width:100%!important;max-width:100%!important;margin:12px 0 0!important;border-radius:16px!important;border:.5px solid var(--border-color)!important;overflow:hidden;box-sizing:border-box}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .x-media-grid.x-media-swipe{border:0!important;border-radius:0!important;overflow:visible!important}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-ad-cta,
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-ad-card-footer{grid-row:6;margin:12px 0 0!important}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-actions{grid-row:7;margin:12px 0 0!important;padding:0 0 14px!important;border:0!important;width:100%}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-actions-left{display:flex;align-items:center;justify-content:flex-start;gap:18px;width:100%}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-action-btn{height:auto;padding:4px 0;gap:6px;font-size:15px;font-weight:400;color:var(--text-primary);background:none}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-action-btn svg{width:23px;height:23px}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-like-btn{order:1}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-comment-btn{order:2}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-repost-btn{order:3}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-share-btn{order:4}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-save-btn{order:5}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-view-stat{display:none}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-like-btn.liked{color:var(--danger-red,#f91880)}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-reactors,
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .ig-view-comments{display:none!important}
+html body #post-comments-sheet-overlay.pcv-full #post-comments-post-preview .feed-post-ai-label{grid-row:8;padding:0 0 12px}
+/* sort row */
+html body #post-comments-sheet-overlay.pcv-full .pcv-sort-row{position:relative;display:flex;align-items:center;justify-content:space-between;height:52px;padding:0 var(--pcv-pad);border-bottom:.5px solid var(--border-color)}
+html body #post-comments-sheet-overlay.pcv-full .pcv-sort-row::before{content:"";position:absolute;top:0;left:var(--pcv-pad);right:var(--pcv-pad);border-top:.5px solid var(--border-color)}
+html body #post-comments-sheet-overlay.pcv-full .pcv-sort-btn,html body #post-comments-sheet-overlay.pcv-full .pcv-activity-btn{display:flex;align-items:center;gap:4px;padding:8px 0;border:0;background:transparent;font:inherit;font-size:16px;cursor:pointer}
+html body #post-comments-sheet-overlay.pcv-full .pcv-sort-btn{font-weight:700;color:var(--text-primary)}
+html body #post-comments-sheet-overlay.pcv-full .pcv-activity-btn{font-weight:400;color:var(--text-secondary)}
+html body #post-comments-sheet-overlay.pcv-full .pcv-sort-menu{position:absolute;left:var(--pcv-pad);top:46px;z-index:6;min-width:150px;padding:6px;border-radius:14px;background:var(--bg-surface);border:.5px solid var(--border-color);box-shadow:0 10px 30px rgba(0,0,0,.18)}
+html body #post-comments-sheet-overlay.pcv-full .pcv-sort-menu[hidden]{display:none}
+html body #post-comments-sheet-overlay.pcv-full .pcv-sort-menu button{display:block;width:100%;text-align:left;padding:11px 12px;border:0;border-radius:9px;background:transparent;color:var(--text-primary);font:inherit;font-size:15.5px;cursor:pointer}
+html body #post-comments-sheet-overlay.pcv-full .pcv-sort-menu button.active{font-weight:700;background:var(--bg-input)}
+/* comments */
+html body #post-comments-sheet-overlay.pcv-full #post-comments-list{padding:0 var(--pcv-pad) 12px}
+html body #post-comments-sheet-overlay.pcv-full .feed-comment-item{position:relative;gap:10px;padding:14px 0 8px}
+html body #post-comments-sheet-overlay.pcv-full .feed-comment-item .avatar{width:30px;height:30px;font-size:12px}
+html body #post-comments-sheet-overlay.pcv-full .feed-comment-item.is-reply{margin-left:40px;padding:8px 0}
+html body #post-comments-sheet-overlay.pcv-full .feed-comment-item.is-reply .avatar{width:26px;height:26px;font-size:11px}
+html body #post-comments-sheet-overlay.pcv-full .feed-comment-item.is-reply::before{left:-25px;width:25px;border-color:var(--th-line,var(--border-color))}
+html body #post-comments-sheet-overlay.pcv-full .feed-comment-item.is-reply.has-next-reply::after{left:-25px;border-color:var(--th-line,var(--border-color))}
+html body #post-comments-sheet-overlay.pcv-full .feed-comment-item:not(.is-reply):has(.feed-comment-view-replies)::after{content:"";position:absolute;left:14px;top:50px;bottom:4px;width:2px;border-radius:2px;background:var(--th-line,var(--border-color))}
+html body #post-comments-sheet-overlay.pcv-full .feed-comment-header-row .name{font-size:15.5px;font-weight:600}
+html body #post-comments-sheet-overlay.pcv-full .feed-comment-header-row .time{font-size:15px}
+html body #post-comments-sheet-overlay.pcv-full .feed-comment-text{font-size:15.5px;line-height:1.4;margin-top:1px}
+html body #post-comments-sheet-overlay.pcv-full .feed-comment-actions-row{max-width:none;justify-content:flex-start;gap:6px;margin-top:6px;margin-left:-6px}
+html body #post-comments-sheet-overlay.pcv-full .feed-comment-icon-btn{padding:6px 8px;gap:6px;font-size:14.5px;color:var(--text-primary)}
+html body #post-comments-sheet-overlay.pcv-full .feed-comment-icon-btn svg{width:20px;height:20px}
+html body #post-comments-sheet-overlay.pcv-full .feed-comment-icon-btn.js-comment-like.liked{color:var(--danger-red,#f91880)}
+html body #post-comments-sheet-overlay.pcv-full .feed-comment-view-stat{display:none}
+html body #post-comments-sheet-overlay.pcv-full .feed-comment-view-replies{font-size:14px;color:var(--text-secondary)}
+/* reply bar */
+html body #post-comments-sheet-overlay.pcv-full .feed-comment-input-row{margin:6px 12px calc(10px + env(safe-area-inset-bottom,0px));padding:7px 10px 7px 7px;background:var(--bg-input);border:0;box-shadow:none;border-radius:999px;gap:10px}
+html body #post-comments-sheet-overlay.pcv-full .feed-comment-input-row .avatar{border:0;width:34px!important;height:34px!important}
+html body #post-comments-sheet-overlay.pcv-full #post-comment-input{font-size:16px;color:var(--text-primary)}
+html body #post-comments-sheet-overlay.pcv-full #post-comment-input::placeholder{color:var(--text-secondary)}
+html body #post-comments-sheet-overlay.pcv-full .feed-comment-gif-btn{width:34px;height:26px;border:2px solid var(--text-primary);background:transparent;color:var(--text-primary);border-radius:8px;font-size:11px}
 </style>
 </body>
 </html>

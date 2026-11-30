@@ -20674,6 +20674,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                 const data = communityEngagementCache[postId] || (communityEngagementCache[postId] = {});
                 data.commentCount = Math.max(0, (data.commentCount || 0) + delta);
                 patchCommunityPostCardCounts(postId, data);
+                if (communityViewPosts[postId].__page) pgPatchPostCounts(postId);
                 return;
             }
             await update(ref(database, `posts/${postId}`), { commentCount: increment(delta) });
@@ -28631,7 +28632,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             if (previewEl) {
                 previewEl.innerHTML = '';
                 if ((fullView || fromReel) && post) {
-                    previewEl.appendChild(post.__msg ? buildCommunityPostCard(post.__msg, { isPreview: true }) : buildFeedPostCard(postId, post, { isPreview: true }));
+                    previewEl.appendChild(post.__build ? post.__build() : post.__msg ? buildCommunityPostCard(post.__msg, { isPreview: true }) : buildFeedPostCard(postId, post, { isPreview: true }));
                     previewEl.style.display = '';
                     // Picks up playback where the feed card's own video left off (see the tap
                     // handler in buildFeedPostCard that fills opts.resumeVideoState) instead of
@@ -28920,7 +28921,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             $('pcv-more').addEventListener('click', () => {
                 const post = pcPost(activeCommentsPostId);
                 const card = document.querySelector('#post-comments-post-preview .feed-post-card');
-                if (post && card) { if (post.__msg) openCommunityPostOptions(post.__msg, card); else openPostOptions(activeCommentsPostId, post, card); }
+                if (post && card) { if (post.__msg) openCommunityPostOptions(post.__msg, card); else if (post.__page) { const pg = pgPages[post.__page.pageId]; if (pg && pgIsOwner(pg)) openPagePostMenu(post.__page.pageId, post.__page.id); } else openPostOptions(activeCommentsPostId, post, card); }
             });
             $('pcv-bell').addEventListener('click', () => {
                 if (!activeCommentsPostId) return;
@@ -40869,6 +40870,32 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             openChatView(p.ownerUid, owner.name || p.name || 'Community owner', owner.photoURL || '');
         }
 
+        // Page posts open in the same full Post view as feed posts (comments live under the same
+        // communityPostComments/{engId} path the old comments sheet used).
+        function openPagePostView(card, o) {
+            if (!card) return;
+            const pid = card.dataset.pid, postId = card.dataset.postId, engId = card.dataset.engId;
+            const post = (pgActivePosts || []).concat(pgFeedPosts || []).find(x => x.id === postId && x.pageId === pid);
+            const page = pgPages[pid] || {};
+            if (!post || !engId) return;
+            try { pauseAllFeedMedia(); } catch (e) {}
+            const eng = communityEngagementCache[engId] || {};
+            communityViewPosts[engId] = { uid: page.ownerUid || '', name: page.name || 'Page', photoURL: '', impressionCount: eng.impressionCount || 0, __page: post, __build: () => buildPagePostCard(post, { isPreview: true }) };
+            openPostComments(engId, { fullView: true });
+            if (o && o.focus) setTimeout(() => { const i = document.getElementById('post-comment-input'); if (i) i.focus(); }, 380);
+        }
+        // Like / comment / share buttons on the page-post card shown inside the Post view.
+        document.getElementById('post-comments-post-preview').addEventListener('click', (e) => {
+            const card = e.target.closest('.pg-post'); if (!card) return;
+            const actEl = e.target.closest('[data-act]'); if (!actEl) return;
+            e.stopPropagation();
+            const act = actEl.dataset.act;
+            if (act === 'like') togglePageLike(card.dataset.engId);
+            else if (act === 'comment') { const i = document.getElementById('post-comment-input'); if (i) i.focus(); }
+            else if (act === 'share') sharePage(card.dataset.pid);
+            else if (act === 'post-menu') openPagePostMenu(card.dataset.pid, card.dataset.postId);
+        });
+
         // ── event wiring ──────────────────────────────────────────────────────────
         // One delegated handler covers the tab body and the Page screen body.
         function pgHandleClick(e) {
@@ -40879,7 +40906,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                 const card = actEl.closest('.pg-post');
                 if (card) {
                     if (act === 'like') togglePageLike(card.dataset.engId);
-                    else if (act === 'comment') { pgLastCommentEngId = card.dataset.engId; openCommunityComments(card.dataset.engId); }
+                    else if (act === 'comment') { if (card.closest('#post-comments-post-preview')) { const i = document.getElementById('post-comment-input'); if (i) i.focus(); } else openPagePostView(card, { focus: true }); }
                     else if (act === 'share') sharePage(card.dataset.pid);
                     else if (act === 'more') { const tx = card.querySelector('.pg-post-text'); if (tx) tx.classList.remove('clamped'); actEl.remove(); }
                     else if (act === 'post-menu') openPagePostMenu(card.dataset.pid, card.dataset.postId);
@@ -40896,6 +40923,8 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             }
             const head = t.closest('.pg-post .x-post-avatar-col, .pg-post .x-post-headline-main');
             if (head) { const card = head.closest('.pg-post'); if (card && card.dataset.pid !== activePageId) openPageScreen(card.dataset.pid); return; }
+            const tappedPost = t.closest('.pg-post');
+            if (tappedPost && !t.closest('a,button,video,.feed-post-video-wrap,.feed-hashtag,.feed-mention,[data-hashtag],[data-mention]')) { openPagePostView(tappedPost); return; }
             const tabBtn = t.closest('#page-tabs button[data-ptab]');
             if (tabBtn) { activePageTab = tabBtn.dataset.ptab; renderPagePanel(); return; }
             const pgCard = t.closest('.pg-card, .pg-row, .pg-crow');

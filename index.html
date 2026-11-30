@@ -9300,6 +9300,27 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
          newsComments/{articleId} tree instead of postComments/{postId}, since news headlines
          aren't real posts (see the .feed-news-card CSS comment). No replies/pins/reactions/GIFs
          here — just a flat, chronological comment list, which is all a headline needs. -->
+    <div id="inapp-browser-overlay" class="bottom-sheet-overlay">
+        <div class="bottom-sheet inapp-sheet" id="inapp-sheet" role="dialog" aria-label="Link">
+            <div class="sheet-handle" id="inapp-handle"></div>
+            <div class="iab-header" id="iab-header">
+                <img class="iab-favicon" id="iab-favicon" alt="">
+                <div class="iab-site-text">
+                    <div class="iab-host" id="iab-host"></div>
+                    <div class="iab-url"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span id="iab-url-text"></span></div>
+                </div>
+                <button type="button" class="iab-btn" id="iab-reload" aria-label="Reload"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.5 15a9 9 0 1 1-2.1-9.4L23 10"/></svg></button>
+                <button type="button" class="iab-btn" id="iab-external" aria-label="Open in browser"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></button>
+                <button type="button" class="iab-btn" id="iab-close" aria-label="Close"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
+            </div>
+            <div class="iab-progress"><i id="iab-progress-bar"></i></div>
+            <div class="iab-body">
+                <iframe id="iab-frame" title="Web page" referrerpolicy="no-referrer" allow="fullscreen; clipboard-write; autoplay" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation"></iframe>
+                <div class="iab-landing" id="iab-landing" hidden></div>
+                <button type="button" class="iab-hint" id="iab-hint" hidden>Page not showing? <b>Open in browser</b></button>
+            </div>
+        </div>
+    </div>
     <div id="news-comments-sheet-overlay" class="bottom-sheet-overlay">
         <div class="bottom-sheet" style="max-height: 85vh; display:flex; flex-direction:column; padding: 10px 0 0;">
             <div class="sheet-handle" id="news-comments-sheet-handle" style="cursor:pointer;" title="Close"></div>
@@ -25972,6 +25993,148 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             clearTimeout(composerLinkState.timer);
             setTimeout(() => updateComposerLinkCard(e.target.value), 80);
         });
+
+        // ── In-app browser bottom sheet ──
+        // Every external http(s) link (captions, link cards, comments, bios, ad buttons…) opens in a
+        // bottom sheet over the app instead of leaving it. Sites that refuse to be embedded (most big
+        // platforms) get a "landing" card with their preview and an Open button, like a store listing.
+        const IAB_EXTERNAL_HOSTS = /(^|\.)(wa\.me|whatsapp\.com|play\.google\.com|apps\.apple\.com|itunes\.apple\.com|maps\.app\.goo\.gl|t\.me|telegram\.me)$/i;
+        const IAB_NO_EMBED_HOSTS = /(^|\.)(google\.[a-z.]+|youtube\.com|youtu\.be|facebook\.com|fb\.com|fb\.watch|instagram\.com|threads\.net|twitter\.com|x\.com|linkedin\.com|amazon\.[a-z.]+|amzn\.to|tiktok\.com|spotify\.com|netflix\.com|reddit\.com|github\.com|apple\.com|microsoft\.com|paypal\.com|pinterest\.[a-z.]+|snapchat\.com|discord\.com|twitch\.tv|medium\.com|bit\.ly|goo\.gl)$/i;
+        const iab = { url: '', token: 0, progTimer: null, hintTimer: null, closeTimer: null };
+        const iabEl = (id) => document.getElementById(id);
+        function iabHostOf(url) { try { return new URL(url).hostname.replace(/^www\./i, ''); } catch (e) { return url; } }
+        function iabSetProgress(pct, hide) {
+            const bar = iabEl('iab-progress-bar'); if (!bar) return;
+            bar.style.opacity = hide ? '0' : '1';
+            bar.style.width = pct + '%';
+        }
+        function iabStartProgress() {
+            clearInterval(iab.progTimer);
+            let p = 8; iabSetProgress(p);
+            iab.progTimer = setInterval(() => { p += (90 - p) * 0.08; iabSetProgress(p); }, 200);
+        }
+        function iabFinishProgress() {
+            clearInterval(iab.progTimer);
+            iabSetProgress(100);
+            setTimeout(() => iabSetProgress(0, true), 250);
+        }
+        function renderIabLanding(url, lp) {
+            const host = iabHostOf(url);
+            const land = iabEl('iab-landing');
+            const title = (lp && lp.title) || host;
+            land.innerHTML = `
+                <div class="iab-land-top">
+                    <img class="iab-land-icon" src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128" alt="" onerror="this.style.visibility='hidden'">
+                    <div class="iab-land-meta">
+                        <div class="iab-land-title">${escapeHtmlForPost(title)}</div>
+                        <div class="iab-land-host">${escapeHtmlForPost(host)}</div>
+                        <div class="iab-land-sub">Opens in your browser</div>
+                    </div>
+                </div>
+                <button type="button" class="iab-land-open" id="iab-land-open">Open</button>
+                ${lp && lp.image ? `<div class="iab-land-media"><img src="${escapeHtmlForPost(lp.image)}" alt="" onerror="this.parentNode.remove()"></div>` : ''}
+                ${lp && lp.description ? `<div class="iab-land-about"><h4>About this page</h4><p>${escapeHtmlForPost(lp.description)}</p></div>` : ''}`;
+            const btn = land.querySelector('#iab-land-open');
+            if (btn) btn.addEventListener('click', () => iabOpenExternal());
+        }
+        function iabOpenExternal() {
+            if (!iab.url) return;
+            window.open(iab.url, '_blank', 'noopener,noreferrer');
+        }
+        function openInAppBrowser(url) {
+            const overlay = iabEl('inapp-browser-overlay');
+            if (!overlay) { window.open(url, '_blank', 'noopener,noreferrer'); return; }
+            try { triggerHaptic(10); } catch (e) {}
+            clearTimeout(iab.closeTimer);
+            clearTimeout(iab.hintTimer);
+            iab.url = url;
+            const token = ++iab.token;
+            const host = iabHostOf(url);
+            const frame = iabEl('iab-frame'), land = iabEl('iab-landing'), hint = iabEl('iab-hint');
+            iabEl('iab-host').textContent = host;
+            iabEl('iab-url-text').textContent = shortenUrlForDisplay(url, 44);
+            const fav = iabEl('iab-favicon');
+            fav.style.visibility = 'visible';
+            fav.onerror = () => { fav.style.visibility = 'hidden'; };
+            fav.src = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`;
+            hint.hidden = true;
+            if (IAB_NO_EMBED_HOSTS.test(host)) {
+                frame.hidden = true; frame.src = 'about:blank';
+                land.hidden = false;
+                iabSetProgress(0, true);
+                renderIabLanding(url, null);
+                getLinkPreviewCached(url).then(lp => { if (token === iab.token && lp) renderIabLanding(url, lp); });
+            } else {
+                land.hidden = true; land.innerHTML = '';
+                frame.hidden = false;
+                iabStartProgress();
+                frame.onload = () => {
+                    if (token !== iab.token || frame.src === 'about:blank' || !frame.getAttribute('src')) return;
+                    iabFinishProgress();
+                    hint.hidden = false; // blocked pages still fire load, so always offer the way out
+                };
+                frame.src = url;
+                iab.hintTimer = setTimeout(() => { if (token === iab.token) hint.hidden = false; }, 4500);
+            }
+            const sheet = iabEl('inapp-sheet'); sheet.style.transform = ''; sheet.style.transition = '';
+            overlay.classList.add('active');
+        }
+        function closeInAppBrowser() {
+            const overlay = iabEl('inapp-browser-overlay');
+            if (!overlay || !overlay.classList.contains('active')) return;
+            overlay.classList.remove('active'); // the sheet tracker handles the history entry
+        }
+        (function initInAppBrowser() {
+            const overlay = iabEl('inapp-browser-overlay');
+            if (!overlay) return;
+            // stop the page (audio/video) once the sheet is gone
+            new MutationObserver(() => {
+                if (overlay.classList.contains('active')) return;
+                clearTimeout(iab.closeTimer);
+                iab.closeTimer = setTimeout(() => {
+                    iab.token++; clearInterval(iab.progTimer); clearTimeout(iab.hintTimer);
+                    const f = iabEl('iab-frame'); f.onload = null; f.src = 'about:blank';
+                    iabSetProgress(0, true);
+                }, 400);
+            }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
+            iabEl('iab-close').addEventListener('click', closeInAppBrowser);
+            iabEl('iab-external').addEventListener('click', iabOpenExternal);
+            iabEl('iab-hint').addEventListener('click', iabOpenExternal);
+            iabEl('iab-reload').addEventListener('click', () => {
+                if (!iab.url || iabEl('iab-frame').hidden) return;
+                iabStartProgress(); iabEl('iab-hint').hidden = true;
+                iabEl('iab-frame').src = iab.url;
+            });
+            overlay.addEventListener('click', (e) => { if (e.target === overlay) closeInAppBrowser(); });
+            document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeInAppBrowser(); });
+            // drag the handle / header down to dismiss
+            const sheet = iabEl('inapp-sheet');
+            let startY = null, dy = 0;
+            const grab = [iabEl('inapp-handle'), iabEl('iab-header')];
+            grab.forEach(el => {
+                el.addEventListener('touchstart', (e) => { if (e.target.closest('.iab-btn')) return; startY = e.touches[0].clientY; dy = 0; sheet.style.transition = 'none'; }, { passive: true });
+                el.addEventListener('touchmove', (e) => { if (startY === null) return; dy = Math.max(0, e.touches[0].clientY - startY); sheet.style.transform = `translateY(${dy}px)`; }, { passive: true });
+                el.addEventListener('touchend', () => {
+                    if (startY === null) return;
+                    startY = null; sheet.style.transition = '';
+                    if (dy > 110) closeInAppBrowser(); else sheet.style.transform = '';
+                    if (dy > 110) setTimeout(() => { sheet.style.transform = ''; }, 400);
+                });
+            });
+            // Route external links into the sheet. Capture phase so it runs before any inline
+            // onclick="event.stopPropagation()" on the links themselves.
+            document.addEventListener('click', (e) => {
+                if (e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+                const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+                if (!a || a.closest('#inapp-browser-overlay') || a.hasAttribute('download') || a.hasAttribute('data-no-inapp')) return;
+                let u; try { u = new URL(a.getAttribute('href'), location.href); } catch (err) { return; }
+                if (u.protocol !== 'http:' && u.protocol !== 'https:') return; // mailto:, tel:, etc. stay native
+                if (u.origin === location.origin) return;
+                if (IAB_EXTERNAL_HOSTS.test(u.hostname)) return; // app-store / chat deep links belong to the OS
+                e.preventDefault(); e.stopPropagation();
+                openInAppBrowser(u.href);
+            }, true);
+        })();
 
         function hydrateLinkCard(card, post) {
             const url = extractFirstUrlFromText(post.text);
@@ -56973,6 +57136,40 @@ html body .feed-link-card.flc-skeleton .flc-sk-line.short{width:60%}
 @keyframes flcPulse{0%,100%{opacity:1}50%{opacity:.45}}
 /* long links in captions: never wrap into a wall of text */
 html body .feed-post-text a.feed-link,html body .feed-link{word-break:normal;overflow-wrap:normal;white-space:nowrap}
+</style>
+<style id="inapp-browser-sheet">
+html body #inapp-browser-overlay{z-index:100060}
+html body #inapp-browser-overlay .inapp-sheet{max-width:760px;width:100%;height:90vh;height:90dvh;max-height:90dvh;padding:0;display:flex;flex-direction:column;overflow:hidden;border-radius:28px 28px 0 0;background:var(--bg-surface)}
+html body .inapp-sheet .sheet-handle{flex:0 0 auto;margin:10px auto 4px}
+html body .iab-header{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:6px 8px 10px 16px;touch-action:none}
+html body .iab-favicon{flex:0 0 auto;width:32px;height:32px;border-radius:8px;background:var(--bg-input);object-fit:cover;margin-right:6px}
+html body .iab-site-text{flex:1 1 auto;min-width:0}
+html body .iab-host{font-size:17px;font-weight:700;line-height:1.2;color:var(--text-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html body .iab-url{display:flex;align-items:center;gap:4px;font-size:12.5px;line-height:1.3;color:var(--text-secondary);min-width:0}
+html body .iab-url span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html body .iab-btn{flex:0 0 auto;width:40px;height:40px;display:flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:transparent;color:var(--text-primary);padding:0;cursor:pointer}
+html body .iab-btn:active{background:var(--bg-hover)}
+html body .iab-progress{flex:0 0 auto;height:3px;background:transparent;overflow:hidden}
+html body .iab-progress i{display:block;height:100%;width:0;background:#0b57d0;opacity:0;transition:width .25s ease,opacity .25s ease}
+html body .iab-body{position:relative;flex:1 1 auto;min-height:0;background:#fff;border-top:.5px solid var(--border-color)}
+html body .iab-body iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+html body .iab-body iframe[hidden],html body .iab-landing[hidden],html body .iab-hint[hidden]{display:none}
+html body .iab-hint{position:absolute;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);border:0;border-radius:999px;padding:10px 16px;background:rgba(20,20,20,.88);color:#fff;font-size:13.5px;font-family:inherit;white-space:nowrap;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer}
+html body .iab-hint b{font-weight:700;margin-left:4px;color:#8ab4f8}
+/* landing card for sites that can't be embedded (store-listing style) */
+html body .iab-landing{position:absolute;inset:0;overflow-y:auto;padding:20px 20px calc(24px + env(safe-area-inset-bottom,0px));background:var(--bg-surface);color:var(--text-primary)}
+html body .iab-land-top{display:flex;gap:16px;align-items:center}
+html body .iab-land-icon{flex:0 0 auto;width:84px;height:84px;border-radius:20px;background:var(--bg-input);object-fit:contain;padding:12px;box-sizing:border-box;box-shadow:0 1px 6px rgba(0,0,0,.12)}
+html body .iab-land-meta{min-width:0}
+html body .iab-land-title{font-size:22px;font-weight:700;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;word-break:break-word}
+html body .iab-land-host{margin-top:4px;font-size:15px;font-weight:600;color:#0b57d0}
+html body .iab-land-sub{margin-top:2px;font-size:13.5px;color:var(--text-secondary)}
+html body .iab-land-open{display:block;width:100%;margin:22px 0 18px;padding:15px 0;border:0;border-radius:999px;background:#0b57d0;color:#fff;font-family:inherit;font-size:16px;font-weight:700;cursor:pointer}
+html body .iab-land-open:active{opacity:.9}
+html body .iab-land-media{border-radius:16px;overflow:hidden;background:var(--bg-input);margin-bottom:18px}
+html body .iab-land-media img{display:block;width:100%;max-height:300px;object-fit:cover}
+html body .iab-land-about h4{margin:0 0 8px;font-size:18px;font-weight:700}
+html body .iab-land-about p{margin:0;font-size:15px;line-height:1.5;color:var(--text-secondary)}
 </style>
 </body>
 </html>

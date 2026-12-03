@@ -6883,6 +6883,100 @@
             .typing-bubble { animation: none; }
             .typing-bubble .typing-dot { animation-duration: 2.6s; }
         }
+        /* ── YOUR 2026 RECAP ─────────────────────────────────────────────────────────
+           Full-screen, story-style year-in-review (tap right/left, hold to pause). It is a
+           plain .bottom-sheet-overlay so the generic back-button tracking closes it, but it
+           has no .bottom-sheet child — it paints its own full-bleed stage instead. Sits above
+           Settings/Profile (100010-100011) so it can be opened from either. */
+        #recap-overlay { z-index: 100020; align-items: stretch; justify-content: center; background: #000; -webkit-backdrop-filter: none; backdrop-filter: none; }
+        .recap-stage { position: relative; width: 100%; max-width: 520px; height: 100%; overflow: hidden; color: #fff; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; background: #111; }
+        .recap-bg { position: absolute; inset: 0; transition: background 0.6s ease; background: linear-gradient(160deg, #1B1464 0%, #6C2BD9 55%, #FF4FA3 100%); }
+        .recap-bg::before, .recap-bg::after { content: ''; position: absolute; border-radius: 50%; filter: blur(60px); opacity: 0.35; pointer-events: none; }
+        .recap-bg::before { width: 320px; height: 320px; background: rgba(255,255,255,0.55); top: -120px; right: -100px; }
+        .recap-bg::after { width: 280px; height: 280px; background: rgba(0,0,0,0.55); bottom: -120px; left: -90px; }
+        .recap-stage[data-theme="0"] .recap-bg { background: linear-gradient(160deg, #1B1464 0%, #6C2BD9 55%, #FF4FA3 100%); }
+        .recap-stage[data-theme="1"] .recap-bg { background: linear-gradient(160deg, #042F2E 0%, #0F766E 55%, #34D399 100%); }
+        .recap-stage[data-theme="2"] .recap-bg { background: linear-gradient(160deg, #3B0764 0%, #A21CAF 60%, #F472B6 100%); }
+        .recap-stage[data-theme="3"] .recap-bg { background: linear-gradient(160deg, #7C2D12 0%, #EA580C 55%, #FBBF24 100%); }
+        .recap-stage[data-theme="4"] .recap-bg { background: linear-gradient(160deg, #0C4A6E 0%, #0284C7 55%, #67E8F9 100%); }
+        .recap-stage[data-theme="5"] .recap-bg { background: linear-gradient(160deg, #1E1B4B 0%, #4F46E5 55%, #A5B4FC 100%); }
+        .recap-stage[data-theme="6"] .recap-bg { background: linear-gradient(160deg, #14532D 0%, #16A34A 55%, #BEF264 100%); }
+        .recap-stage[data-theme="7"] .recap-bg { background: linear-gradient(160deg, #4C0519 0%, #E11D48 55%, #FDA4AF 100%); }
+        .recap-stage[data-theme="8"] .recap-bg { background: linear-gradient(160deg, #312E81 0%, #7C3AED 50%, #F59E0B 100%); }
+        .recap-stage[data-theme="9"] .recap-bg { background: linear-gradient(160deg, #09090B 0%, #1F2937 60%, #374151 100%); }
+
+        .recap-progress { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 12px; right: 12px; display: flex; gap: 4px; z-index: 6; }
+        .recap-seg { flex: 1; height: 3px; border-radius: 2px; background: rgba(255,255,255,0.28); overflow: hidden; }
+        .recap-seg > i { display: block; height: 100%; width: 100%; background: #fff; transform: scaleX(0); transform-origin: left center; }
+        .recap-top { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 20px); left: 14px; right: 10px; display: flex; align-items: center; justify-content: space-between; z-index: 6; }
+        .recap-brand { font-weight: 800; font-size: 15px; letter-spacing: 0.02em; }
+        .recap-brand span { opacity: 0.7; font-weight: 700; margin-left: 4px; }
+        .recap-close { width: 38px; height: 38px; border-radius: 50%; border: none; background: rgba(0,0,0,0.25); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+        .recap-close svg { width: 20px; height: 20px; }
+
+        /* A child's visibility:visible would otherwise punch through the closed overlay's
+           visibility:hidden and keep eating taps over the whole app after the recap closes. */
+        #recap-overlay:not(.active) .recap-stage * { visibility: hidden !important; pointer-events: none !important; }
+        .recap-slides { position: absolute; inset: 0; z-index: 2; }
+        .recap-slide { position: absolute; inset: 0; padding: calc(env(safe-area-inset-top, 0px) + 84px) 28px calc(env(safe-area-inset-bottom, 0px) + 36px); display: flex; flex-direction: column; justify-content: center; gap: 14px; opacity: 0; visibility: hidden; transform: translateY(16px); transition: opacity 0.4s ease, transform 0.4s ease, visibility 0.4s; pointer-events: none; overflow-y: auto; }
+        .recap-slide.on { opacity: 1; visibility: visible; transform: none; pointer-events: auto; }
+        .recap-slide.center { align-items: center; text-align: center; }
+        .recap-slide > * { opacity: 0; transform: translateY(14px); }
+        .recap-slide.on > * { animation: recapRise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
+        .recap-slide.on > *:nth-child(2) { animation-delay: 0.12s; }
+        .recap-slide.on > *:nth-child(3) { animation-delay: 0.26s; }
+        .recap-slide.on > *:nth-child(4) { animation-delay: 0.4s; }
+        .recap-slide.on > *:nth-child(5) { animation-delay: 0.54s; }
+        .recap-slide.on > *:nth-child(6) { animation-delay: 0.68s; }
+        @keyframes recapRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+        @media (prefers-reduced-motion: reduce) { .recap-slide, .recap-slide > * { transition: none !important; animation: none !important; opacity: 1; transform: none; } .recap-slide:not(.on) { opacity: 0; } }
+
+        .recap-eyebrow { font-size: 13px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.85; }
+        .recap-title { font-size: clamp(38px, 12vw, 58px); font-weight: 900; line-height: 1.02; letter-spacing: -0.03em; }
+        .recap-big { font-size: clamp(76px, 25vw, 132px); font-weight: 900; line-height: 0.95; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; }
+        .recap-big .recap-plus { font-size: 0.5em; opacity: 0.8; margin-left: 2px; }
+        .recap-line { font-size: clamp(22px, 6.6vw, 30px); font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; }
+        .recap-sub { font-size: 16.5px; line-height: 1.45; font-weight: 500; opacity: 0.92; max-width: 440px; }
+        .recap-hint { font-size: 13px; opacity: 0.7; margin-top: 6px; }
+        .recap-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+        .recap-chip { background: rgba(255,255,255,0.18); border: 1px solid rgba(255,255,255,0.22); border-radius: 999px; padding: 7px 14px; font-size: 14.5px; font-weight: 700; }
+        .recap-slide.center .recap-chips { justify-content: center; }
+        .recap-avatar { width: 92px; height: 92px; border-radius: 50%; object-fit: cover; background: rgba(255,255,255,0.22); display: flex; align-items: center; justify-content: center; font-size: 36px; font-weight: 800; border: 3px solid rgba(255,255,255,0.75); flex-shrink: 0; overflow: hidden; }
+        .recap-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .recap-bars { display: flex; align-items: flex-end; gap: 6px; height: 96px; margin-top: 4px; }
+        .recap-bar { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: 4px; }
+        .recap-bar i { display: block; width: 100%; border-radius: 5px 5px 2px 2px; background: rgba(255,255,255,0.35); height: 3px; transition: height 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.4s; }
+        .recap-bar.peak i { background: #fff; }
+        .recap-bar span { font-size: 10px; font-weight: 700; opacity: 0.8; }
+        .recap-card { background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.2); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 12px; text-align: left; width: 100%; }
+        .recap-card img { width: 100%; max-height: 230px; object-fit: cover; border-radius: 14px; display: block; }
+        .recap-card-text { font-size: 17px; line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
+        .recap-card-stats { display: flex; gap: 16px; font-size: 14.5px; font-weight: 800; }
+        .recap-card-stats span { opacity: 0.9; }
+        .recap-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+        .recap-tile { background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.2); border-radius: 18px; padding: 14px 14px 12px; text-align: left; }
+        .recap-tile b { display: block; font-size: 30px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+        .recap-tile span { display: block; font-size: 12.5px; font-weight: 700; opacity: 0.85; margin-top: 3px; }
+        .recap-tiles.three { grid-template-columns: 1fr 1fr 1fr; }
+        .recap-tiles.three .recap-tile b { font-size: 24px; }
+        .recap-persona-emoji { font-size: 76px; line-height: 1; }
+        .recap-actions { display: flex; gap: 10px; width: 100%; margin-top: 4px; }
+        .recap-btn { flex: 1; border: none; border-radius: 999px; padding: 15px 18px; font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer; background: #fff; color: #111; }
+        .recap-btn.secondary { background: rgba(255,255,255,0.18); color: #fff; border: 1px solid rgba(255,255,255,0.3); }
+        .recap-btn:disabled { opacity: 0.6; cursor: default; }
+        .recap-loading { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; padding: 0 30px; }
+        .recap-spinner { width: 54px; height: 54px; border-radius: 50%; border: 4px solid rgba(255,255,255,0.25); border-top-color: #fff; animation: recapSpin 0.9s linear infinite; }
+        @keyframes recapSpin { to { transform: rotate(360deg); } }
+
+        /* Home banner that invites people into the recap (shown Dec 1 – Jan 31). */
+        .recap-banner { position: relative; margin: 10px 14px 6px; padding: 16px 44px 16px 16px; border-radius: 18px; color: #fff; cursor: pointer; overflow: hidden; background: linear-gradient(120deg, #4C1D95 0%, #7C3AED 55%, #EC4899 100%); display: flex; align-items: center; gap: 12px; box-shadow: 0 6px 20px rgba(124,58,237,0.28); }
+        .recap-banner::after { content: ''; position: absolute; width: 140px; height: 140px; border-radius: 50%; background: rgba(255,255,255,0.18); right: -40px; top: -60px; pointer-events: none; }
+        .recap-banner-emoji { font-size: 32px; line-height: 1; flex-shrink: 0; }
+        .recap-banner-eyebrow { font-size: 11px; font-weight: 800; letter-spacing: 0.14em; opacity: 0.85; }
+        .recap-banner-title { font-size: 16.5px; font-weight: 800; line-height: 1.2; margin-top: 2px; }
+        .recap-banner-sub { font-size: 13px; opacity: 0.9; margin-top: 2px; }
+        .recap-banner-close { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border: none; border-radius: 50%; background: rgba(0,0,0,0.22); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; z-index: 1; }
+
 </style>
 
     <style>
@@ -10461,6 +10555,13 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                         <div class="settings-x-row-desc">See your account data at a glance: reach, engagement and audience.</div>
                     </div>
                 </button>
+                <button type="button" class="settings-x-row" id="settings-open-recap-row">
+                    <div class="settings-x-row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"></path><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"></path></svg></div>
+                    <div class="settings-x-row-body">
+                        <div class="settings-x-row-title">Your 2026 recap</div>
+                        <div class="settings-x-row-desc">Look back at your year on Haba: messages, posts, streaks and more.</div>
+                    </div>
+                </button>
                 <button type="button" class="settings-x-row" data-open-settings-panel="account">
                     <div class="settings-x-row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"></path></svg></div>
                     <div class="settings-x-row-body">
@@ -11011,6 +11112,23 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             </div>
         </div>
 
+        </div>
+    </div>
+
+    <!-- Your 2026 Recap — personal, story-style year in review. Every person sees only their own
+         numbers, computed on-device from data they can already read (see computeRecap). Plain
+         .bottom-sheet-overlay so the device back button closes it like every other sheet. -->
+    <div id="recap-overlay" class="bottom-sheet-overlay" role="dialog" aria-label="Your 2026 recap">
+        <div class="recap-stage" id="recap-stage" data-theme="0">
+            <div class="recap-bg"></div>
+            <div class="recap-progress" id="recap-progress"></div>
+            <div class="recap-top">
+                <div class="recap-brand">Haba<span>2026</span></div>
+                <button type="button" id="recap-close" class="recap-close" aria-label="Close recap">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <div class="recap-slides" id="recap-slides"></div>
         </div>
     </div>
 
@@ -12777,6 +12895,15 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                         </div>
                         <div id="feed-posts-container">
                             <button type="button" id="feed-new-posts-pill" style="display:none;">New posts</button>
+                            <div class="recap-banner" id="recap-banner" role="button" tabindex="0" style="display:none;" aria-label="Open your 2026 recap">
+                                <div class="recap-banner-emoji" aria-hidden="true">✨</div>
+                                <div>
+                                    <div class="recap-banner-eyebrow">2026 RECAP</div>
+                                    <div class="recap-banner-title">Your year on Haba is ready</div>
+                                    <div class="recap-banner-sub">Messages, posts, streaks and more</div>
+                                </div>
+                                <button type="button" class="recap-banner-close" id="recap-banner-close" aria-label="Dismiss">&times;</button>
+                            </div>
                             <div class="feed-stories-strip" id="feed-stories-strip" role="list" aria-label="Stories"></div>
                             <div id="feed-posts-list"></div>
                             <div class="feed-loading-more" id="feed-loading-more" style="display:none;">Loading more...</div>
@@ -34979,6 +35106,515 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             settingsSheetOverlay.classList.remove('active');
             document.getElementById('btn-open-insights').click();
         });
+
+        // ── YOUR 2026 RECAP ──
+        // A personal, story-style look back at the year (Spotify-Wrapped style). Nothing is
+        // stored or published: each person's numbers are computed on their own device, on
+        // demand, from data they can already read (their posts, their DM threads' metadata,
+        // their call log, follow events, streak). Results are cached locally for an hour so
+        // re-opening is instant. Limits worth knowing, all labelled honestly in the UI:
+        //  - DMs: only the 25 most recently active chats are scanned, newest 600 messages each,
+        //    so heavy users see "at least" numbers. Group chats and disappearing/deleted
+        //    messages aren't counted.
+        //  - Stories aren't counted — they're deleted after 24h, so a year total can't exist.
+        //  - New followers comes from followEvents, which only logs follows since that feature
+        //    shipped.
+        const RECAP_YEAR = 2026;
+        const RECAP_START = new Date(RECAP_YEAR, 0, 1).getTime();
+        const RECAP_END = new Date(RECAP_YEAR + 1, 0, 1).getTime();
+        const RECAP_BANNER_FROM = new Date(RECAP_YEAR, 11, 1).getTime();
+        const RECAP_BANNER_UNTIL = new Date(RECAP_YEAR + 1, 1, 1).getTime();
+        const RECAP_SLIDE_MS = 6500;
+        const RECAP_CACHE_MS = 60 * 60 * 1000;
+        const RECAP_DM_THREAD_CAP = 25;
+        const RECAP_DM_MSG_LIMIT = 600;
+        const RECAP_DM_TIMEOUT_MS = 12000;
+        const RECAP_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+        const recapOverlay = document.getElementById('recap-overlay');
+        const recapStage = document.getElementById('recap-stage');
+        const recapSlidesEl = document.getElementById('recap-slides');
+        const recapProgressEl = document.getElementById('recap-progress');
+        let recapSlideCount = 0, recapIndex = 0, recapRaf = 0, recapLastTs = 0, recapElapsed = 0;
+        let recapHeld = false, recapDownAt = 0, recapRunToken = 0, recapCounterToken = 0;
+        let recapDataNow = null;
+
+        function recapEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+        function recapFmt(n) { return (Number(n) || 0).toLocaleString(); }
+        function recapInYear(ts) { const t = Number(ts) || 0; return t >= RECAP_START && t < RECAP_END; }
+        function recapPlural(n, one, many) { return n === 1 ? one : (many || one + 's'); }
+        function recapCacheKey(uid) { return `haba_recap_${RECAP_YEAR}_${uid}`; }
+        function recapReadCache(uid) {
+            try {
+                const raw = JSON.parse(localStorage.getItem(recapCacheKey(uid)) || 'null');
+                if (raw && raw.t && Date.now() - raw.t < RECAP_CACHE_MS && raw.d) return raw.d;
+            } catch (_) {}
+            return null;
+        }
+        function recapWriteCache(uid, d) {
+            try { localStorage.setItem(recapCacheKey(uid), JSON.stringify({ t: Date.now(), d })); } catch (_) {}
+        }
+
+        // ---- Data ----
+        async function recapLoadPosts(uid, d) {
+            const snap = await get(query(ref(database, 'posts'), orderByChild('uid'), equalTo(uid)));
+            let bestScore = -1;
+            snap.forEach(child => {
+                const p = child.val();
+                if (!p || !recapInYear(p.timestamp)) return false;
+                if (p.repostOf) { d.reposts++; return false; }
+                d.posts++;
+                const m = new Date(Number(p.timestamp)).getMonth();
+                d.monthCounts[m]++;
+                const images = Array.isArray(p.imageUrls) ? p.imageUrls.length : (p.imageUrl ? 1 : 0);
+                if (p.videoUrl) d.videos++; else if (images) d.photos++;
+                const likes = Math.max(Number(p.likeCount) || 0, p.reactions ? Object.keys(p.reactions).length : 0);
+                const comments = Number(p.commentCount) || 0;
+                const views = Number(p.impressionCount) || 0;
+                d.likes += likes; d.comments += comments; d.views += views;
+                const score = likes * 3 + comments * 4 + views * 0.2;
+                if (score > bestScore) {
+                    bestScore = score;
+                    d.topPost = {
+                        text: String(p.text || '').slice(0, 220),
+                        img: (Array.isArray(p.imageUrls) && p.imageUrls[0]) || p.imageUrl || p.videoThumbnail || (p.linkPreview && p.linkPreview.image) || '',
+                        isVideo: !!p.videoUrl, likes, comments, views, ts: Number(p.timestamp)
+                    };
+                }
+                return false;
+            });
+        }
+        async function recapLoadDMs(uid, d) {
+            const snap = await get(ref(database, `user_chats/${uid}`));
+            const partners = [];
+            snap.forEach(c => {
+                const ts = Number((c.val() || {}).timestamp) || 0;
+                if (ts >= RECAP_START) partners.push({ uid: c.key, ts });
+                return false;
+            });
+            partners.sort((a, b) => b.ts - a.ts);
+            if (partners.length > RECAP_DM_THREAD_CAP) d.dmApprox = true;
+            const subset = partners.slice(0, RECAP_DM_THREAD_CAP);
+            const perFriend = {};
+            let idx = 0, closed = false, approx = false;
+            const worker = async () => {
+                while (!closed && idx < subset.length) {
+                    const p = subset[idx++];
+                    try {
+                        const ms = await get(query(ref(database, `dm_threads/${threadIdFor(uid, p.uid)}/messages`), limitToLast(RECAP_DM_MSG_LIMIT)));
+                        let sent = 0, recv = 0, n = 0, oldest = Infinity;
+                        ms.forEach(m => {
+                            const v = m.val(); n++;
+                            if (!v) return false;
+                            const t = Number(v.createdAt) || 0;
+                            if (t && t < oldest) oldest = t;
+                            if (!recapInYear(t)) return false;
+                            if (v.senderUid === uid) sent++; else if (v.senderUid) recv++;
+                            return false;
+                        });
+                        if (n >= RECAP_DM_MSG_LIMIT && oldest >= RECAP_START) approx = true;
+                        if (sent + recv > 0) perFriend[p.uid] = { sent, recv, total: sent + recv };
+                    } catch (_) { /* one unreadable thread shouldn't sink the recap */ }
+                }
+            };
+            let timedOut = false;
+            await Promise.race([
+                Promise.all([worker(), worker(), worker(), worker()]),
+                new Promise(r => setTimeout(() => { timedOut = true; r(); }, RECAP_DM_TIMEOUT_MS))
+            ]);
+            closed = true;
+            if (timedOut || approx) d.dmApprox = true;
+            let best = null;
+            Object.keys(perFriend).forEach(fid => {
+                const f = perFriend[fid];
+                d.dmChats++; d.dmSent += f.sent; d.dmReceived += f.recv;
+                if (!best || f.total > best.total) best = { uid: fid, ...f };
+            });
+            if (best) {
+                let prof = cachedUsers[best.uid] || null;
+                if (!prof || !prof.name) {
+                    try { const s = await get(ref(database, `users/${best.uid}`)); prof = s.exists() ? s.val() : prof; } catch (_) {}
+                }
+                prof = prof || {};
+                d.topFriend = { uid: best.uid, name: prof.name || prof.username || 'Someone special', username: prof.username || '', photoURL: prof.photoURL || '', sent: best.sent, recv: best.recv, total: best.total };
+            }
+        }
+        async function recapLoadCalls(uid, d) {
+            const snap = await get(query(ref(database, `call_log/${uid}`), orderByChild('timestamp'), startAt(RECAP_START)));
+            let secs = 0;
+            snap.forEach(c => {
+                const v = c.val() || {};
+                if (!recapInYear(v.timestamp)) return false;
+                const dur = Number(v.duration) || 0;
+                if (dur > 0) { d.calls++; secs += dur; if (v.isVideo) d.videoCalls++; }
+                return false;
+            });
+            d.callMinutes = Math.round(secs / 60);
+        }
+        async function recapLoadFollowers(uid, d) {
+            const snap = await get(ref(database, `followEvents/${uid}`));
+            let gained = 0, lost = 0;
+            snap.forEach(c => {
+                const v = c.val() || {};
+                if (!recapInYear(v.ts)) return false;
+                if (v.type === 'follow') gained++; else if (v.type === 'unfollow') lost++;
+                return false;
+            });
+            d.newFollowers = Math.max(0, gained - lost);
+        }
+        async function computeRecap(user) {
+            const uid = user.uid;
+            const profile = cachedUsers[uid] || {};
+            const d = {
+                uid, posts: 0, reposts: 0, photos: 0, videos: 0, likes: 0, comments: 0, views: 0, topPost: null,
+                monthCounts: new Array(12).fill(0), dmSent: 0, dmReceived: 0, dmChats: 0, dmApprox: false, topFriend: null,
+                calls: 0, callMinutes: 0, videoCalls: 0, newFollowers: 0, streakLongest: 0, communities: 0,
+                memberSince: null, joinedThisYear: false
+            };
+            d.streakLongest = Number(currentStreakData && currentStreakData.longest) || 0;
+            d.communities = Object.keys(cachedCommunities || {}).filter(gid => {
+                const g = cachedCommunities[gid];
+                return g && g.members && g.members[uid] && !g.isBusinessPage;
+            }).length;
+            const created = user.metadata && user.metadata.creationTime ? new Date(user.metadata.creationTime).getTime() : 0;
+            if (created) { d.memberSince = created; d.joinedThisYear = recapInYear(created); }
+            await Promise.allSettled([recapLoadPosts(uid, d), recapLoadDMs(uid, d), recapLoadCalls(uid, d), recapLoadFollowers(uid, d)]);
+            return d;
+        }
+
+        // ---- Persona + presentation helpers ----
+        function recapPersona(d) {
+            const scores = [
+                { s: d.posts + d.reposts * 0.3 + d.photos * 0.3 + d.videos * 0.5, p: { emoji: '🎨', title: 'The Creator', line: 'You turned ideas into posts all year long.' } },
+                { s: (d.dmSent / 25) + d.dmChats * 0.4, p: { emoji: '💬', title: 'The Connector', line: 'Conversations are your thing — and people noticed.' } },
+                { s: d.calls * 1.5 + d.callMinutes / 15, p: { emoji: '📞', title: 'The Voice', line: 'Why type it when you can talk it out?' } },
+                { s: d.streakLongest / 3, p: { emoji: '🔥', title: 'The Regular', line: 'You kept showing up, day after day.' } },
+                { s: (d.likes + d.comments * 2) / 10, p: { emoji: '⭐', title: 'The Crowd Favourite', line: 'Your posts got people reacting.' } }
+            ];
+            let best = null;
+            scores.forEach(x => { if (x.s > 0 && (!best || x.s > best.s)) best = x; });
+            return best ? best.p : { emoji: '🌱', title: 'The Newcomer', line: 'Your Haba story is just getting started.' };
+        }
+        function recapSummaryStats(d) {
+            const all = [
+                { label: 'Messages sent', value: d.dmSent, plus: d.dmApprox },
+                { label: 'Posts shared', value: d.posts },
+                { label: 'Post views', value: d.views },
+                { label: 'Likes received', value: d.likes },
+                { label: 'Minutes on calls', value: d.callMinutes },
+                { label: 'Best day streak', value: d.streakLongest },
+                { label: 'New followers', value: d.newFollowers },
+                { label: 'Communities', value: d.communities }
+            ].filter(x => x.value > 0);
+            const out = all.slice(0, 6);
+            if (out.length < 2 && d.memberSince) {
+                const dt = new Date(d.memberSince);
+                out.push({ label: 'Member since', text: `${RECAP_MONTHS[dt.getMonth()].slice(0, 3)} ${dt.getFullYear()}` });
+            }
+            return out;
+        }
+        function recapAvatarHtml(name, url) {
+            const initial = recapEsc((String(name || '?').trim()[0] || '?').toUpperCase());
+            return url
+                ? `<div class="recap-avatar"><img src="${recapEsc(url)}" alt="" loading="lazy" onerror="this.parentNode.textContent='${initial}'"></div>`
+                : `<div class="recap-avatar">${initial}</div>`;
+        }
+        function recapBig(n, plus) { return `<div class="recap-big"><span data-count="${Number(n) || 0}">0</span>${plus ? '<span class="recap-plus">+</span>' : ''}</div>`; }
+
+        function buildRecapSlides(d, user, profile) {
+            const slides = [];
+            const name = profile.name || user.displayName || 'You';
+            const first = String(name).split(' ')[0];
+            const persona = recapPersona(d);
+
+            slides.push({ theme: 0, center: true, html: `
+                ${recapAvatarHtml(name, profile.photoURL || user.photoURL)}
+                <div class="recap-title">${recapEsc(first)}, here's your ${RECAP_YEAR} on Haba</div>
+                <div class="recap-sub">${d.joinedThisYear && d.memberSince ? `You joined in ${RECAP_MONTHS[new Date(d.memberSince).getMonth()]} — and look what you've done since.` : "A look back at the moments, messages and milestones that made your year."}</div>
+                <div class="recap-hint">Tap to continue · hold to pause</div>` });
+
+            const msgCount = d.dmSent > 0 ? d.dmSent : d.dmReceived;
+            if (msgCount > 0) {
+                const sentMode = d.dmSent > 0;
+                slides.push({ theme: 1, html: `
+                    <div class="recap-eyebrow">Conversations</div>
+                    ${recapBig(msgCount, d.dmApprox)}
+                    <div class="recap-line">${sentMode ? `direct ${recapPlural(msgCount, 'message')} sent` : `direct ${recapPlural(msgCount, 'message')} received`}</div>
+                    <div class="recap-sub">${sentMode && d.dmReceived > 0 ? `And ${recapFmt(d.dmReceived)}${d.dmApprox ? '+' : ''} came back to you across` : 'Across'} ${d.dmChats} ${recapPlural(d.dmChats, 'chat')} this year.${d.dmApprox ? ' We counted your most active chats, so the real number could be even higher.' : ''}</div>` });
+            }
+            if (d.topFriend) {
+                const f = d.topFriend;
+                slides.push({ theme: 2, center: true, html: `
+                    <div class="recap-eyebrow">Your most talked-to person</div>
+                    ${recapAvatarHtml(f.name, f.photoURL)}
+                    <div class="recap-title">${recapEsc(f.name)}</div>
+                    <div class="recap-line">${recapFmt(f.total)} ${recapPlural(f.total, 'message')} together</div>
+                    <div class="recap-sub">You sent ${recapFmt(f.sent)} and they sent ${recapFmt(f.recv)}.${f.username ? ` @${recapEsc(f.username)}` : ''}</div>` });
+            }
+            if (d.posts > 0) {
+                const maxM = Math.max(...d.monthCounts);
+                const peak = d.monthCounts.indexOf(maxM);
+                const bars = d.monthCounts.map((c, i) => `<div class="recap-bar${i === peak ? ' peak' : ''}"><i data-h="${maxM ? Math.max(4, Math.round(c / maxM * 78)) : 4}"></i><span>${RECAP_MONTHS[i][0]}</span></div>`).join('');
+                const chips = [d.photos ? `📷 ${recapFmt(d.photos)} ${recapPlural(d.photos, 'photo post')}` : '', d.videos ? `🎬 ${recapFmt(d.videos)} ${recapPlural(d.videos, 'video')}` : '', d.reposts ? `🔁 ${recapFmt(d.reposts)} ${recapPlural(d.reposts, 'repost')}` : ''].filter(Boolean);
+                slides.push({ theme: 3, html: `
+                    <div class="recap-eyebrow">On your feed</div>
+                    ${recapBig(d.posts)}
+                    <div class="recap-line">${recapPlural(d.posts, 'post')} shared</div>
+                    ${chips.length ? `<div class="recap-chips">${chips.map(c => `<span class="recap-chip">${c}</span>`).join('')}</div>` : '<div></div>'}
+                    <div><div class="recap-bars">${bars}</div><div class="recap-sub" style="margin-top:10px;">${RECAP_MONTHS[peak]} was your busiest month with ${maxM} ${recapPlural(maxM, 'post')}.</div></div>` });
+            }
+            if (d.topPost && (d.topPost.likes + d.topPost.comments + d.topPost.views > 0 || d.topPost.text || d.topPost.img)) {
+                const t = d.topPost;
+                const dt = t.ts ? new Date(t.ts) : null;
+                slides.push({ theme: 4, html: `
+                    <div class="recap-eyebrow">Your top post</div>
+                    <div class="recap-line">The one everyone noticed</div>
+                    <div class="recap-card">
+                        ${t.img ? `<img src="${recapEsc(t.img)}" alt="" loading="lazy" onerror="this.remove()">` : ''}
+                        ${t.text ? `<div class="recap-card-text">${recapEsc(t.text)}${t.text.length >= 220 ? '…' : ''}</div>` : (t.isVideo ? '<div class="recap-card-text">🎬 Video post</div>' : '')}
+                        <div class="recap-card-stats"><span>❤️ ${recapFmt(t.likes)}</span><span>💬 ${recapFmt(t.comments)}</span><span>👁 ${recapFmt(t.views)}</span></div>
+                    </div>
+                    ${dt ? `<div class="recap-sub">Posted ${RECAP_MONTHS[dt.getMonth()]} ${dt.getDate()}</div>` : '<div></div>'}` });
+            }
+            if (d.views + d.likes + d.comments > 0) {
+                slides.push({ theme: 5, html: `
+                    <div class="recap-eyebrow">Your reach</div>
+                    <div class="recap-line">${d.comments > 0 ? 'Your posts got people talking' : 'People noticed what you shared'}</div>
+                    <div class="recap-tiles three">
+                        <div class="recap-tile"><b data-count="${d.views}">0</b><span>views</span></div>
+                        <div class="recap-tile"><b data-count="${d.likes}">0</b><span>likes</span></div>
+                        <div class="recap-tile"><b data-count="${d.comments}">0</b><span>comments</span></div>
+                    </div>
+                    <div class="recap-sub">Across all the posts you shared in ${RECAP_YEAR}.</div>` });
+            }
+            if (d.calls > 0) {
+                const useMin = d.callMinutes >= 1;
+                slides.push({ theme: 6, html: `
+                    <div class="recap-eyebrow">Out loud</div>
+                    ${recapBig(useMin ? d.callMinutes : d.calls)}
+                    <div class="recap-line">${useMin ? recapPlural(d.callMinutes, 'minute') + ' on calls' : recapPlural(d.calls, 'call') + ' answered'}</div>
+                    <div class="recap-sub">${recapFmt(d.calls)} ${recapPlural(d.calls, 'call')}${d.videoCalls ? `, ${recapFmt(d.videoCalls)} of them on video` : ''}. Sometimes a voice says it best.</div>` });
+            }
+            if (d.streakLongest > 0 || d.communities > 0 || d.newFollowers > 0) {
+                const tiles = [
+                    d.streakLongest > 0 ? `<div class="recap-tile"><b data-count="${d.streakLongest}">0</b><span>day best streak 🔥</span></div>` : '',
+                    d.communities > 0 ? `<div class="recap-tile"><b data-count="${d.communities}">0</b><span>${recapPlural(d.communities, 'community', 'communities')} joined</span></div>` : '',
+                    d.newFollowers > 0 ? `<div class="recap-tile"><b data-count="${d.newFollowers}">0</b><span>new ${recapPlural(d.newFollowers, 'follower')}</span></div>` : ''
+                ].filter(Boolean);
+                slides.push({ theme: 7, html: `
+                    <div class="recap-eyebrow">Showing up</div>
+                    <div class="recap-line">You made Haba feel like home</div>
+                    <div class="recap-tiles">${tiles.join('')}</div>
+                    <div class="recap-sub">Streaks, communities and the people who found you.</div>` });
+            }
+            slides.push({ theme: 8, center: true, html: `
+                <div class="recap-eyebrow">Your Haba personality</div>
+                <div class="recap-persona-emoji">${persona.emoji}</div>
+                <div class="recap-title">${recapEsc(persona.title)}</div>
+                <div class="recap-sub">${recapEsc(persona.line)}</div>` });
+
+            const stats = recapSummaryStats(d);
+            slides.push({ theme: 9, last: true, html: `
+                <div class="recap-eyebrow">${RECAP_YEAR} in numbers</div>
+                <div class="recap-line">${persona.emoji} ${recapEsc(persona.title)}</div>
+                ${stats.length ? `<div class="recap-tiles">${stats.map(s => `<div class="recap-tile"><b>${s.text ? recapEsc(s.text) : recapFmt(s.value) + (s.plus ? '+' : '')}</b><span>${recapEsc(s.label)}</span></div>`).join('')}</div>` : `<div class="recap-sub">Your year is just beginning — post, chat and come back for a bigger recap next year.</div>`}
+                <div class="recap-actions">
+                    <button type="button" class="recap-btn" id="recap-share-btn" data-recap-action="share">Share</button>
+                    <button type="button" class="recap-btn secondary" data-recap-action="done">Done</button>
+                </div>` });
+            return slides;
+        }
+
+        // ---- Playback ----
+        function recapRunCounters(root) {
+            const token = ++recapCounterToken;
+            const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            root.querySelectorAll('[data-count]').forEach(el => {
+                const target = Number(el.dataset.count) || 0;
+                if (reduce || target < 3) { el.textContent = recapFmt(target); return; }
+                const dur = Math.min(1500, 600 + Math.log10(target + 1) * 250);
+                const t0 = performance.now() + 250;
+                const step = (now) => {
+                    if (token !== recapCounterToken || !el.isConnected) return;
+                    const p = Math.min(1, Math.max(0, (now - t0) / dur));
+                    el.textContent = recapFmt(Math.round(target * (1 - Math.pow(1 - p, 3))));
+                    if (p < 1) requestAnimationFrame(step);
+                };
+                requestAnimationFrame(step);
+            });
+            root.querySelectorAll('.recap-bar i[data-h]').forEach(el => { el.style.height = '3px'; requestAnimationFrame(() => requestAnimationFrame(() => { el.style.height = el.dataset.h + 'px'; })); });
+        }
+        function recapShow(i) {
+            if (!recapSlideCount) return;
+            recapIndex = Math.max(0, Math.min(recapSlideCount - 1, i));
+            recapElapsed = 0;
+            const slides = recapSlidesEl.querySelectorAll('.recap-slide');
+            slides.forEach((el, k) => el.classList.toggle('on', k === recapIndex));
+            recapStage.dataset.theme = slides[recapIndex].dataset.theme || '0';
+            recapProgressEl.querySelectorAll('.recap-seg > i').forEach((bar, k) => { bar.style.transform = `scaleX(${k < recapIndex ? 1 : 0})`; });
+            recapRunCounters(slides[recapIndex]);
+        }
+        function recapTick(ts) {
+            if (!recapOverlay.classList.contains('active') || !recapSlideCount) { recapRaf = 0; return; }
+            const dt = Math.min(100, ts - (recapLastTs || ts));
+            recapLastTs = ts;
+            const isLast = recapIndex === recapSlideCount - 1;
+            if (!recapHeld && !document.hidden && !isLast) recapElapsed += dt;
+            const frac = isLast ? 1 : Math.min(1, recapElapsed / RECAP_SLIDE_MS);
+            const bar = recapProgressEl.querySelectorAll('.recap-seg > i')[recapIndex];
+            if (bar) bar.style.transform = `scaleX(${frac})`;
+            if (frac >= 1 && !isLast) recapShow(recapIndex + 1);
+            recapRaf = requestAnimationFrame(recapTick);
+        }
+        function recapStopLoop() { if (recapRaf) cancelAnimationFrame(recapRaf); recapRaf = 0; recapLastTs = 0; recapCounterToken++; }
+        function closeRecap() { recapRunToken++; recapOverlay.classList.remove('active'); recapStopLoop(); }
+
+        // ---- Sharing (image card; deliberately leaves out other people's names/photos) ----
+        function recapRoundRect(g, x, y, w, h, r) {
+            g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+        }
+        async function recapShare(d, profile) {
+            const btn = document.getElementById('recap-share-btn');
+            if (btn) btn.disabled = true;
+            try {
+                const W = 1080, H = 1350;
+                const g = document.createElement('canvas'); g.width = W; g.height = H;
+                const ctx = g.getContext('2d');
+                const font = '-apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+                const bg = ctx.createLinearGradient(0, 0, W, H);
+                bg.addColorStop(0, '#1B1464'); bg.addColorStop(0.55, '#6C2BD9'); bg.addColorStop(1, '#FF4FA3');
+                ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+                ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.arc(W - 120, 140, 320, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.arc(80, H - 80, 380, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#fff'; ctx.textAlign = 'left';
+                ctx.font = `800 40px ${font}`; ctx.globalAlpha = 0.9; ctx.fillText('HABA RECAP', 80, 120); ctx.globalAlpha = 1;
+                ctx.font = `900 120px ${font}`; ctx.fillText(`My ${RECAP_YEAR}`, 80, 270);
+                ctx.font = `900 120px ${font}`; ctx.fillText('on Haba', 80, 395);
+                const persona = recapPersona(d);
+                ctx.font = `800 52px ${font}`; ctx.fillText(`${persona.emoji} ${persona.title}`, 80, 500);
+                const handle = profile.username ? '@' + profile.username : (profile.name || '');
+                if (handle) { ctx.font = `600 38px ${font}`; ctx.globalAlpha = 0.85; ctx.fillText(handle, 80, 560); ctx.globalAlpha = 1; }
+                const stats = recapSummaryStats(d).slice(0, 4);
+                const tw = 460, th = 250, gap = 40, x0 = 80, y0 = 650;
+                stats.forEach((s, i) => {
+                    const x = x0 + (i % 2) * (tw + gap), y = y0 + Math.floor(i / 2) * (th + gap);
+                    ctx.fillStyle = 'rgba(255,255,255,0.16)'; recapRoundRect(ctx, x, y, tw, th, 36); ctx.fill();
+                    ctx.fillStyle = '#fff'; ctx.font = `900 96px ${font}`;
+                    const val = s.text ? s.text : recapFmt(s.value) + (s.plus ? '+' : '');
+                    ctx.fillText(val, x + 36, y + 130);
+                    ctx.font = `700 34px ${font}`; ctx.globalAlpha = 0.88; ctx.fillText(s.label, x + 36, y + 195); ctx.globalAlpha = 1;
+                });
+                ctx.font = `700 36px ${font}`; ctx.globalAlpha = 0.85; ctx.fillText('Get your recap on Haba · habaapp.co.za', 80, H - 70); ctx.globalAlpha = 1;
+                const blob = await new Promise(res => g.toBlob(res, 'image/png'));
+                if (!blob) throw new Error('no blob');
+                const file = new File([blob], `haba-${RECAP_YEAR}-recap.png`, { type: 'image/png' });
+                const text = `My ${RECAP_YEAR} on Haba — ${persona.title}. Get your recap at habaapp.co.za`;
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    try { await navigator.share({ files: [file], text }); } catch (e) { if (e && e.name !== 'AbortError') throw e; }
+                } else {
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a'); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+                    setTimeout(() => URL.revokeObjectURL(url), 4000);
+                    notify('Recap image saved');
+                }
+            } catch (err) {
+                notify('Could not create your share image', 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        // ---- Open / close ----
+        async function openRecap() {
+            const user = auth.currentUser;
+            if (!user) return;
+            const token = ++recapRunToken;
+            recapStopLoop();
+            recapSlideCount = 0;
+            recapProgressEl.innerHTML = '';
+            recapStage.dataset.theme = '0';
+            recapSlidesEl.innerHTML = `<div class="recap-loading"><div class="recap-spinner"></div><div class="recap-line">Putting your ${RECAP_YEAR} together…</div></div>`;
+            recapOverlay.classList.add('active');
+            try { localStorage.setItem(`haba_recap_${RECAP_YEAR}_seen`, '1'); } catch (_) {}
+            refreshRecapBanner();
+            const started = Date.now();
+            let d = recapReadCache(user.uid);
+            if (!d) {
+                try { d = await computeRecap(user); recapWriteCache(user.uid, d); } catch (err) { d = null; }
+            }
+            const wait = 1300 - (Date.now() - started);
+            if (wait > 0) await new Promise(r => setTimeout(r, wait));
+            if (token !== recapRunToken || !recapOverlay.classList.contains('active')) return;
+            if (!d) {
+                recapSlidesEl.innerHTML = `<div class="recap-loading"><div class="recap-line">We couldn't build your recap right now.</div><div class="recap-sub">Check your connection and try again.</div><div class="recap-actions"><button type="button" class="recap-btn" data-recap-action="done">Close</button></div></div>`;
+                return;
+            }
+            recapDataNow = d;
+            const profile = cachedUsers[user.uid] || {};
+            const slides = buildRecapSlides(d, user, profile);
+            recapSlidesEl.innerHTML = slides.map(s => `<div class="recap-slide${s.center ? ' center' : ''}" data-theme="${s.theme}">${s.html}</div>`).join('');
+            recapProgressEl.innerHTML = slides.map(() => '<div class="recap-seg"><i></i></div>').join('');
+            recapSlideCount = slides.length;
+            recapShow(0);
+            recapLastTs = 0;
+            recapRaf = requestAnimationFrame(recapTick);
+        }
+
+        recapStage.addEventListener('pointerdown', (e) => {
+            if (e.target.closest('button, a, [data-recap-action]')) return;
+            recapHeld = true; recapDownAt = Date.now();
+        });
+        const recapRelease = (e, tapAllowed) => {
+            if (!recapHeld) return;
+            recapHeld = false;
+            if (!tapAllowed || Date.now() - recapDownAt > 240 || !recapSlideCount) return; // a long press only pauses
+            const rect = recapStage.getBoundingClientRect();
+            if (e.clientX - rect.left < rect.width * 0.3) recapShow(recapIndex - 1); else recapShow(recapIndex + 1);
+        };
+        recapStage.addEventListener('pointerup', (e) => recapRelease(e, true));
+        recapStage.addEventListener('pointercancel', (e) => recapRelease(e, false));
+        recapStage.addEventListener('pointerleave', (e) => recapRelease(e, false));
+        recapStage.addEventListener('click', (e) => {
+            const act = e.target.closest('[data-recap-action]');
+            if (!act) return;
+            if (act.dataset.recapAction === 'done') closeRecap();
+            else if (act.dataset.recapAction === 'share' && recapDataNow) recapShare(recapDataNow, cachedUsers[(auth.currentUser || {}).uid] || {});
+        });
+        document.getElementById('recap-close').addEventListener('click', closeRecap);
+        document.addEventListener('keydown', (e) => {
+            if (!recapOverlay.classList.contains('active')) return;
+            if (e.key === 'Escape') closeRecap();
+            else if (e.key === 'ArrowRight') recapShow(recapIndex + 1);
+            else if (e.key === 'ArrowLeft') recapShow(recapIndex - 1);
+        });
+        // The device back button removes 'active' from outside closeRecap — stop the loop then too.
+        new MutationObserver(() => { if (!recapOverlay.classList.contains('active')) { recapRunToken++; recapStopLoop(); } })
+            .observe(recapOverlay, { attributes: true, attributeFilter: ['class'] });
+
+        // Settings > Your 2026 recap: close Settings first (same as Insights), then open the recap.
+        document.getElementById('settings-open-recap-row').addEventListener('click', () => {
+            settingsSheetOverlay.classList.remove('active');
+            openRecap();
+        });
+
+        // Home banner: invites people in from Dec 1 through Jan 31 until they open or dismiss it.
+        const recapBanner = document.getElementById('recap-banner');
+        function refreshRecapBanner() {
+            const now = Date.now();
+            let hide = false;
+            try { hide = !!localStorage.getItem(`haba_recap_${RECAP_YEAR}_seen`) || !!localStorage.getItem(`haba_recap_${RECAP_YEAR}_banner_dismissed`); } catch (_) {}
+            recapBanner.style.display = (now >= RECAP_BANNER_FROM && now < RECAP_BANNER_UNTIL && !hide) ? '' : 'none';
+        }
+        recapBanner.addEventListener('click', (e) => {
+            if (e.target.closest('#recap-banner-close')) return;
+            openRecap();
+        });
+        recapBanner.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRecap(); } });
+        document.getElementById('recap-banner-close').addEventListener('click', (e) => {
+            e.stopPropagation();
+            try { localStorage.setItem(`haba_recap_${RECAP_YEAR}_banner_dismissed`, '1'); } catch (_) {}
+            refreshRecapBanner();
+        });
+        refreshRecapBanner();
 
         // Overview / Audience top-level tabs.
         document.getElementById('insights-tabs').addEventListener('click', (e) => {

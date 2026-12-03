@@ -1393,6 +1393,15 @@
         .post-composer-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; padding-top: calc(12px + env(safe-area-inset-top)); border-bottom: 1px solid var(--border-color); flex-shrink: 0; }
         .post-composer-close { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--bg-alt); color: var(--text-primary); cursor: pointer; border: none; padding: 0; flex-shrink: 0; }
         .post-composer-close svg { width: 17px; height: 17px; }
+        .post-composer-header-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .post-composer-music-top { display: inline-flex; align-items: center; gap: 6px; height: 34px; max-width: 150px; padding: 0 12px; border-radius: var(--radius-pill, 999px); border: 1px solid var(--border-color); background: var(--bg-alt); color: var(--text-primary); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; flex-shrink: 1; min-width: 0; -webkit-tap-highlight-color: transparent; }
+        .post-composer-music-top svg { flex-shrink: 0; }
+        .post-composer-music-top .pcmt-text { display: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+        .post-composer-music-top.has-music { color: var(--primary-blue); background: rgba(var(--primary-rgb), 0.12); border-color: transparent; }
+        .post-composer-music-top.has-music .pcmt-text { display: inline; }
+        .post-composer-music-top .pcmt-clear { flex-shrink: 0; width: 16px; height: 16px; border-radius: 50%; background: var(--text-secondary); color: var(--bg-surface); align-items: center; justify-content: center; font-size: 12px; line-height: 1; }
+        .post-composer-music-top:active { opacity: 0.7; }
+        #post-composer-overlay #feed-composer-music-btn { display: none !important; }
         .post-composer-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
         .post-composer-overlay .feed-composer { background: transparent; margin: 0; padding: 16px; }
         .post-composer-overlay #feed-composer-input { font-size: 17px; min-height: 110px; padding-top: 6px; }
@@ -8690,7 +8699,14 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             <button type="button" class="post-composer-close" id="post-composer-close" title="Close">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
             </button>
-            <button type="button" id="feed-composer-submit" disabled>Post</button>
+            <div class="post-composer-header-right">
+                <button type="button" class="post-composer-music-top" id="feed-composer-music-top" title="Add music">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+                    <span class="pcmt-text" id="feed-composer-music-top-text">Music</span>
+                    <span class="pcmt-clear" id="feed-composer-music-top-clear" style="display:none;" title="Remove music">&times;</span>
+                </button>
+                <button type="button" id="feed-composer-submit" disabled>Post</button>
+            </div>
         </div>
         <div class="post-composer-body">
             <div class="feed-composer" id="feed-composer">
@@ -23356,7 +23372,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                     submitBtn.disabled = true;
                     return;
                 }
-                const hasContent = (input.value && input.value.trim().length > 0) || feedComposerImages.length > 0 || !!feedComposerVideo || !!composerLocation || !!composerCommunity;
+                const hasContent = (input.value && input.value.trim().length > 0) || feedComposerImages.length > 0 || !!feedComposerVideo || !!feedComposerMusic || !!composerLocation || !!composerCommunity;
                 submitBtn.disabled = !hasContent;
             }
 
@@ -23442,6 +23458,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                     musicClearBtn.style.display = 'none';
                     musicBtn.classList.remove('has-music');
                 }
+                refreshSubmitState();
             }
 
             function renderComposerPreview() {
@@ -23838,7 +23855,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             });
 
             musicBtn.addEventListener('click', () => {
-                openMusicPicker(feedComposerVideo ? 'Add music to your video' : 'Add music to your photo', (music) => {
+                openMusicPicker(feedComposerVideo ? 'Add music to your video' : (feedComposerImages.length ? 'Add music to your photo' : 'Add music to your post'), (music) => {
                     feedComposerMusic = music;
                     updateComposerMusicChip();
                 });
@@ -23849,6 +23866,27 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                 feedComposerMusic = null;
                 updateComposerMusicChip();
             });
+
+            // Top-bar music button (next to Post): mirrors the original music button's
+            // visibility/state and delegates to its picker + clear logic.
+            (function setupTopMusicButton() {
+                const topBtn = document.getElementById('feed-composer-music-top');
+                const topText = document.getElementById('feed-composer-music-top-text');
+                const topClear = document.getElementById('feed-composer-music-top-clear');
+                if (!topBtn) return;
+                function syncTop() {
+                    topBtn.style.display = 'inline-flex';
+                    const has = musicBtn.classList.contains('has-music');
+                    topBtn.classList.toggle('has-music', has);
+                    topText.textContent = has ? musicBtnText.textContent : 'Music';
+                    topBtn.title = has ? musicBtn.title : 'Add music';
+                    topClear.style.display = has ? 'flex' : 'none';
+                }
+                new MutationObserver(syncTop).observe(musicBtn, { attributes: true, attributeFilter: ['style', 'class', 'title'] });
+                topBtn.addEventListener('click', () => musicBtn.click());
+                topClear.addEventListener('click', (e) => { e.stopPropagation(); musicClearBtn.click(); });
+                syncTop();
+            })();
 
             const AUDIENCE_ICONS = {
                 everyone: '<circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>',
@@ -23908,7 +23946,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                     if (!question || options.length < 2) return;
                     pollData = { question, options };
                 }
-                if (!text && !feedComposerImages.length && !feedComposerVideo && !pollData && !composerLocation && !composerCommunity) return;
+                if (!text && !feedComposerImages.length && !feedComposerVideo && !feedComposerMusic && !pollData && !composerLocation && !composerCommunity) return;
                 const u = auth.currentUser;
                 if (!u) return;
                 const myProfile = cachedUsers[u.uid] || { name: u.displayName || 'You', photoURL: u.photoURL || '' };
@@ -24010,7 +24048,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                         imageUrls: resolvedImageUrls.length ? resolvedImageUrls : null,
                         videoUrl: resolvedVideo ? resolvedVideo.url : null,
                         videoThumbnail: resolvedVideo ? (resolvedVideo.thumbnailUrl || null) : null,
-                        music: ((resolvedImageUrls.length || resolvedVideo) && pendingMusic) ? pendingMusic : null,
+                        music: pendingMusic || null,
                         poll: pollData ? { question: pollData.question, options: pollData.options, votes: {} } : null,
                         linkPreview: linkPreview,
                         aiGenerated: pendingImages.some(item => item && item.ai) || null,

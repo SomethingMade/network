@@ -33329,8 +33329,21 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#my-profi
         document.getElementById('btn-close-sidebar-drawer').addEventListener('click', closeSidebarDrawer);
         // Phones: mirror the drawer state onto <body> so the CSS can slide the whole app aside (see #drawer-push),
         // and let a tap anywhere on the pushed-aside app close the drawer instead of reaching the app underneath.
-        new MutationObserver(() => document.body.classList.toggle('sd-open', sidebarDrawerOverlay.classList.contains('active')))
-            .observe(sidebarDrawerOverlay, { attributes: true, attributeFilter: ['class'] });
+        let sdClosingTimer = null;
+        new MutationObserver(() => {
+            const open = sidebarDrawerOverlay.classList.contains('active');
+            const was = document.body.classList.contains('sd-open');
+            if (open === was) return;
+            clearTimeout(sdClosingTimer);
+            if (!open) {
+                // keep the overflow override alive while the app slides back so the drawer isn't clipped mid-slide
+                document.body.classList.add('sd-closing');
+                sdClosingTimer = setTimeout(() => document.body.classList.remove('sd-closing'), 380);
+            } else {
+                document.body.classList.remove('sd-closing');
+            }
+            document.body.classList.toggle('sd-open', open);
+        }).observe(sidebarDrawerOverlay, { attributes: true, attributeFilter: ['class'] });
         document.addEventListener('click', (e) => {
             if (!document.body.classList.contains('sd-open') || !window.matchMedia('(max-width: 768px)').matches) return;
             if (e.target.closest && e.target.closest('#sidebar-drawer-overlay')) return;
@@ -58908,6 +58921,8 @@ html body .pg-tabs button.active::after{background:var(--text-primary);height:2p
   :root{--sd-w:min(330px,80vw)}
   body{transition:transform .32s cubic-bezier(.2,.8,.2,1)}
   body.sd-open{transform:translateX(var(--sd-w))}
+  /* body normally clips its own overflow (html is overflow-x:hidden), which would hide the drawer parked at left:-width */
+  body.sd-open,body.sd-closing{overflow:visible!important}
   body::after{content:"";position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.32);box-shadow:-12px 0 32px rgba(0,0,0,.28);opacity:0;pointer-events:none;transition:opacity .32s ease}
   body.sd-open::after{opacity:1;pointer-events:auto}
   html body .sidebar-drawer-overlay{inset:0 auto 0 calc(-1*var(--sd-w));width:var(--sd-w);background:none;-webkit-backdrop-filter:none;backdrop-filter:none;opacity:1;transition:visibility .32s}

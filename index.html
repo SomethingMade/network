@@ -7625,7 +7625,7 @@ body.dark-theme .feed-comment-icon-btn{color:#C9CDD5}
     var cap=card.querySelector('.ig-caption'); if(!cap||cap.__scDone) return;
     var txt=cap.querySelector('.feed-post-text'); if(!txt) return;
     cap.__scDone=true;
-    var more=document.createElement('span'); more.className='sc-more'; more.textContent='\u2026 see more';
+    var more=document.createElement('span'); more.className='sc-more'; more.textContent=card.closest('#post-comments-post-preview')?'See more':'\u2026 see more';
     cap.appendChild(more);
     more.addEventListener('click',function(e){e.stopPropagation();cap.classList.remove('sc-clamped');cap.__scOpen=true;});
     var check=function(){ if(cap.__scOpen) return; cap.classList.add('sc-clamped'); if(txt.scrollHeight<=txt.clientHeight+1) cap.classList.remove('sc-clamped'); };
@@ -7642,6 +7642,13 @@ body.dark-theme .feed-comment-icon-btn{color:#C9CDD5}
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',boot); else boot();
 })();
 </script>
+<style id="post-view-caption-clamp">
+/* Post view caption: clamp long captions to 5 lines; "See more" appears ONLY when the text overflows and expands it in place. */
+html body #post-comments-post-preview .feed-post-card-ig .ig-caption{position:relative}
+html body #post-comments-post-preview .feed-post-card-ig .ig-caption .sc-more{display:none!important;position:static;background:none;padding:4px 0 0;margin:0;color:var(--text-secondary);font-size:15px;font-weight:600;cursor:pointer;width:auto}
+html body #post-comments-post-preview .feed-post-card-ig .ig-caption.sc-clamped .sc-more{display:block!important}
+html body #post-comments-post-preview .feed-post-card-ig .ig-caption.sc-clamped .feed-post-text{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;line-clamp:5;overflow:hidden}
+</style>
 <style id="fb-header-nav-theme">
 /* Facebook-style header + 6-tab bottom nav (phones) */
 .fb-hdr-btn{display:none}
@@ -27080,7 +27087,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
                     // already shows this same image inline at full card width — opening the
                     // full-screen image viewer on top of the Post view it's already part of adds
                     // a redundant layer with its own back-navigation to manage, so skip it there.
-                    if (opts.isPreview) return;
+                    // (Post view now DOES open the full-screen viewer on tap; it sits above the sheet via the above-sheet class below.)
                     // Same card markup/logic is reused for post cards rendered inside a bottom
                     // sheet (e.g. a profile's Posts subtab, see buildProfilePostsList) as for the
                     // main feed — elevate the viewer above that sheet when that's where the tap
@@ -27128,7 +27135,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             // Same reasoning as the image click guard above: the preview card inside the full
             // Post view already shows the video inline, so the full-screen expand/reel view
             // isn't offered there.
-            if (videoWrap) initFeedVideoPlayer(videoWrap, opts.isPreview ? undefined : { onVideoTap: openThisVideoFullView });
+            if (videoWrap) initFeedVideoPlayer(videoWrap, { onVideoTap: openThisVideoFullView });
             // Tapping the video itself now opens the full view (see onVideoTap above), so the
             // separate expand button is redundant — kept in the markup (in case some other CSS
             // depends on its presence) but hidden rather than removed outright.

@@ -8875,7 +8875,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             <div class="feed-composer" id="feed-composer">
                 <div class="feed-composer-row">
                     <div class="avatar" id="feed-composer-avatar" style="width:40px; height:40px; flex-shrink:0;"></div>
-                    <textarea id="feed-composer-input" placeholder="What's on your mind? Type @ to tag someone" rows="1" maxlength="500" autocomplete="off"></textarea>
+                    <textarea id="feed-composer-input" placeholder="What’s happening?" rows="1" maxlength="500" autocomplete="off"></textarea>
                     <div class="mention-autocomplete-dropdown" id="feed-composer-mention-dropdown"></div>
                 </div>
                 <div class="feed-composer-charcount" id="feed-composer-charcount" style="display:none;"></div>
@@ -24152,7 +24152,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             function updateComposerAdUI() {
                 adPanel.style.display = feedComposerIsAd ? 'flex' : 'none';
                 submitBtn.textContent = feedComposerIsAd ? 'Publish Ad' : 'Post';
-                input.placeholder = feedComposerIsAd ? "Write your ad copy…" : "What's on your mind? Type @ to tag someone";
+                input.placeholder = feedComposerIsAd ? "Write your ad copy…" : "What’s happening?";
             }
             function normalizeAdUrl(url) {
                 if (!url) return '';
@@ -37283,6 +37283,8 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
         // compose button behaves elsewhere in the app.
         const postComposerOverlay = document.getElementById('post-composer-overlay');
         function openPostComposer() {
+            // Silence the feed (post music, videos, reels, etc.) while composing.
+            try { if (typeof pauseAllAppMedia === 'function') pauseAllAppMedia(); else if (typeof pauseAllFeedMedia === 'function') pauseAllFeedMedia(); } catch (e) { /* no-op */ }
             window.location.hash = 'post-composer';
             postComposerOverlay.classList.add('active');
             // The "Publish as an Ad" row is business-accounts-only — re-check on every open
@@ -58885,6 +58887,37 @@ html body .pg-actions .pg-btn{border-radius:999px;height:38px}
 html body .pg-actions .pg-btn[data-act="follow"]{flex:1 1 auto}
 html body .pg-tabs button.active{color:var(--text-primary)}
 html body .pg-tabs button.active::after{background:var(--text-primary);height:2px;left:20%;right:20%}
+</style>
+<style id="post-composer-x">
+/* ═══ X-STYLE NEW POST COMPOSER ═══ black page, X + blue Post pill, avatar + big "What's happening?" field, then
+   "Everyone can see this" and one blue icon toolbar pinned at the bottom (rides above the keyboard). */
+html body #post-composer-overlay{background:var(--bg-base)}
+html body #post-composer-overlay .post-composer-header{border-bottom:0;padding:8px 16px;padding-top:calc(8px + env(safe-area-inset-top));background:var(--bg-base)}
+html body #post-composer-overlay .post-composer-close{width:40px;height:40px;margin-left:-8px;background:transparent;color:var(--text-primary)}
+html body #post-composer-overlay .post-composer-close svg{width:24px;height:24px}
+html body #post-composer-overlay .post-composer-music-top{background:transparent;border:0;color:#1D9BF0;padding:0 8px;height:36px}
+html body #post-composer-overlay #feed-composer-submit{background:#1D9BF0!important;color:#fff!important;border-radius:999px;height:36px;padding:0 18px;font-size:15px;font-weight:700;opacity:.5}
+html body #post-composer-overlay #feed-composer-submit:not(:disabled){opacity:1}
+html body #post-composer-overlay .post-composer-body{display:flex;flex-direction:column;padding-bottom:0}
+html body #post-composer-overlay .feed-composer{display:flex;flex-direction:column;flex:1 1 auto;min-height:100%;padding:4px 16px 0;box-sizing:border-box}
+html body #post-composer-overlay .feed-composer-row{align-items:flex-start;gap:12px}
+html body #post-composer-overlay #feed-composer-input{font-size:20px;line-height:1.3;min-height:140px;max-height:none;padding-top:8px;color:var(--text-primary)}
+html body #post-composer-overlay #feed-composer-input::placeholder{color:var(--text-secondary);opacity:1}
+/* audience line + toolbar: pinned to the bottom edge */
+html body #post-composer-overlay .feed-composer-audience{order:98;position:sticky;bottom:calc(52px + env(safe-area-inset-bottom,0px));z-index:3;display:flex;align-items:center;gap:8px;width:calc(100% + 32px);box-sizing:border-box;margin:auto -16px 0;padding:12px 16px;border-radius:0;background:var(--bg-base)!important;border-top:1px solid var(--border-color);border-bottom:1px solid var(--border-color);font-size:15px;font-weight:500;color:#1D9BF0!important}
+html body #post-composer-overlay .feed-composer-audience svg:last-of-type{display:none}
+html body #post-composer-overlay .feed-composer-audience svg{width:18px;height:18px}
+html body #post-composer-overlay #feed-composer-audience-label::after{content:" can see this"}
+html body #post-composer-overlay .feed-composer-actions{order:99;position:sticky;bottom:0;z-index:3;width:calc(100% + 32px);box-sizing:border-box;margin:0 -16px;padding:2px 8px calc(2px + env(safe-area-inset-bottom,0px));border-top:0;background:var(--bg-base);justify-content:flex-start}
+html body #post-composer-overlay .feed-composer-attach-row{display:flex;flex-wrap:nowrap;gap:0;width:100%;overflow-x:auto;scrollbar-width:none}
+html body #post-composer-overlay .feed-composer-attach-row::-webkit-scrollbar{display:none}
+html body #post-composer-overlay .feed-composer-attach{width:44px;height:44px;color:#1D9BF0}
+html body #post-composer-overlay .feed-composer-attach svg{width:22px;height:22px}
+html body #post-composer-overlay .feed-composer-poll-btn.active{color:#1D9BF0}
+@media (max-width:768px){
+  /* sit above the on-screen keyboard (--keyboard-inset is kept in sync by the app) */
+  html body #post-composer-overlay{bottom:var(--keyboard-inset,0px)}
+}
 </style>
 <style id="feed-x-post-card">
 /* ═══ X-STYLE POST CARD ═══ avatar column + content column, "Name ✓ @handle · 2h" on one line, text, rounded bordered media inset in the

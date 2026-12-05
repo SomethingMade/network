@@ -33616,7 +33616,11 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#my-profi
             document.body.classList.toggle('sd-open', open);
         }).observe(sidebarDrawerOverlay, { attributes: true, attributeFilter: ['class'] });
         document.addEventListener('click', (e) => {
-            if (!document.body.classList.contains('sd-open') || !window.matchMedia('(max-width: 768px)').matches) return;
+            // Use the overlay's live state (body.sd-open is synced by an async MutationObserver, so it
+            // is still set when the drawer items call closeSidebarDrawer() then .click() Settings/Insights),
+            // and never intercept script-fired clicks — only real taps on the pushed-aside app.
+            if (!sidebarDrawerOverlay.classList.contains('active') || !window.matchMedia('(max-width: 768px)').matches) return;
+            if (!e.isTrusted) return;
             if (e.target.closest && e.target.closest('#sidebar-drawer-overlay')) return;
             e.preventDefault(); e.stopPropagation();
             closeSidebarDrawer();

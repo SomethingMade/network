@@ -17504,7 +17504,15 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#user-inf
             // close the still-open sheet) was skipped by the guard below instead of closing it.
             // Same priority order syncSheetHistory already uses — see its comment for the
             // original "Post view" case this ordering was built for.
-            topHistoryEntryKind = sheetOpenStack.length ? 'sheet' : (HASH_OVERLAY_NAMES.includes(hash) ? 'hash' : null);
+            // A full-screen media viewer (image/video/reel) that is OPEN right now was pushed on top of
+            // any sheet underneath it (e.g. the Post view), so the viewer owns the top history entry and
+            // one back press must close only the viewer, leaving the sheet in place.
+            const mediaViewerOnTop = (hash === 'image-viewer' || hash === 'video-viewer' || hash === 'reel-viewer')
+                && ['image-viewer-overlay', 'video-viewer-overlay', 'reel-viewer-overlay'].some(id => {
+                    const el = document.getElementById(id);
+                    return el && el.classList.contains('active');
+                });
+            topHistoryEntryKind = mediaViewerOnTop ? 'hash' : (sheetOpenStack.length ? 'sheet' : (HASH_OVERLAY_NAMES.includes(hash) ? 'hash' : null));
 
             const chatActive = document.getElementById('chat-view-overlay').classList.contains('active');
             const storyActive = document.getElementById('story-viewer-overlay').classList.contains('active');

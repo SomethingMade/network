@@ -33750,7 +33750,8 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#my-profi
                 b.className = `${cls} explore-drawer-btn`;
                 b.setAttribute('aria-label', 'Explore Haba');
                 b.title = 'Explore';
-                b.innerHTML = gridSvg;
+                b.innerHTML = '<span class="explore-drawer-avatar"></span>';
+                b.setAttribute('aria-label', 'Open menu'); b.title = 'Menu';
                 b.addEventListener('click', openExploreDrawer);
                 return b;
             };
@@ -33770,6 +33771,17 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#my-profi
             });
         }
         initExploreDrawer();
+        // Header menu buttons show your own avatar; keep it in sync with the profile photo.
+        function syncHeaderAvatars() {
+            const u = auth.currentUser;
+            if (!u) return;
+            const url = (cachedUsers[u.uid] && cachedUsers[u.uid].photoURL) || u.photoURL || DEFAULT_AVATAR_URL;
+            if (syncHeaderAvatars.last === url) return;
+            syncHeaderAvatars.last = url;
+            document.querySelectorAll('.explore-drawer-avatar').forEach(el => { el.style.backgroundImage = `url('${url}')`; });
+        }
+        syncHeaderAvatars();
+        setInterval(syncHeaderAvatars, 1500);
 
         // --- LIVE (Agora RTC): single-host broadcast with live chat, where the host can pull
         // any viewer up on-stage as a co-broadcaster mid-stream. Agora handles the media; Firebase
@@ -59430,6 +59442,11 @@ body.dark-theme #chat-view-overlay{--x-bg:#000;--x-surf:#202327;--x-text:#E7E9EA
 #chat-view-overlay .chat-input-wrap:has(#chat-view-input:not(:placeholder-shown)) .chat-view-send{color:var(--x-blue)}
 /* keep the bottom nav bar visible under the chat (phones); the keyboard still pushes the chat up over it */
 @media (max-width:768px){#chat-view-overlay{bottom:max(var(--nav-bar-height,0px),var(--keyboard-inset,0px))}}
+/* header menu button = your avatar (still opens the same drawer) */
+html body :is(#tab-status,#tab-chats,#tab-search,#tab-notifications,#tab-groups,#calls-header-default,#tab-contacts) .explore-drawer-btn.explore-drawer-btn.explore-drawer-btn{width:34px!important;height:34px!important;padding:0!important;border-radius:50%!important;background:none!important;box-shadow:none!important}
+.explore-drawer-avatar{display:block;width:32px;height:32px;border-radius:50%;background-color:var(--x-surf,#CFD9DE);background-size:cover;background-position:center}
+/* bottom nav stays visible under an open chat even if it was scroll-hidden on the list */
+html body:has(#chat-view-overlay.active) .side-nav.nav-scroll-hidden{transform:none!important}
 </style>
 </body>
 </html>

@@ -13578,7 +13578,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#my-profi
 
     <div id="chat-view-overlay" class="chat-view-overlay">
         <div class="chat-view-header">
-            <svg class="chat-view-back" id="chat-view-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="20" y1="12" x2="4.5" y2="12"></line><polyline points="11 19 4 12 11 5"></polyline></svg>
+            <svg class="chat-view-back" id="chat-view-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 5 8 12 15 19"></polyline></svg>
             <div class="chat-view-avatar" id="chat-view-avatar"></div>
             <div class="chat-view-info">
                 <h4 id="chat-view-name">Contact</h4>
@@ -13655,6 +13655,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#my-profi
         
         <div class="chat-view-messages-wrap">
             <div class="chat-view-messages" id="chat-view-messages"></div>
+            <div id="chat-intro-card" data-on="0"><span id="chat-intro-joined"></span><span id="chat-intro-followers"></span><button type="button" id="chat-intro-profile">View profile</button></div>
         </div>
         <button type="button" class="scroll-to-bottom-btn" id="scroll-to-bottom-btn" title="Scroll to latest">
             <span class="unread-dot"></span>
@@ -13679,23 +13680,26 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#my-profi
         
         <div id="word-suggest-bar" class="word-suggest-bar" style="display:none;"></div>
 
+        <div id="chat-quick-replies"><button type="button" data-qr="👋">👋</button><button type="button" data-qr="Hey!">Hey!</button><button type="button" data-qr="What's up?">What's up?</button></div>
         <div class="chat-view-input-row" id="chat-view-input-row">
+            <button type="button" class="chat-attach-btn" id="chat-attach-btn" title="Attach">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            </button>
             <div class="chat-input-wrap">
                 <button type="button" class="chat-input-action-btn" id="chat-sticker-btn" title="Emoji &amp; stickers">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M8 14a4.5 4.5 0 0 0 8 0"></path><circle cx="9" cy="9.5" r=".7" fill="currentColor"></circle><circle cx="15" cy="9.5" r=".7" fill="currentColor"></circle></svg>
                     </button>
                 <textarea id="chat-view-input" placeholder="Message" rows="1" autocomplete="off" enterkeyhint="send"></textarea>
-                <button type="button" class="chat-attach-btn" id="chat-attach-btn" title="Attach">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
-            </button>
+                
                 <button type="button" class="chat-attach-btn" id="chat-camera-btn" title="Camera">
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
                 </button>
-            </div>
             <button type="button" class="chat-view-send" id="chat-view-send">
                     <svg class="send-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
                     <svg class="mic-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
                 </button>
+            </div>
+            
         </div>
 
         <div class="chat-view-input-row voice-recording-row" id="voice-recording-row" style="display:none;">
@@ -44198,6 +44202,7 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#my-profi
 
             update(ref(database, `user_group_chats/${user.uid}/${groupId}`), { unreadCount: 0 }).catch(() => {});
 
+            { const ic = document.getElementById('chat-intro-card'); if (ic) ic.dataset.on = '0'; }
             document.getElementById('chat-view-name').innerHTML = groupNameLabel(group);
             document.getElementById('chat-view-status').textContent = group.members ? `${Object.keys(group.members).length} members` : '';
             applyChatWallpaperToDOM(currentWallpaperValue());
@@ -52591,6 +52596,27 @@ Speak naturally for a phone call: short turns of 1–2 sentences, everyday words
             }
         }
 
+        function fillChatIntro(uid, isAI) {
+            const c = document.getElementById('chat-intro-card');
+            if (!c) return;
+            if (isAI || !uid) { c.dataset.on = '0'; return; }
+            const p = cachedUsers[uid] || {};
+            document.getElementById('chat-intro-joined').textContent = p.createdAt ? 'Joined ' + new Date(p.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+            const n = p.followersCount || 0;
+            document.getElementById('chat-intro-followers').textContent = n.toLocaleString('en-ZA') + (n === 1 ? ' Follower' : ' Followers');
+            c.dataset.on = '1';
+        }
+        document.getElementById('chat-intro-profile').addEventListener('click', () => {
+            const b = document.getElementById('btn-user-info');
+            if (b) b.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        });
+        document.querySelectorAll('#chat-quick-replies button').forEach(btn => btn.addEventListener('click', () => {
+            const input = document.getElementById('chat-view-input');
+            input.value = btn.dataset.qr;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            document.getElementById('chat-view-send').click();
+        }));
+
         function openChatView(otherUid, otherName, otherAvatar) {
             const user = auth.currentUser;
             if (!user) return;
@@ -52618,6 +52644,7 @@ Speak naturally for a phone call: short turns of 1–2 sentences, everyday words
             const businessChip = (!isAIChat && otherProfileForHeader.isBusinessAccount) ? `<span class="chat-header-business-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>Business</span>` : '';
             document.getElementById('chat-view-name').innerHTML = `<span>${otherName || 'Contact'}</span>${verifiedBadgeFor(otherUid, isAIChat)}${businessChip}`;
             updateActiveChatStatus();
+            fillChatIntro(otherUid, isAIChat);
             applyChatWallpaperToDOM(currentWallpaperValue());
             applyChatBubbleColorToDOM(currentBubbleColorValue());
             
@@ -59343,52 +59370,64 @@ html:root body :is(#feed-posts-container,#my-profile-posts-list,#my-profile-save
 html:root body :is(#feed-posts-container,#my-profile-posts-list,#my-profile-saved-list,#ht-list,#user-info-posts-list,.pg-feed-list,#communities-feed-list) .feed-post-card.feed-post-card-ig .feed-share-btn{order:6}
 html:root body :is(#feed-posts-container,#my-profile-posts-list,#my-profile-saved-list,#ht-list,#user-info-posts-list,.pg-feed-list,#communities-feed-list) .feed-post-card.feed-post-card-ig .feed-post-action-btn.feed-save-btn span{display:none}
 </style>
-<style id="wa-exact-chat">
-/* ═══ WHATSAPP CHAT LOOK ═══ light-green sent bubbles with tails, white received, time + blue ticks inline,
-   call cards, video/phone/menu header, pill composer with camera + green mic. Loaded last so it wins. */
-html body .chat-view-overlay{--wa-green:#1DAB61;--wa-out:#D9FDD3;--wa-in:#fff;--wa-wall:#EFEAE2;--wa-header:#fff;--wa-pill:#fff;--wa-text:#111B21;--wa-sub:#667781;--wa-tick-read:#53BDEB;--wa-card:rgba(11,20,26,.05);--wa-card-ico:rgba(11,20,26,.07);background:var(--wa-wall)}
-html body.dark-theme .chat-view-overlay{--wa-out:#005C4B;--wa-in:#202C33;--wa-wall:#0B141A;--wa-header:#202C33;--wa-pill:#1F2C34;--wa-text:#E9EDEF;--wa-sub:#8696A0;--wa-card:rgba(255,255,255,.06);--wa-card-ico:rgba(255,255,255,.09)}
-/* header: back · avatar · name · video · phone · menu */
-html body .chat-view-overlay .chat-view-header{background:var(--wa-header);box-shadow:none;border-bottom:0}
-html body .chat-view-overlay .chat-view-info h4{font-size:17px;font-weight:500;color:var(--wa-text)}
-html body .chat-view-overlay .chat-view-info p{font-size:13px;color:var(--wa-sub)}
-html body .chat-view-overlay .chat-view-header>#btn-call-video{order:1}
-html body .chat-view-overlay .chat-view-header>#btn-call-voice,html body .chat-view-overlay .chat-view-header>#btn-group-call-voice{order:2}
-html body .chat-view-overlay .chat-view-header>.chat-view-menu-wrap{order:3}
-html body .chat-view-overlay .chat-view-header>#btn-call-video,html body .chat-view-overlay .chat-view-header>#btn-call-voice,html body .chat-view-overlay .chat-view-header>#btn-group-call-voice{width:24px;height:24px}
-/* bubbles */
-html body .chat-view-overlay .chat-view-messages{gap:2px}
-html body .chat-view-overlay .msg-bubble{--br-tl:8px;--br-tr:8px;--br-br:8px;--br-bl:8px;padding:6px 7px 6px 9px;font-size:16px;line-height:1.32;letter-spacing:0;max-width:82%;border:0;animation:none}
-html body .chat-view-overlay .msg-bubble:not(.grp-prev){margin-top:6px}
-html body .chat-view-overlay .msg-bubble.grp-prev{margin-top:0}
-html body .chat-view-overlay .msg-bubble.in{background:var(--wa-in);color:var(--wa-text);box-shadow:0 1px .5px rgba(11,20,26,.13)}
-html body .chat-view-overlay .msg-bubble.out{background:var(--msg-out-bg);color:var(--wa-text);box-shadow:0 1px .5px rgba(11,20,26,.13)}
-html body .chat-view-overlay .msg-bubble.in:not(.media):not(.sticker):not(.grp-prev){--br-tl:0}
-html body .chat-view-overlay .msg-bubble.out:not(.media):not(.sticker):not(.grp-prev){--br-tr:0}
-html body .chat-view-overlay .msg-bubble.in:not(.media):not(.sticker):not(.grp-prev)::after{display:block;background:var(--wa-in)}
-html body .chat-view-overlay .msg-bubble.out:not(.media):not(.sticker):not(.grp-prev)::after{display:block;background:var(--msg-out-bg)}
-html body .chat-view-overlay .msg-bubble:not(.media):not(.sticker) .msg-meta-wrap{margin:6px -2px -3px 12px}
-html body .chat-view-overlay .msg-bubble:not(.media):not(.sticker) .msg-time{font-size:11px;font-weight:400;letter-spacing:0;color:var(--wa-sub)}
-html body .chat-view-overlay .msg-ticks{color:var(--wa-sub)}
-html body .chat-view-overlay .msg-ticks.seen{color:var(--wa-tick-read)}
-html body .chat-view-overlay .msg-media-img,html body .chat-view-overlay .msg-media-video{border-radius:8px}
-html body .chat-view-overlay .quoted-msg{border-radius:6px;border-left:4px solid var(--wa-green);background:var(--wa-card)!important}
-/* call log cards: "Voice call 7 mins" / "Missed voice call · Tap to call back" */
-html body .chat-view-overlay .msg-bubble:has(.msg-call-card){min-width:236px}
-html body .chat-view-overlay .msg-call-card{background:var(--wa-card);border-radius:8px;padding:8px 14px 8px 8px;gap:12px;margin-bottom:2px}
-html body .chat-view-overlay .msg-call-icon{width:48px;height:48px;background:var(--wa-card-ico)}
-html body .chat-view-overlay .msg-call-icon svg{width:22px;height:22px;color:var(--wa-green)}
-html body .chat-view-overlay .msg-call-icon.missed svg{color:#F15C6D}
-html body .chat-view-overlay .msg-call-icon.missed{background:var(--wa-card-ico)}
-html body .chat-view-overlay .msg-call-title,html body .chat-view-overlay .msg-call-title.missed{font-size:16px;font-weight:600;color:var(--wa-text)}
-html body .chat-view-overlay .msg-call-sub{font-size:14px;color:var(--wa-sub)!important}
-/* composer: [emoji | Message | clip | camera] + green mic */
-html body .chat-view-overlay .chat-view-input-row{background:transparent;padding:6px 8px calc(8px + min(env(safe-area-inset-bottom),16px))}
-html body .chat-view-overlay .chat-input-wrap{background:var(--wa-pill);border-radius:24px;min-height:48px;box-shadow:0 1px 1px rgba(11,20,26,.12)}
-html body .chat-view-overlay .chat-input-wrap textarea{color:var(--wa-text);font-size:16px}
-html body .chat-view-overlay .chat-input-wrap #chat-camera-btn{width:40px;height:40px;margin:0;border-radius:50%;background:transparent;color:var(--wa-sub);box-shadow:none;flex-shrink:0;display:flex;align-items:center;justify-content:center}
-html body .chat-view-overlay .chat-input-wrap:has(#chat-view-input:not(:placeholder-shown)) #chat-camera-btn,html body .chat-view-overlay #chat-attach-btn[style*="display: none"]~#chat-camera-btn{display:none}
-html body .chat-view-overlay .chat-view-input-row>.chat-view-send{background:var(--wa-green);color:#fff;width:48px;height:48px;border-radius:50%;box-shadow:0 1px 2px rgba(11,20,26,.25)}
+<style id="x-dm-chat">
+/* ═══ X-STYLE DM CHAT ═══ round back/menu buttons, centred avatar over a name pill, intro card, quick replies,
+   blue/grey bubbles, "+" and pill composer with the mic inside. Scoped to the 1:1/group chat overlay. */
+#chat-view-overlay{--x-bg:#fff;--x-surf:#EFF3F4;--x-text:#0F1419;--x-sub:#536471;--x-btn:#CFD9DE;--x-blue:#1D9BF0;--x-in:#EFF3F4;--x-in-text:#0F1419;background:var(--x-bg)}
+body.dark-theme #chat-view-overlay{--x-bg:#000;--x-surf:#202327;--x-text:#E7E9EA;--x-sub:#71767B;--x-btn:#39444D;--x-in:#2F3336;--x-in-text:#E7E9EA}
+#chat-view-overlay .chat-view-header{display:grid;grid-template-columns:34px 1fr 34px;grid-template-rows:auto auto;column-gap:8px;row-gap:0;align-items:start;padding:calc(10px + min(env(safe-area-inset-top),20px)) 12px 8px;background:var(--x-bg);border:0;box-shadow:none}
+#chat-view-overlay .chat-view-header>svg[id^="btn-"]{display:none!important}
+#chat-view-overlay #chat-view-back{grid-column:1;grid-row:1;width:34px;height:34px;padding:8px;box-sizing:border-box;background:var(--x-surf);border-radius:50%;color:var(--x-text)}
+#chat-view-overlay .chat-view-avatar{grid-column:2;grid-row:1;justify-self:center;width:38px;height:38px}
+#chat-view-overlay .chat-view-info{grid-column:2;grid-row:2;justify-self:center;flex:none;max-width:100%;margin-top:-3px;padding:3px 10px;background:var(--x-surf);border-radius:999px}
+#chat-view-overlay .chat-view-info h4{display:flex;align-items:center;gap:4px;font-size:15px;font-weight:500;color:var(--x-text)}
+#chat-view-overlay .chat-view-info p,#chat-view-overlay .about-bubble{display:none!important}
+#chat-view-overlay .chat-view-menu-wrap{grid-column:3;grid-row:1;justify-self:end}
+#chat-view-overlay #btn-chat-view-menu{width:34px;height:34px;padding:7px;box-sizing:border-box;background:var(--x-surf);border-radius:50%;color:var(--x-text)}
+/* plain page, no wallpaper (picked wallpapers still apply) */
+#chat-view-overlay .chat-view-messages:not(.wallpaper-default-1):not(.wallpaper-default-2):not(.wallpaper-default-3):not(.wallpaper-custom){background:var(--x-bg)!important;background-image:none!important}
+#chat-view-overlay .chat-view-messages{--msg-out-bg:var(--x-blue);gap:2px}
+#chat-view-overlay .date-separator span{background:none;box-shadow:none;color:var(--x-sub);font-size:12.5px;font-weight:500}
+/* intro card (empty chat) + quick replies */
+#chat-intro-card{display:none;position:absolute;left:0;right:0;top:46%;transform:translateY(-50%);flex-direction:column;align-items:center;text-align:center;pointer-events:none;color:var(--x-sub);font-size:15px;line-height:20px}
+#chat-intro-card[data-on="1"]{display:flex}
+#chat-view-overlay .chat-view-messages-wrap:has(.msg-bubble) #chat-intro-card{display:none!important}
+#chat-intro-profile{pointer-events:auto;margin-top:8px;height:30px;padding:0 14px;border:0;border-radius:999px;background:var(--x-btn);color:var(--x-text);font:600 15px inherit;font-family:inherit;cursor:pointer}
+#chat-quick-replies{display:none;gap:8px;padding:0 14px 6px 58px;flex-shrink:0;background:var(--x-bg)}
+#chat-view-overlay:has(#chat-intro-card[data-on="1"]):not(:has(.msg-bubble)) #chat-quick-replies{display:flex}
+#chat-quick-replies button{height:30px;padding:0 14px;border:0;border-radius:999px;background:var(--x-surf);color:var(--x-text);font:15px inherit;font-family:inherit;cursor:pointer}
+/* bubbles: blue sent, grey received, small corner by the sender */
+#chat-view-overlay .msg-bubble{--br-tl:20px;--br-tr:20px;--br-br:20px;--br-bl:20px;padding:8px 12px;font-size:15px;line-height:1.3;letter-spacing:0;max-width:80%;border:0;box-shadow:none;animation:none}
+#chat-view-overlay .msg-bubble:not(.grp-prev){margin-top:6px}
+#chat-view-overlay .msg-bubble.grp-prev{margin-top:0}
+#chat-view-overlay .msg-bubble.in{background:var(--x-in);color:var(--x-in-text)}
+#chat-view-overlay .msg-bubble.out{background:var(--msg-out-bg);color:#fff}
+#chat-view-overlay .msg-bubble.in:not(.grp-next){--br-bl:4px}
+#chat-view-overlay .msg-bubble.out:not(.grp-next){--br-br:4px}
+#chat-view-overlay .msg-bubble::after{display:none!important}
+#chat-view-overlay .msg-bubble .msg-time{color:var(--x-sub);font-size:11px}
+#chat-view-overlay .msg-bubble.out .msg-time,#chat-view-overlay .msg-bubble.out .msg-ticks{color:rgba(255,255,255,.8)}
+#chat-view-overlay .msg-bubble.out .msg-ticks.seen{color:#fff}
+#chat-view-overlay .msg-media-img,#chat-view-overlay .msg-media-video{border-radius:16px}
+#chat-view-overlay .msg-bubble.in .quoted-msg{background:rgba(0,0,0,.07)}
+#chat-view-overlay .msg-bubble.out .quoted-msg{background:rgba(255,255,255,.2);border-left-color:#fff}
+#chat-view-overlay .msg-call-card{background:rgba(128,128,128,.16);border-radius:12px;padding:8px 14px 8px 8px;gap:12px}
+#chat-view-overlay .msg-call-icon{width:44px;height:44px;background:rgba(128,128,128,.2)}
+#chat-view-overlay .msg-call-icon svg{width:20px;height:20px;color:currentColor}
+#chat-view-overlay .msg-call-icon.missed svg{color:#F4212E}
+#chat-view-overlay .msg-bubble.out .msg-call-icon.missed svg{color:#fff}
+#chat-view-overlay .msg-call-title,#chat-view-overlay .msg-call-title.missed{font-size:15px;font-weight:600;color:inherit}
+#chat-view-overlay .msg-call-sub{font-size:13px;color:inherit!important;opacity:.75}
+/* composer: round "+" then grey pill with the mic inside */
+#chat-view-overlay .chat-view-input-row{background:var(--x-bg);padding:6px 14px calc(8px + min(env(safe-area-inset-bottom),16px));gap:8px;align-items:flex-end}
+#chat-view-overlay #chat-attach-btn,#chat-view-overlay #chat-attach-btn.icon-collapsed{width:35px;height:35px;margin:0;border-radius:50%;background:var(--x-surf)!important;color:var(--x-text)!important;box-shadow:none;flex-shrink:0}
+#chat-view-overlay .chat-input-wrap{flex:1;min-width:0;min-height:35px;padding:0 3px 0 14px;background:var(--x-surf);border-radius:20px;box-shadow:none;align-items:center;gap:4px}
+#chat-view-overlay .chat-input-wrap textarea{font-size:15px;padding:7px 0;color:var(--x-text)}
+#chat-view-overlay .chat-input-wrap textarea::placeholder{color:var(--x-sub)}
+#chat-view-overlay #chat-sticker-btn,#chat-view-overlay #chat-camera-btn{display:none!important}
+#chat-view-overlay .chat-input-wrap .chat-view-send{width:32px;height:32px;margin:0;flex-shrink:0;background:transparent!important;color:var(--x-text);box-shadow:none;border-radius:50%}
+#chat-view-overlay .chat-input-wrap .chat-view-send svg{width:20px;height:20px}
+#chat-view-overlay .chat-input-wrap:has(#chat-view-input:not(:placeholder-shown)) .chat-view-send{color:var(--x-blue)}
 </style>
 </body>
 </html>

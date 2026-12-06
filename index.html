@@ -13684,10 +13684,13 @@ body:not(.dark-theme) :is(#feed-posts-container,#my-profile-posts-list,#my-profi
                 <button type="button" class="chat-input-action-btn" id="chat-sticker-btn" title="Emoji &amp; stickers">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M8 14a4.5 4.5 0 0 0 8 0"></path><circle cx="9" cy="9.5" r=".7" fill="currentColor"></circle><circle cx="15" cy="9.5" r=".7" fill="currentColor"></circle></svg>
                     </button>
-                <textarea id="chat-view-input" placeholder="Message..." rows="1" autocomplete="off" enterkeyhint="send"></textarea>
+                <textarea id="chat-view-input" placeholder="Message" rows="1" autocomplete="off" enterkeyhint="send"></textarea>
                 <button type="button" class="chat-attach-btn" id="chat-attach-btn" title="Attach">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
             </button>
+                <button type="button" class="chat-attach-btn" id="chat-camera-btn" title="Camera">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                </button>
             </div>
             <button type="button" class="chat-view-send" id="chat-view-send">
                     <svg class="send-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
@@ -53193,13 +53196,18 @@ Speak naturally for a phone call: short turns of 1–2 sentences, everyday words
                             const isVideoCall = !!msg.callIsVideo;
                             const card = document.createElement('div');
                             card.className = 'msg-call-card';
-                            const iconPath = isOutgoing
-                                ? '<path d="M17 7L7 17"></path><path d="M8 7h9v9"></path>'
-                                : '<path d="M7 17L17 7"></path><path d="M16 17H7V8"></path>';
+                            const handset = '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>';
+                            const iconPath = isVideoCall
+                                ? '<polygon points="23 7 16 12 23 17 23 7"></polygon><rect x="1" y="5" width="15" height="14" rx="2"></rect>'
+                                : (isOutgoing
+                                    ? '<polyline points="23 7 23 1 17 1"></polyline><line x1="16" y1="8" x2="23" y2="1"></line>' + handset
+                                    : '<polyline points="16 2 16 8 22 8"></polyline><line x1="23" y1="1" x2="16" y2="8"></line>' + handset);
                             const callLabel = isVideoCall ? 'Video call' : 'Voice call';
                             let subText;
-                            if (msg.callStatus === 'completed') subText = formatVoiceTime(msg.callDuration || 0);
-                            else if (msg.callStatus === 'missed') subText = isOutgoing ? 'No answer' : `Missed ${callLabel.toLowerCase()}`;
+                            const callTitle = (msg.callStatus === 'missed' && !isOutgoing) ? `Missed ${callLabel.toLowerCase()}` : callLabel;
+                            const callSecs = Math.round(msg.callDuration || 0);
+                            if (msg.callStatus === 'completed') subText = callSecs < 60 ? `${callSecs} sec${callSecs === 1 ? '' : 's'}` : `${Math.round(callSecs / 60)} min${Math.round(callSecs / 60) === 1 ? '' : 's'}`;
+                            else if (msg.callStatus === 'missed') subText = isOutgoing ? 'No answer' : 'Tap to call back';
                             else if (msg.callStatus === 'declined') subText = isOutgoing ? 'Declined' : 'You declined';
                             else subText = callLabel;
                             card.innerHTML = `
@@ -53207,9 +53215,14 @@ Speak naturally for a phone call: short turns of 1–2 sentences, everyday words
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${iconPath}</svg>
                                 </div>
                                 <div class="msg-call-text">
-                                    <span class="msg-call-title${missed ? ' missed' : ''}">${callLabel}</span>
+                                    <span class="msg-call-title${missed ? ' missed' : ''}">${callTitle}</span>
                                     <span class="msg-call-sub">${subText}</span>
                                 </div>`;
+                            card.style.cursor = 'pointer';
+                            card.addEventListener('click', () => {
+                                const b = document.getElementById(isVideoCall ? 'btn-call-video' : 'btn-call-voice');
+                                if (b) b.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                            });
                             bubble.appendChild(card);
                         } else if (msg.mediaURL && msg.mediaType === 'document') {
                             const card = document.createElement('div');
@@ -53733,6 +53746,10 @@ Speak naturally for a phone call: short turns of 1–2 sentences, everyday words
             }
         });
 
+        document.getElementById('chat-camera-btn').addEventListener('click', (e) => {
+            e.preventDefault();
+            document.getElementById('chat-camera-input').click();
+        });
         const attachSheetOverlay = document.getElementById('attach-sheet-overlay');
         document.getElementById('chat-attach-btn').addEventListener('click', (e) => {
             e.preventDefault();
@@ -59325,6 +59342,53 @@ html:root body :is(#feed-posts-container,#my-profile-posts-list,#my-profile-save
 html:root body :is(#feed-posts-container,#my-profile-posts-list,#my-profile-saved-list,#ht-list,#user-info-posts-list,.pg-feed-list,#communities-feed-list) .feed-post-card.feed-post-card-ig .feed-save-btn{display:inline-flex!important;order:5;margin-left:0!important;padding:0!important}
 html:root body :is(#feed-posts-container,#my-profile-posts-list,#my-profile-saved-list,#ht-list,#user-info-posts-list,.pg-feed-list,#communities-feed-list) .feed-post-card.feed-post-card-ig .feed-share-btn{order:6}
 html:root body :is(#feed-posts-container,#my-profile-posts-list,#my-profile-saved-list,#ht-list,#user-info-posts-list,.pg-feed-list,#communities-feed-list) .feed-post-card.feed-post-card-ig .feed-post-action-btn.feed-save-btn span{display:none}
+</style>
+<style id="wa-exact-chat">
+/* ═══ WHATSAPP CHAT LOOK ═══ light-green sent bubbles with tails, white received, time + blue ticks inline,
+   call cards, video/phone/menu header, pill composer with camera + green mic. Loaded last so it wins. */
+html body .chat-view-overlay{--wa-green:#1DAB61;--wa-out:#D9FDD3;--wa-in:#fff;--wa-wall:#EFEAE2;--wa-header:#fff;--wa-pill:#fff;--wa-text:#111B21;--wa-sub:#667781;--wa-tick-read:#53BDEB;--wa-card:rgba(11,20,26,.05);--wa-card-ico:rgba(11,20,26,.07);background:var(--wa-wall)}
+html body.dark-theme .chat-view-overlay{--wa-out:#005C4B;--wa-in:#202C33;--wa-wall:#0B141A;--wa-header:#202C33;--wa-pill:#1F2C34;--wa-text:#E9EDEF;--wa-sub:#8696A0;--wa-card:rgba(255,255,255,.06);--wa-card-ico:rgba(255,255,255,.09)}
+/* header: back · avatar · name · video · phone · menu */
+html body .chat-view-overlay .chat-view-header{background:var(--wa-header);box-shadow:none;border-bottom:0}
+html body .chat-view-overlay .chat-view-info h4{font-size:17px;font-weight:500;color:var(--wa-text)}
+html body .chat-view-overlay .chat-view-info p{font-size:13px;color:var(--wa-sub)}
+html body .chat-view-overlay .chat-view-header>#btn-call-video{order:1}
+html body .chat-view-overlay .chat-view-header>#btn-call-voice,html body .chat-view-overlay .chat-view-header>#btn-group-call-voice{order:2}
+html body .chat-view-overlay .chat-view-header>.chat-view-menu-wrap{order:3}
+html body .chat-view-overlay .chat-view-header>#btn-call-video,html body .chat-view-overlay .chat-view-header>#btn-call-voice,html body .chat-view-overlay .chat-view-header>#btn-group-call-voice{width:24px;height:24px}
+/* bubbles */
+html body .chat-view-overlay .chat-view-messages{gap:2px}
+html body .chat-view-overlay .msg-bubble{--br-tl:8px;--br-tr:8px;--br-br:8px;--br-bl:8px;padding:6px 7px 6px 9px;font-size:16px;line-height:1.32;letter-spacing:0;max-width:82%;border:0;animation:none}
+html body .chat-view-overlay .msg-bubble:not(.grp-prev){margin-top:6px}
+html body .chat-view-overlay .msg-bubble.grp-prev{margin-top:0}
+html body .chat-view-overlay .msg-bubble.in{background:var(--wa-in);color:var(--wa-text);box-shadow:0 1px .5px rgba(11,20,26,.13)}
+html body .chat-view-overlay .msg-bubble.out{background:var(--msg-out-bg);color:var(--wa-text);box-shadow:0 1px .5px rgba(11,20,26,.13)}
+html body .chat-view-overlay .msg-bubble.in:not(.media):not(.sticker):not(.grp-prev){--br-tl:0}
+html body .chat-view-overlay .msg-bubble.out:not(.media):not(.sticker):not(.grp-prev){--br-tr:0}
+html body .chat-view-overlay .msg-bubble.in:not(.media):not(.sticker):not(.grp-prev)::after{display:block;background:var(--wa-in)}
+html body .chat-view-overlay .msg-bubble.out:not(.media):not(.sticker):not(.grp-prev)::after{display:block;background:var(--msg-out-bg)}
+html body .chat-view-overlay .msg-bubble:not(.media):not(.sticker) .msg-meta-wrap{margin:6px -2px -3px 12px}
+html body .chat-view-overlay .msg-bubble:not(.media):not(.sticker) .msg-time{font-size:11px;font-weight:400;letter-spacing:0;color:var(--wa-sub)}
+html body .chat-view-overlay .msg-ticks{color:var(--wa-sub)}
+html body .chat-view-overlay .msg-ticks.seen{color:var(--wa-tick-read)}
+html body .chat-view-overlay .msg-media-img,html body .chat-view-overlay .msg-media-video{border-radius:8px}
+html body .chat-view-overlay .quoted-msg{border-radius:6px;border-left:4px solid var(--wa-green);background:var(--wa-card)!important}
+/* call log cards: "Voice call 7 mins" / "Missed voice call · Tap to call back" */
+html body .chat-view-overlay .msg-bubble:has(.msg-call-card){min-width:236px}
+html body .chat-view-overlay .msg-call-card{background:var(--wa-card);border-radius:8px;padding:8px 14px 8px 8px;gap:12px;margin-bottom:2px}
+html body .chat-view-overlay .msg-call-icon{width:48px;height:48px;background:var(--wa-card-ico)}
+html body .chat-view-overlay .msg-call-icon svg{width:22px;height:22px;color:var(--wa-green)}
+html body .chat-view-overlay .msg-call-icon.missed svg{color:#F15C6D}
+html body .chat-view-overlay .msg-call-icon.missed{background:var(--wa-card-ico)}
+html body .chat-view-overlay .msg-call-title,html body .chat-view-overlay .msg-call-title.missed{font-size:16px;font-weight:600;color:var(--wa-text)}
+html body .chat-view-overlay .msg-call-sub{font-size:14px;color:var(--wa-sub)!important}
+/* composer: [emoji | Message | clip | camera] + green mic */
+html body .chat-view-overlay .chat-view-input-row{background:transparent;padding:6px 8px calc(8px + min(env(safe-area-inset-bottom),16px))}
+html body .chat-view-overlay .chat-input-wrap{background:var(--wa-pill);border-radius:24px;min-height:48px;box-shadow:0 1px 1px rgba(11,20,26,.12)}
+html body .chat-view-overlay .chat-input-wrap textarea{color:var(--wa-text);font-size:16px}
+html body .chat-view-overlay .chat-input-wrap #chat-camera-btn{width:40px;height:40px;margin:0;border-radius:50%;background:transparent;color:var(--wa-sub);box-shadow:none;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+html body .chat-view-overlay .chat-input-wrap:has(#chat-view-input:not(:placeholder-shown)) #chat-camera-btn,html body .chat-view-overlay #chat-attach-btn[style*="display: none"]~#chat-camera-btn{display:none}
+html body .chat-view-overlay .chat-view-input-row>.chat-view-send{background:var(--wa-green);color:#fff;width:48px;height:48px;border-radius:50%;box-shadow:0 1px 2px rgba(11,20,26,.25)}
 </style>
 </body>
 </html>

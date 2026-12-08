@@ -18617,6 +18617,61 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
             if (img instanceof HTMLImageElement && img.classList.contains('media-failed')) img.classList.remove('media-failed');
         }, true);
 
+        // --- DM media strips (consecutive photos/videos -> one horizontal-scroll row) ---
+        // Two or more photo/video messages from the same sender, sent back to back (within
+        // BUBBLE_GROUP_GAP_MS of each other, no date separator, text or other bubble between),
+        // are gathered into ONE swipeable row. Each message stays its own full bubble inside
+        // the row, so its caption, time/ticks, reactions, tap-to-view, long-press menu and
+        // reply all keep working exactly as before — and a photo with no caption simply has
+        // no caption under it. A single photo/video is untouched (no row).
+        const dmMediaStripScroll = new Map(); // strip key -> last horizontal scrollLeft
+        function isStripEligibleDmBubble(b) {
+            if (!b || !b.classList || !b.classList.contains('msg-bubble') || !b.classList.contains('media')) return false;
+            if (b.dataset.deleted || b.dataset.viewOnce) return false;
+            return b.dataset.mediaType === 'image' || b.dataset.mediaType === 'video';
+        }
+        function dmStripMatches(prev, bubble) {
+            const sameSide = prev.classList.contains('out') === bubble.classList.contains('out');
+            const sameSender = !prev.dataset.senderUid || !bubble.dataset.senderUid || prev.dataset.senderUid === bubble.dataset.senderUid;
+            const ta = Number(prev.dataset.createdAt), tb = Number(bubble.dataset.createdAt);
+            const closeInTime = !ta || !tb || Math.abs(tb - ta) <= BUBBLE_GROUP_GAP_MS;
+            return sameSide && sameSender && closeInTime;
+        }
+        function appendDmBubbleOrStrip(container, bubble) {
+            if (isStripEligibleDmBubble(bubble)) {
+                const last = container.lastElementChild;
+                if (last && last.classList.contains('msg-media-strip')) {
+                    const lastCard = last.querySelector('.msg-media-strip-track').lastElementChild;
+                    if (lastCard && dmStripMatches(lastCard, bubble)) {
+                        last.querySelector('.msg-media-strip-track').appendChild(bubble);
+                        last.dataset.createdAt = bubble.dataset.createdAt;
+                        return;
+                    }
+                } else if (isStripEligibleDmBubble(last) && dmStripMatches(last, bubble)) {
+                    const strip = document.createElement('div');
+                    strip.className = 'msg-media-strip ' + (last.classList.contains('out') ? 'out' : 'in');
+                    strip.dataset.key = last.dataset.key;
+                    strip.dataset.senderUid = last.dataset.senderUid || '';
+                    strip.dataset.createdAt = bubble.dataset.createdAt;
+                    const track = document.createElement('div');
+                    track.className = 'msg-media-strip-track';
+                    track.addEventListener('scroll', () => dmMediaStripScroll.set(strip.dataset.key, track.scrollLeft), { passive: true });
+                    strip.appendChild(track);
+                    container.replaceChild(strip, last);
+                    track.appendChild(last);
+                    track.appendChild(bubble);
+                    return;
+                }
+            }
+            container.appendChild(bubble);
+        }
+        function restoreDmMediaStripScroll(container) {
+            container.querySelectorAll(':scope > .msg-media-strip').forEach(strip => {
+                const saved = dmMediaStripScroll.get(strip.dataset.key);
+                if (saved) strip.querySelector('.msg-media-strip-track').scrollLeft = saved;
+            });
+        }
+
         // --- Bubble grouping (soft & rounded, grouped corners) ---
         // Tags every bubble in the open thread with .grp-prev / .grp-next when it sits directly
         // under / above a bubble from the same sender within 5 minutes; the CSS turns those into
@@ -18627,7 +18682,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
         // ungrouped shapes. It only toggles classes (an attribute change), so it can't re-trigger itself.
         const BUBBLE_GROUP_GAP_MS = 5 * 60 * 1000;
         function isGroupableBubble(el) {
-            return !!el && el.classList && el.classList.contains('msg-bubble') && !el.classList.contains('msg-skeleton');
+            return !!el && el.classList && (el.classList.contains('msg-bubble') || el.classList.contains('msg-media-strip')) && !el.classList.contains('msg-skeleton');
         }
         function bubblesShareRun(a, b) {
             if (!isGroupableBubble(a) || !isGroupableBubble(b)) return false;
@@ -18927,7 +18982,17 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                 }
             }
             if (kind === 'web' || kind === 'all') {
-                try { localStorage.clear(); } catch (e) {}
+                try {
+                    // Keep the sign-in session (the SDK falls back to localStorage when IndexedDB
+                    // is unavailable) — the dialog promises "you stay signed in".
+                    const keep = [];
+                    for (let i = 0; i < localStorage.length; i++) {
+                        const k = localStorage.key(i);
+                        if (k && (k.startsWith('firebase:') || k === HABA_LAST_UID_KEY)) keep.push([k, localStorage.getItem(k)]);
+                    }
+                    localStorage.clear();
+                    keep.forEach(([k, v]) => localStorage.setItem(k, v));
+                } catch (e) {}
                 try { sessionStorage.clear(); } catch (e) {}
             }
         }
@@ -19550,6 +19615,23 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
 
         const auth = getAuth(app);
         const database = getDatabase(app);
+
+        // --- Session-loss safeguards ---
+        // The Firebase session lives in this origin's IndexedDB. Browsers can evict that when
+        // the device is low on space (and Safari wipes it after ~7 idle days outside an
+        // installed app), which silently signs people out. Two defenses: ask the browser to
+        // treat our storage as persistent, and remember who was signed in so that a session
+        // that vanished can be told apart from a deliberate log out (and explained).
+        const HABA_LAST_UID_KEY = 'habaLastSignedInUid';
+        let habaDeliberateSignOut = false;
+        function habaRequestPersistentStorage() {
+            try {
+                // Firefox answers persist() with a permission prompt — skip it there.
+                if (/firefox/i.test(navigator.userAgent)) return;
+                if (!(navigator.storage && navigator.storage.persist && navigator.storage.persisted)) return;
+                navigator.storage.persisted().then(already => { if (!already) return navigator.storage.persist(); }).catch(() => {});
+            } catch (e) { /* best-effort */ }
+        }
 
         // ════════════════════════════════════════════════════════════════════════════════
         // PERSISTENT DATA CACHE (IndexedDB) — "open the app and it's already there", like X.
@@ -35829,7 +35911,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
             try {
                 await teardownPushNotifications(auth.currentUser ? auth.currentUser.uid : null);
                 try { await feedCacheClear(); } catch (e) {}
-                await signOut(auth);
+                habaDeliberateSignOut = true; await signOut(auth);
                 clearMediaCache();
                 confirmationResult = null;
                 document.getElementById('auth-phone').value = '';
@@ -37322,7 +37404,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                 try {
                     await teardownPushNotifications(auth.currentUser ? auth.currentUser.uid : null);
                     try { await feedCacheClear(); } catch (e) {}
-                await signOut(auth);
+                habaDeliberateSignOut = true; await signOut(auth);
                     clearMediaCache();
                     confirmationResult = null;
                     document.getElementById('auth-phone').value = '';
@@ -37460,7 +37542,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
             try {
                 await teardownPushNotifications(user.uid);
                 await deleteAccountAndData(user.uid);
-                await deleteUser(user);
+                habaDeliberateSignOut = true; await deleteUser(user);
                 clearAppLockState();
                 deleteAccountSheetOverlay.classList.remove('active');
                 if (window.location.hash === '#tab-profile') goToTab('tab-status');
@@ -48519,6 +48601,19 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
             if (await checkForForcedUpdate()) return;
 
             if (user) {
+                try { localStorage.setItem(HABA_LAST_UID_KEY, user.uid); } catch (e) {}
+                habaRequestPersistentStorage();
+            } else {
+                let hadSession = false;
+                try { hadSession = !!localStorage.getItem(HABA_LAST_UID_KEY); localStorage.removeItem(HABA_LAST_UID_KEY); } catch (e) {}
+                if (hadSession && !habaDeliberateSignOut) {
+                    console.warn('Haba: signed-in session was lost without a deliberate sign out', { online: navigator.onLine });
+                    setTimeout(() => notify('You were signed out. Please sign in again to continue.', 'error'), 1200);
+                }
+                habaDeliberateSignOut = false;
+            }
+
+            if (user) {
                 // If a signup handler above is still deciding whether this is a first-time
                 // account that needs the account-type picker (and, if so, waiting on the
                 // person's tap), hold the auth screen up right here rather than revealing the
@@ -48970,7 +49065,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                 if (olderItems.length) buildIntoFn(frag, olderItems);
                 (skeletonNodes || []).forEach(node => node.remove());
                 if (!olderItems.length) return;
-                const firstBubble = messagesEl.querySelector(':scope > .msg-bubble[data-key]');
+                const firstBubble = messagesEl.querySelector(':scope > .msg-bubble[data-key], :scope > .msg-media-strip[data-key]');
                 if (firstBubble) {
                     const sepAbove = firstBubble.previousElementSibling;
                     const lastOlder = olderItems[olderItems.length - 1];
@@ -53732,7 +53827,7 @@ Speak naturally for a phone call: short turns of 1–2 sentences, everyday words
                             if (badge) bubble.appendChild(badge);
                         }
 
-                        container.appendChild(bubble);
+                        appendDmBubbleOrStrip(container, bubble);
                 });
             }
 
@@ -53767,6 +53862,7 @@ Speak naturally for a phone call: short turns of 1–2 sentences, everyday words
                 const now = Date.now();
                 const items = isAIThread ? allItems : allItems.filter(m => !m.expiresAt || m.expiresAt > now);
                 if (items.length) buildDmItemsInto(messagesEl, items);
+                restoreDmMediaStripScroll(messagesEl);
                 // Every bubble has a slide/fade-in animation, and this function rebuilds the whole
                 // thread on any change — so without this, opening a chat (and every new message,
                 // reaction or read receipt after it) replayed that animation on *every* bubble,
@@ -59890,6 +59986,16 @@ html body:has(#chat-view-overlay.active) .side-nav.nav-scroll-hidden{transform:n
   html body:not(.dark-theme) #messenger-screen .side-nav,html body:not(.dark-theme) .side-nav{border-top:1px solid rgba(0,0,0,.1)}
   html body:has(#chat-view-overlay.active) .side-nav{transform:none!important}
 }
+/* DM media strip: consecutive photos/videos from one sender in a single swipeable row. */
+#chat-view-overlay .msg-media-strip{--strip-card-w:min(232px,62vw);flex-shrink:0;max-width:100%;width:fit-content;margin-top:6px;position:relative}
+#chat-view-overlay .msg-media-strip.grp-prev{margin-top:0}
+#chat-view-overlay .msg-media-strip.out{align-self:flex-end}
+#chat-view-overlay .msg-media-strip.in{align-self:flex-start}
+#chat-view-overlay .msg-media-strip-track{display:flex;align-items:flex-start;gap:6px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;scrollbar-width:none;padding:2px 2px 16px;margin:-2px -2px -12px;touch-action:pan-x pan-y}
+#chat-view-overlay .msg-media-strip-track::-webkit-scrollbar{display:none}
+#chat-view-overlay .msg-media-strip .msg-bubble{flex:0 0 auto!important;width:var(--strip-card-w)!important;min-width:0!important;max-width:none!important;margin:0!important;scroll-snap-align:start;align-self:flex-start}
+#chat-view-overlay .msg-media-strip .msg-media-img,#chat-view-overlay .msg-media-strip .msg-media-video{aspect-ratio:4/5!important;width:100%!important;height:auto!important;max-height:none!important;object-fit:cover}
+#chat-view-overlay .msg-media-strip .msg-media-caption{overflow-wrap:anywhere}
 </style>
 </body>
 </html>

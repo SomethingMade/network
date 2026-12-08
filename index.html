@@ -10744,6 +10744,18 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
 
             </div>
 
+            <div class="wa-section" id="settings-security-section" style="display:none;">
+                <div class="wa-section-title">Security</div>
+                <div class="wa-list-row wa-row-clickable" id="settings-change-password-row">
+                    <div class="wa-row-icon chip-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></div>
+                    <div class="wa-row-body">
+                        <span class="wa-row-title">Change password</span>
+                        <span class="wa-row-sub">Update the password you use to sign in with email</span>
+                    </div>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-secondary)" stroke-width="2" style="flex-shrink:0;"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </div>
+            </div>
+
             <div class="wa-section">
                 <div class="wa-section-title">Verified Badge</div>
                 <div class="wa-list-row" id="open-verified-badge-page-row" style="cursor:pointer;">
@@ -12352,6 +12364,21 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
             <p id="applock-pin-sheet-error" style="color: var(--danger-red); font-size: 13px; min-height: 18px; margin: 8px 0 4px;"></p>
             <button type="button" class="btn-pill btn-primary" id="applock-pin-sheet-continue-btn" style="width:100%; margin-top: 10px;">Continue</button>
             <button type="button" class="btn-pill btn-outline" id="applock-pin-sheet-cancel-btn" style="width:100%; margin-top:10px; border:none;">Cancel</button>
+        </div>
+    </div>
+
+    <div id="change-password-sheet-overlay" class="bottom-sheet-overlay">
+        <div class="bottom-sheet" style="padding-bottom: 28px;">
+            <div class="sheet-handle"></div>
+            <div class="sheet-title" style="margin-bottom: 6px;">Change password</div>
+            <p style="color: var(--text-secondary); font-size: 13.5px; line-height: 1.5; margin: 0 0 14px; text-align:center;">Enter your current password, then choose a new one.</p>
+            <input type="password" id="cp-current" placeholder="Current password" autocomplete="current-password" class="cp-input">
+            <input type="password" id="cp-new" placeholder="New password (6+ characters)" autocomplete="new-password" class="cp-input">
+            <input type="password" id="cp-confirm" placeholder="Confirm new password" autocomplete="new-password" class="cp-input">
+            <label class="cp-show"><input type="checkbox" id="cp-show"> Show passwords</label>
+            <div id="cp-error" role="alert" style="min-height:18px; color: var(--danger-red); font-size: 13px; margin: 6px 2px 0;"></div>
+            <button type="button" class="btn-pill btn-primary" id="cp-submit-btn" style="width:100%; margin-top: 12px;">Update password</button>
+            <button type="button" class="btn-pill btn-outline" id="cp-cancel-btn" style="width:100%; margin-top:10px; border:none;">Cancel</button>
         </div>
     </div>
 
@@ -14553,7 +14580,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
     </script>
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-        import { getAuth, onAuthStateChanged, onIdTokenChanged, signOut, updateProfile, RecaptchaVerifier, signInWithPhoneNumber, PhoneAuthProvider, linkWithCredential, updatePhoneNumber, reauthenticateWithCredential, deleteUser, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, getAdditionalUserInfo } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
+        import { getAuth, onAuthStateChanged, onIdTokenChanged, signOut, updateProfile, RecaptchaVerifier, signInWithPhoneNumber, PhoneAuthProvider, linkWithCredential, updatePhoneNumber, reauthenticateWithCredential, updatePassword, EmailAuthProvider, deleteUser, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, getAdditionalUserInfo } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
         import { getDatabase, ref, onValue as rawOnValue, get, push, set, update, remove, serverTimestamp, increment, onDisconnect, off, query, orderByChild, equalTo, onChildAdded, onChildChanged, onChildRemoved, limitToLast, startAt, endAt, endBefore, runTransaction, orderByKey, limitToFirst, orderByValue } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
         import { getMessaging, getToken, onMessage, isSupported as isMessagingSupported } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-messaging.js";
         import { getFirestore, collection, addDoc, onSnapshot, doc, getDoc, serverTimestamp as fsServerTimestamp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
@@ -37674,6 +37701,74 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
             await finishAccountDeletion(user);
         });
 
+        // --- Change password (email/password accounts) ---
+        // Phone-number accounts have no password, so the Settings row only appears for people
+        // who signed up with email. Firebase requires a fresh login for this, so the current
+        // password is checked first (reauthenticate) and only then replaced.
+        const changePasswordOverlay = document.getElementById('change-password-sheet-overlay');
+        const cpCurrent = document.getElementById('cp-current');
+        const cpNew = document.getElementById('cp-new');
+        const cpConfirm = document.getElementById('cp-confirm');
+        const cpError = document.getElementById('cp-error');
+        const cpSubmit = document.getElementById('cp-submit-btn');
+        function userHasPasswordLogin(user) {
+            return !!(user && user.email && (user.providerData || []).some(p => p.providerId === 'password'));
+        }
+        function refreshChangePasswordRow() {
+            const sec = document.getElementById('settings-security-section');
+            if (sec) sec.style.display = userHasPasswordLogin(auth.currentUser) ? '' : 'none';
+        }
+        document.querySelectorAll('#settings-bottom-sheet-overlay [data-open-settings-panel="account"]').forEach(r => r.addEventListener('click', refreshChangePasswordRow));
+        onAuthStateChanged(auth, refreshChangePasswordRow);
+        function resetChangePasswordSheet() {
+            [cpCurrent, cpNew, cpConfirm].forEach(i => { i.value = ''; i.type = 'password'; });
+            document.getElementById('cp-show').checked = false;
+            cpError.textContent = '';
+            cpSubmit.disabled = false;
+            cpSubmit.textContent = 'Update password';
+        }
+        function closeChangePasswordSheet() { changePasswordOverlay.classList.remove('active'); resetChangePasswordSheet(); }
+        document.getElementById('settings-change-password-row')?.addEventListener('click', () => {
+            if (!userHasPasswordLogin(auth.currentUser)) return;
+            resetChangePasswordSheet();
+            changePasswordOverlay.classList.add('active');
+            setTimeout(() => cpCurrent.focus(), 250);
+        });
+        document.getElementById('cp-cancel-btn').addEventListener('click', closeChangePasswordSheet);
+        changePasswordOverlay.addEventListener('click', (e) => { if (e.target === changePasswordOverlay) closeChangePasswordSheet(); });
+        document.getElementById('cp-show').addEventListener('change', (e) => {
+            [cpCurrent, cpNew, cpConfirm].forEach(i => { i.type = e.target.checked ? 'text' : 'password'; });
+        });
+        [cpCurrent, cpNew, cpConfirm].forEach(i => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); cpSubmit.click(); } }));
+        cpSubmit.addEventListener('click', async () => {
+            const user = auth.currentUser;
+            if (!userHasPasswordLogin(user)) return;
+            const cur = cpCurrent.value, next = cpNew.value, again = cpConfirm.value;
+            cpError.textContent = '';
+            if (!cur) { cpError.textContent = 'Enter your current password.'; cpCurrent.focus(); return; }
+            if (next.length < 6) { cpError.textContent = 'Your new password must be at least 6 characters.'; cpNew.focus(); return; }
+            if (next === cur) { cpError.textContent = 'Your new password must be different from the current one.'; cpNew.focus(); return; }
+            if (next !== again) { cpError.textContent = "The new passwords don't match."; cpConfirm.focus(); return; }
+            cpSubmit.disabled = true;
+            cpSubmit.textContent = 'Updating…';
+            try {
+                await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, cur));
+                await updatePassword(user, next);
+                closeChangePasswordSheet();
+                notify('Password updated');
+            } catch (err) {
+                console.error('change password failed', err);
+                const code = err && err.code;
+                if (code === 'auth/wrong-password' || code === 'auth/invalid-credential' || code === 'auth/invalid-login-credentials') cpError.textContent = 'Your current password is incorrect.';
+                else if (code === 'auth/weak-password') cpError.textContent = 'That password is too weak. Try a longer one.';
+                else if (code === 'auth/too-many-requests') cpError.textContent = 'Too many attempts. Please wait a bit and try again, or use "Forgot password" on the sign-in screen.';
+                else if (code === 'auth/network-request-failed') cpError.textContent = "Couldn't reach the server. Check your connection and try again.";
+                else cpError.textContent = ((err && err.message) || 'Something went wrong.').replace('Firebase: ', '');
+                cpSubmit.disabled = false;
+                cpSubmit.textContent = 'Update password';
+            }
+        });
+
         // --- FOLLOW / UNFOLLOW ---
         // contacts/{me}/{them}=true is "who I follow" (kept at its original path so every existing
         // read of cachedContacts/cachedBlocked etc. keeps working unchanged). followers/{them}/{me}=true
@@ -60072,6 +60167,9 @@ html body:has(#chat-view-overlay.active) .side-nav.nav-scroll-hidden{transform:n
 #chat-view-overlay .msg-media-strip .msg-bubble{touch-action:pan-x pan-y!important;flex:0 0 auto!important;width:var(--strip-card-w)!important;min-width:0!important;max-width:none!important;margin:0!important;scroll-snap-align:start;align-self:flex-start}
 #chat-view-overlay .msg-media-strip .msg-media-img,#chat-view-overlay .msg-media-strip .msg-media-video{aspect-ratio:4/5!important;width:100%!important;height:auto!important;max-height:none!important;object-fit:cover}
 #chat-view-overlay .msg-media-strip .msg-media-caption{overflow-wrap:anywhere}
+#change-password-sheet-overlay .cp-input{display:block;width:100%;box-sizing:border-box;padding:13px 14px;margin-top:10px;border-radius:12px;border:1px solid var(--border-color);background:var(--bg-input);color:var(--text-primary);font-size:15px;outline:none}
+#change-password-sheet-overlay .cp-input:focus{border-color:var(--accent-primary, #0A84FF)}
+#change-password-sheet-overlay .cp-show{display:flex;align-items:center;gap:8px;margin:12px 2px 0;font-size:13.5px;color:var(--text-secondary);cursor:pointer}
 </style>
 </body>
 </html>

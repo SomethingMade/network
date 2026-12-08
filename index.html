@@ -33365,6 +33365,50 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                 payBtn.textContent = pk ? 'Pay ' + pk.label + ' with Yoco' : 'Select an amount';
             }
         }
+        // --- Checkout opens in the device's own browser ---
+        // Yoco pages are opened outside the app (system browser) instead of navigating the app
+        // itself away, so people pay in a full browser, and the app stays exactly where it was.
+        // The URL only arrives after a server round trip, which browsers can treat as "not a tap"
+        // and block as a popup — so a blank tab is opened first, inside the tap, and pointed at
+        // the checkout once the URL is known. If nothing can be opened at all, fall back to the
+        // old same-window navigation so payment is never impossible.
+        function habaPrepareCheckoutWindow() {
+            try {
+                const w = window.open('', '_blank');
+                if (!w) return null;
+                try { w.opener = null; } catch (e) {}
+                try {
+                    w.document.title = 'Secure checkout';
+                    w.document.body.style.cssText = 'margin:0;display:flex;align-items:center;justify-content:center;height:100vh;font:600 16px system-ui,sans-serif;color:#555';
+                    w.document.body.textContent = 'Opening secure checkout…';
+                } catch (e) {}
+                return w;
+            } catch (e) { return null; }
+        }
+        function habaOpenCheckout(url, pre) {
+            if (pre && !pre.closed) { try { pre.location.replace(url); return; } catch (e) {} }
+            let w = null;
+            try { w = window.open(url, '_blank'); } catch (e) {}
+            if (w) { try { w.opener = null; } catch (e) {} return; }
+            window.location.href = url;
+        }
+        function habaAbortCheckoutWindow(pre) { try { if (pre && !pre.closed) pre.close(); } catch (e) {} }
+        // While the person pays in the other browser, quietly watch for the server to confirm it
+        // (checked every 3s whenever the app is on screen, and the moment they switch back).
+        function habaWatchExternalPayment(check, onDone) {
+            let tries = 0, finished = false, timer = null;
+            const stop = () => { finished = true; clearInterval(timer); document.removeEventListener('visibilitychange', run); };
+            async function run() {
+                if (finished || document.visibilityState !== 'visible') return;
+                tries++;
+                let ok = false;
+                try { ok = await check(); } catch (e) {}
+                if (finished) return;
+                if (ok) { stop(); onDone(); } else if (tries > 100) { stop(); }
+            }
+            timer = setInterval(run, 3000);
+            document.addEventListener('visibilitychange', run);
+        }
         function openAdCreditSheet() {
             const user = auth.currentUser;
             refreshAdCreditRow(user ? (cachedUsers[user.uid] || {}) : {});
@@ -33380,12 +33424,20 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
             const payBtn = document.getElementById('btn-ad-credit-pay');
             payBtn.disabled = true;
             payBtn.textContent = 'Opening secure checkout…';
+            const checkoutWin = habaPrepareCheckoutWindow();
             try {
                 const res = await createAdCreditCheckoutCallable({ packageId: selectedAdCreditPackage });
                 const url = res && res.data && res.data.url;
                 if (typeof url !== 'string' || url.indexOf('https://') !== 0) throw new Error('No checkout URL returned');
-                window.location.href = url;
+                const meUid = auth.currentUser && auth.currentUser.uid;
+                const creditBefore = Number(meUid && (cachedUsers[meUid] || {}).adCredit) || 0;
+                habaOpenCheckout(url, checkoutWin);
+                renderAdCreditPackages(); // the app stays open, so put the Pay button back
+                if (meUid) habaWatchExternalPayment(
+                    async () => Number((await get(ref(database, 'users/' + meUid + '/adCredit'))).val()) > creditBefore,
+                    () => notify('Payment received. Your ad credit has been added.'));
             } catch (err) {
+                habaAbortCheckoutWindow(checkoutWin);
                 console.error('startAdCreditPayment failed', err);
                 notify("Couldn't start the payment. Please try again.", 'error');
                 renderAdCreditPackages();
@@ -33415,12 +33467,20 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
             const label = btn.textContent;
             btn.disabled = true;
             btn.textContent = 'Opening secure checkout…';
+            const checkoutWin = habaPrepareCheckoutWindow();
             try {
                 const res = await createVerifiedBadgeCheckoutCallable({});
                 const url = res && res.data && res.data.url;
                 if (typeof url !== 'string' || url.indexOf('https://') !== 0) throw new Error('No checkout URL returned');
-                window.location.href = url;
+                habaOpenCheckout(url, checkoutWin);
+                btn.disabled = false;
+                btn.textContent = label; // the app stays open, so put the button back
+                const meUid = auth.currentUser && auth.currentUser.uid;
+                if (meUid) habaWatchExternalPayment(
+                    async () => !!(await get(ref(database, 'users/' + meUid + '/paidVerifiedAt'))).val(),
+                    () => notify('Payment received. Your blue badge is now active.'));
             } catch (err) {
+                habaAbortCheckoutWindow(checkoutWin);
                 console.error('buy verified badge failed', err);
                 notify(err && err.code === 'functions/already-exists' ? 'You are already verified.' : "Couldn't start the payment. Please try again.", 'error');
                 btn.disabled = false;
@@ -33583,12 +33643,23 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
             const label = btn.textContent;
             btn.disabled = true;
             btn.textContent = 'Opening secure checkout…';
+            const checkoutWin = habaPrepareCheckoutWindow();
             try {
                 const res = await createSubscriptionCheckoutCallable({ creatorUid });
                 const url = res && res.data && res.data.url;
                 if (typeof url !== 'string' || url.indexOf('https://') !== 0) throw new Error('No checkout URL returned');
-                window.location.href = url;
+                habaOpenCheckout(url, checkoutWin);
+                btn.disabled = false;
+                btn.textContent = label; // the app stays open, so put the button back
+                const me = auth.currentUser;
+                if (me) habaWatchExternalPayment(
+                    async () => isSubActive(await loadSubExpiry(creatorUid, me.uid, true)),
+                    () => {
+                        notify("You're subscribed!");
+                        if (userInfoSheetUid === creatorUid) refreshUserInfoSubscribeButton(creatorUid);
+                    });
             } catch (err) {
+                habaAbortCheckoutWindow(checkoutWin);
                 console.error('startSubscriptionPayment failed', err);
                 notify(err && err.code === 'functions/failed-precondition' ? "This creator isn't accepting subscriptions right now" : "Couldn't start the payment. Please try again.", 'error');
                 btn.disabled = false;

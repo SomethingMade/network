@@ -10746,7 +10746,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
 
             <div class="wa-section" id="settings-security-section" style="display:none;">
                 <div class="wa-section-title">Security</div>
-                <div class="wa-list-row wa-row-clickable" id="settings-change-password-row">
+                <div class="wa-list-row wa-row-clickable" id="settings-change-password-row" data-open-settings-panel="changepw">
                     <div class="wa-row-icon chip-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></div>
                     <div class="wa-row-body">
                         <span class="wa-row-title">Change password</span>
@@ -10956,6 +10956,25 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                 </div>
                 <p style="margin:6px 20px 16px; color:var(--text-secondary); font-size:13px; line-height:1.5;">Haba never sees or stores your PIN, so it can&rsquo;t be emailed or recovered for you. If it&rsquo;s lost, resetting is the only option, and messages encrypted with the old key can&rsquo;t be read again.</p>
             </div>
+            </div>
+        </div>
+
+        <div class="settings-x-panel" data-settings-panel="changepw">
+            <div class="settings-x-subheader">
+                <button type="button" class="wa-header-icon-btn" data-back-to-main aria-label="Back">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                </button>
+                <div class="settings-x-subheader-title">Change password</div>
+                <div style="width:38px; flex-shrink:0;"></div>
+            </div>
+            <div class="settings-x-subpanel-scroll">
+                <p style="color: var(--text-secondary); font-size: 13.5px; line-height: 1.5; margin: 0 0 8px;">Enter your current password, then choose a new one.</p>
+                <input type="password" id="cp-current" placeholder="Current password" autocomplete="current-password" class="cp-input">
+                <input type="password" id="cp-new" placeholder="New password (6+ characters)" autocomplete="new-password" class="cp-input">
+                <input type="password" id="cp-confirm" placeholder="Confirm new password" autocomplete="new-password" class="cp-input">
+                <label class="cp-show"><input type="checkbox" id="cp-show"> Show passwords</label>
+                <div id="cp-error" role="alert" style="min-height:18px; color: var(--danger-red); font-size: 13px; margin: 6px 2px 0;"></div>
+                <button type="button" class="btn-pill btn-primary" id="cp-submit-btn" style="width:100%; margin-top: 12px;">Update password</button>
             </div>
         </div>
 
@@ -12364,21 +12383,6 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
             <p id="applock-pin-sheet-error" style="color: var(--danger-red); font-size: 13px; min-height: 18px; margin: 8px 0 4px;"></p>
             <button type="button" class="btn-pill btn-primary" id="applock-pin-sheet-continue-btn" style="width:100%; margin-top: 10px;">Continue</button>
             <button type="button" class="btn-pill btn-outline" id="applock-pin-sheet-cancel-btn" style="width:100%; margin-top:10px; border:none;">Cancel</button>
-        </div>
-    </div>
-
-    <div id="change-password-sheet-overlay" class="bottom-sheet-overlay">
-        <div class="bottom-sheet" style="padding-bottom: 28px;">
-            <div class="sheet-handle"></div>
-            <div class="sheet-title" style="margin-bottom: 6px;">Change password</div>
-            <p style="color: var(--text-secondary); font-size: 13.5px; line-height: 1.5; margin: 0 0 14px; text-align:center;">Enter your current password, then choose a new one.</p>
-            <input type="password" id="cp-current" placeholder="Current password" autocomplete="current-password" class="cp-input">
-            <input type="password" id="cp-new" placeholder="New password (6+ characters)" autocomplete="new-password" class="cp-input">
-            <input type="password" id="cp-confirm" placeholder="Confirm new password" autocomplete="new-password" class="cp-input">
-            <label class="cp-show"><input type="checkbox" id="cp-show"> Show passwords</label>
-            <div id="cp-error" role="alert" style="min-height:18px; color: var(--danger-red); font-size: 13px; margin: 6px 2px 0;"></div>
-            <button type="button" class="btn-pill btn-primary" id="cp-submit-btn" style="width:100%; margin-top: 12px;">Update password</button>
-            <button type="button" class="btn-pill btn-outline" id="cp-cancel-btn" style="width:100%; margin-top:10px; border:none;">Cancel</button>
         </div>
     </div>
 
@@ -18097,7 +18101,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                 // that reconstruction could drift out of sync with the real history stack
                 // (e.g. if a second back press arrived before the replacement entry landed)
                 // and fall through to a full app reload instead of a clean close.
-                showSettingsPanel('main');
+                showSettingsPanel(history.state?.settingsPanel || 'main');
                 sheetSyncScheduled = false;
                 closingSheetViaBackButton = false;
                 return;
@@ -37705,7 +37709,6 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
         // Phone-number accounts have no password, so the Settings row only appears for people
         // who signed up with email. Firebase requires a fresh login for this, so the current
         // password is checked first (reauthenticate) and only then replaced.
-        const changePasswordOverlay = document.getElementById('change-password-sheet-overlay');
         const cpCurrent = document.getElementById('cp-current');
         const cpNew = document.getElementById('cp-new');
         const cpConfirm = document.getElementById('cp-confirm');
@@ -37720,22 +37723,21 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
         }
         document.querySelectorAll('#settings-bottom-sheet-overlay [data-open-settings-panel="account"]').forEach(r => r.addEventListener('click', refreshChangePasswordRow));
         onAuthStateChanged(auth, refreshChangePasswordRow);
-        function resetChangePasswordSheet() {
+        function resetChangePasswordPanel() {
             [cpCurrent, cpNew, cpConfirm].forEach(i => { i.value = ''; i.type = 'password'; });
             document.getElementById('cp-show').checked = false;
             cpError.textContent = '';
             cpSubmit.disabled = false;
             cpSubmit.textContent = 'Update password';
         }
-        function closeChangePasswordSheet() { changePasswordOverlay.classList.remove('active'); resetChangePasswordSheet(); }
+        // The panel itself is opened by the generic data-open-settings-panel handler (it gets its
+        // own history entry, so the device back button and the in-app arrow both return to
+        // "Your account"). This listener only resets the form and focuses the first field.
         document.getElementById('settings-change-password-row')?.addEventListener('click', () => {
             if (!userHasPasswordLogin(auth.currentUser)) return;
-            resetChangePasswordSheet();
-            changePasswordOverlay.classList.add('active');
+            resetChangePasswordPanel();
             setTimeout(() => cpCurrent.focus(), 250);
         });
-        document.getElementById('cp-cancel-btn').addEventListener('click', closeChangePasswordSheet);
-        changePasswordOverlay.addEventListener('click', (e) => { if (e.target === changePasswordOverlay) closeChangePasswordSheet(); });
         document.getElementById('cp-show').addEventListener('change', (e) => {
             [cpCurrent, cpNew, cpConfirm].forEach(i => { i.type = e.target.checked ? 'text' : 'password'; });
         });
@@ -37754,7 +37756,8 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
             try {
                 await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, cur));
                 await updatePassword(user, next);
-                closeChangePasswordSheet();
+                resetChangePasswordPanel();
+                history.back(); // pops the panel's history entry -> back to "Your account"
                 notify('Password updated');
             } catch (err) {
                 console.error('change password failed', err);
@@ -60167,9 +60170,9 @@ html body:has(#chat-view-overlay.active) .side-nav.nav-scroll-hidden{transform:n
 #chat-view-overlay .msg-media-strip .msg-bubble{touch-action:pan-x pan-y!important;flex:0 0 auto!important;width:var(--strip-card-w)!important;min-width:0!important;max-width:none!important;margin:0!important;scroll-snap-align:start;align-self:flex-start}
 #chat-view-overlay .msg-media-strip .msg-media-img,#chat-view-overlay .msg-media-strip .msg-media-video{aspect-ratio:4/5!important;width:100%!important;height:auto!important;max-height:none!important;object-fit:cover}
 #chat-view-overlay .msg-media-strip .msg-media-caption{overflow-wrap:anywhere}
-#change-password-sheet-overlay .cp-input{display:block;width:100%;box-sizing:border-box;padding:13px 14px;margin-top:10px;border-radius:12px;border:1px solid var(--border-color);background:var(--bg-input);color:var(--text-primary);font-size:15px;outline:none}
-#change-password-sheet-overlay .cp-input:focus{border-color:var(--accent-primary, #0A84FF)}
-#change-password-sheet-overlay .cp-show{display:flex;align-items:center;gap:8px;margin:12px 2px 0;font-size:13.5px;color:var(--text-secondary);cursor:pointer}
+[data-settings-panel="changepw"] .cp-input{display:block;width:100%;box-sizing:border-box;padding:13px 14px;margin-top:10px;border-radius:12px;border:1px solid var(--border-color);background:var(--bg-input);color:var(--text-primary);font-size:15px;outline:none}
+[data-settings-panel="changepw"] .cp-input:focus{border-color:var(--accent-primary, #0A84FF)}
+[data-settings-panel="changepw"] .cp-show{display:flex;align-items:center;gap:8px;margin:12px 2px 0;font-size:13.5px;color:var(--text-secondary);cursor:pointer}
 </style>
 </body>
 </html>

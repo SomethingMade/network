@@ -33403,7 +33403,31 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
         // and block as a popup — so a blank tab is opened first, inside the tap, and pointed at
         // the checkout once the URL is known. If nothing can be opened at all, fall back to the
         // old same-window navigation so payment is never impossible.
+        //
+        // Inside the installed app (PWA / TWA / WebView) on Android, window.open() only gives a
+        // Chrome Custom Tab that lives inside the app. To get the real Chrome app, hand the URL
+        // over as an Android intent (package=com.android.chrome); if Chrome isn't installed the
+        // S.browser_fallback_url makes Android open it the normal way instead. iOS has no
+        // equivalent, so it keeps window.open.
+        function habaInInstalledAndroidApp() {
+            try {
+                if (!/Android/i.test(navigator.userAgent)) return false;
+                if (/;\s*wv\)/i.test(navigator.userAgent)) return true; // Android WebView wrapper
+                if ((document.referrer || '').indexOf('android-app://') === 0) return true; // TWA
+                return ['standalone', 'fullscreen', 'minimal-ui'].some(m => window.matchMedia('(display-mode: ' + m + ')').matches);
+            } catch (e) { return false; }
+        }
+        function habaChromeIntentUrl(url) {
+            try {
+                const u = new URL(url);
+                if (u.protocol !== 'https:') return null;
+                return 'intent://' + u.host + u.pathname + u.search +
+                    '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(url) + ';end';
+            } catch (e) { return null; }
+        }
         function habaPrepareCheckoutWindow() {
+            // The intent route needs no pre-opened tab (it would just leave a blank in-app tab behind).
+            if (habaInInstalledAndroidApp()) return null;
             try {
                 const w = window.open('', '_blank');
                 if (!w) return null;
@@ -33417,6 +33441,10 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
             } catch (e) { return null; }
         }
         function habaOpenCheckout(url, pre) {
+            if (habaInInstalledAndroidApp()) {
+                const intentUrl = habaChromeIntentUrl(url);
+                if (intentUrl) { window.location.href = intentUrl; return; }
+            }
             if (pre && !pre.closed) { try { pre.location.replace(url); return; } catch (e) {} }
             let w = null;
             try { w = window.open(url, '_blank'); } catch (e) {}

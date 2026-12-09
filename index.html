@@ -1142,6 +1142,8 @@
         .ig-profile-stats-grid { display: flex; align-items: center; flex-wrap: wrap; gap: 0; min-width: 0; margin: 2px 0 16px; }
         .ig-profile-stat { display: inline-flex; align-items: baseline; gap: 4px; background: none; border: none; padding: 0; margin: 0; border-radius: 6px; cursor: pointer; color: inherit; font-family: inherit; transition: opacity 0.15s ease, transform 0.15s ease; }
         .ig-profile-stat:hover { opacity: 0.7; }
+        .ig-profile-stat-static { cursor: default; }
+        .ig-profile-stat-static:hover, .ig-profile-stat-static:active { opacity: 1; transform: none; }
         /* Likes received is display-only (no list to open), so no tap affordance */
         #btn-user-info-likes-stat, #btn-my-profile-likes-stat { cursor: default; pointer-events: none; }
         .ig-profile-stat:active { transform: scale(0.97); }
@@ -1529,6 +1531,7 @@
         .notif-type-badge.type-reply,
         .notif-type-badge.type-mention { background: var(--comment-blue); }
         .notif-type-badge.type-follow { background: #A855F7; }
+        .notif-type-badge.type-subscriber { background: #8B5CF6; }
         .notif-type-badge.type-repost { background: var(--success-green); }
         .notif-type-badge.type-job_application { background: #F59E0B; }
         .notif-type-badge.type-verified, .notif-type-badge.type-purchase_badge { background: #1D9BF0; }
@@ -10382,6 +10385,10 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                         <span class="ig-profile-stat-num" id="user-info-followers-count">0</span>
                         <span class="ig-profile-stat-label">followers</span>
                     </button>
+                    <span class="ig-profile-stat ig-profile-stat-static" id="user-info-subscribers-stat" aria-label="Subscribers">
+                        <span class="ig-profile-stat-num" id="user-info-subscribers-count">0</span>
+                        <span class="ig-profile-stat-label">subscribers</span>
+                    </span>
                     <button type="button" class="ig-profile-stat tm-profile-stat-link" data-follow-tab="following">
                         <span class="ig-profile-stat-num" id="user-info-following-count">0</span>
                         <span class="ig-profile-stat-label">following</span>
@@ -13327,6 +13334,10 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                         <span class="ig-profile-stat-num" id="my-profile-followers-count">0</span>
                         <span class="ig-profile-stat-label">followers</span>
                     </button>
+                    <span class="ig-profile-stat ig-profile-stat-static" id="my-profile-subscribers-stat" aria-label="Subscribers">
+                        <span class="ig-profile-stat-num" id="my-profile-subscribers-count">0</span>
+                        <span class="ig-profile-stat-label">subscribers</span>
+                    </span>
                     <button type="button" class="ig-profile-stat tm-profile-stat-link" data-follow-tab="following">
                         <span class="ig-profile-stat-num" id="my-profile-following-count">0</span>
                         <span class="ig-profile-stat-label">following</span>
@@ -30830,6 +30841,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                 const notifTab = document.getElementById('tab-notifications');
                 if (notifTab && notifTab.classList.contains('active-tab')) renderNotificationsList();
             });
+            try { initSubscriberNotifListener(); } catch (e) { console.warn('subscriber notif listener', e); }
         }
 
         function updateNotifBellUI() {
@@ -30861,6 +30873,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                 verified: '<svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.4 2.2 3.2-.6.9 3.1 3.1.9-.6 3.2L23 12l-2.2 2.4.6 3.2-3.1.9-.9 3.1-3.2-.6L12 23l-2.4-2.2-3.2.6-.9-3.1-3.1-.9.6-3.2L1 12l2.2-2.4-.6-3.2 3.1-.9.9-3.1 3.2.6z"/><path d="M9 12.5l2 2 4-4.5" stroke="#1D9BF0" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'
             };
             icons.purchase_badge = icons.verified;
+            icons.subscriber = '<svg viewBox="0 0 24 24" fill="#fff"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.3 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>';
             icons.purchase_ad_credit = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19"/><path d="M6.5 15h3"/></svg>';
             icons.story_like = icons.like;
             icons.follow_request = icons.follow;
@@ -30874,6 +30887,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
         function notifSentenceFor(notif) {
             const name = notif.fromName || 'Someone';
             if (notif.type === 'follow') return `<b>${name}</b> started following you`;
+            if (notif.type === 'subscriber') return `<b>${name}</b> ${notif.renewal ? 'renewed their subscription' : 'subscribed to you'}`;
             if (notif.type === 'follow_request') return `<b>${name}</b> requested to follow you`;
             if (notif.type === 'follow_accepted') return `<b>${name}</b> accepted your follow request`;
             if (notif.type === 'like') return `<b>${name}</b> liked your post`;
@@ -31168,6 +31182,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
         function activitySubtitleFor(notif) {
             switch (notif.type) {
                 case 'follow': return 'Started following you';
+                case 'subscriber': return notif.renewal ? 'Renewed their subscription' : 'Subscribed to you';
                 case 'follow_request': return 'Requested to follow you';
                 case 'follow_accepted': return 'Accepted your follow request';
                 case 'like': return 'Liked your post';
@@ -31498,7 +31513,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                 openNotificationPostView(notif.postId);
             } else if (notif.type === 'job_application' && notif.jobId) {
                 openJobApplicantsSheet(notif.jobId);
-            } else if ((notif.type === 'follow' || notif.type === 'follow_request' || notif.type === 'follow_accepted') && notif.fromUid) {
+            } else if ((notif.type === 'follow' || notif.type === 'follow_request' || notif.type === 'follow_accepted' || notif.type === 'subscriber') && notif.fromUid) {
                 openUserProfileSheet(notif.fromUid);
             }
         }
@@ -33642,6 +33657,69 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
         }
         const isSubActive = (exp) => Number(exp) > Date.now();
 
+        // users/{uid}/subscribersCount is the PUBLIC number of active subscribers shown on a profile
+        // (the subscriptions/$creator list itself is readable only by the creator). The creator's own
+        // app counts their active subscriptions and mirrors the total onto their profile, same
+        // self-healing idea as likesReceived. Runs once per session and whenever the creator opens
+        // their subscription sheet.
+        async function syncMySubscribersCount() {
+            const me = auth.currentUser;
+            if (!me) return;
+            try {
+                const subs = (await get(ref(database, 'subscriptions/' + me.uid))).val() || {};
+                const active = Object.values(subs).filter((x) => isSubActive(x && x.expiresAt)).length;
+                const rec = cachedUsers[me.uid];
+                if (!rec || rec.subscribersCount !== active) {
+                    await update(ref(database, 'users/' + me.uid), { subscribersCount: active });
+                }
+                const el = document.getElementById('my-profile-subscribers-count');
+                if (el) el.textContent = formatProfileCount(active);
+            } catch (e) { console.warn('subscribersCount sync failed:', e); }
+        }
+        let subscribersSyncKicked = false;
+
+        // New-subscriber notifications. Subscriptions are written by the Cloud Function after Yoco
+        // confirms payment, so the creator's own app watches subscriptions/{me} and turns each
+        // fresh payment into a notification (type 'subscriber'). The notification id is
+        // deterministic (subscriber + expiry), and it is claimed with a transaction, so reconnects,
+        // reloads and a second device never create a duplicate. A paid period is 30 days, so only
+        // subscriptions with more than ~27 days left count as "just paid": that stops the first
+        // load from flooding the list with people who subscribed weeks ago.
+        let subscriberNotifAttached = false;
+        let subscribersResyncTimer = null;
+        function initSubscriberNotifListener() {
+            const me = auth.currentUser;
+            if (!me || subscriberNotifAttached) return;
+            subscriberNotifAttached = true;
+            const subsRef = ref(database, 'subscriptions/' + me.uid);
+            const handle = (renewal) => async (snap) => {
+                try {
+                    const subUid = snap.key;
+                    const exp = Number(snap.val() && snap.val().expiresAt) || 0;
+                    if (!subUid || subUid === me.uid || !isSubActive(exp)) return;
+                    clearTimeout(subscribersResyncTimer);
+                    subscribersResyncTimer = setTimeout(syncMySubscribersCount, 1500); // keep the public count fresh
+                    if (exp - Date.now() < 27 * 24 * 3600 * 1000) return; // not a fresh payment
+                    try { await loadUsers([subUid]); } catch (e) { /* name falls back below */ }
+                    const u = cachedUsers[subUid] || {};
+                    const name = u.name || 'Someone';
+                    const res = await runTransaction(ref(database, `notifications/${me.uid}/sub_${subUid}_${exp}`), (cur) => cur ? undefined : {
+                        type: 'subscriber',
+                        fromUid: subUid,
+                        fromName: name,
+                        fromPhotoURL: u.photoURL || '',
+                        text: '',
+                        renewal: !!renewal,
+                        timestamp: Date.now(),
+                        read: false
+                    });
+                    if (res.committed) notify(renewal ? `${name} renewed their subscription 💜` : `${name} subscribed to you 💜`);
+                } catch (err) { console.warn('new subscriber notification failed', err); }
+            };
+            onChildAdded(subsRef, handle(false), (e) => console.warn('subscriptions listener', e));
+            onChildChanged(subsRef, handle(true), (e) => console.warn('subscriptions listener', e));
+        }
+
         // Purple subscriber badge shown next to a replier's name when they subscribe to the post's author.
         function subscriberBadgeSlot(creatorUid, subscriberUid) {
             if (!creatorUid || !subscriberUid || creatorUid === subscriberUid) return '';
@@ -33657,11 +33735,39 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
             return '<span class="sub-badge-slot" ' + attrs + '></span>';
         }
 
+        // When I already follow this person AND they take subscriptions, the main slot becomes
+        // Subscribe / Subscribed and the Following button shrinks to a round bell button (tap it
+        // to unfollow, same as before). Otherwise the row looks exactly as it always did.
+        const FOLLOW_BELL_ICON = '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path>';
+        function syncUserInfoActionLayout(uid) {
+            const row = document.querySelector('#user-info-sheet-overlay .ig-profile-actions-row');
+            const followBtn = document.getElementById('btn-user-info-follow');
+            const subBtn = document.getElementById('btn-user-info-subscribe');
+            if (!row || !followBtn || !subBtn) return;
+            const me = auth.currentUser;
+            const want = !!me && !!uid && uid === userInfoSheetUid && uid !== me.uid
+                && followStateFor(uid) === 'following' && subBtn.style.display !== 'none';
+            const has = row.classList.contains('sub-mode');
+            if (want) {
+                row.classList.add('sub-mode');
+                const icon = document.getElementById('btn-user-info-follow-icon');
+                if (icon) icon.innerHTML = FOLLOW_BELL_ICON;
+                followBtn.setAttribute('aria-label', 'Following — tap to unfollow');
+                followBtn.title = 'Following';
+            } else if (has) {
+                row.classList.remove('sub-mode');
+                followBtn.removeAttribute('aria-label');
+                followBtn.removeAttribute('title');
+                if (uid) updateUserInfoFollowButton(uid); // restore the normal check icon / label
+            }
+        }
+
         // Subscribe / Subscribed pill on someone else's profile.
         async function refreshUserInfoSubscribeButton(uid) {
             const btn = document.getElementById('btn-user-info-subscribe');
             if (!btn) return;
             btn.style.display = 'none';
+            syncUserInfoActionLayout(uid);
             const me = auth.currentUser;
             if (!me || !uid || uid === me.uid || uid === AI_UID || isHabaAIAccount(uid)) return;
             const [settings, exp] = await Promise.all([loadCreatorSubSettings(uid), loadSubExpiry(uid, me.uid)]);
@@ -33671,6 +33777,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
             btn.style.display = 'flex';
             btn.classList.toggle('is-subscribed', active);
             btn.querySelector('span').textContent = active ? 'Subscribed' : 'Subscribe';
+            syncUserInfoActionLayout(uid);
         }
         document.getElementById('btn-user-info-subscribe')?.addEventListener('click', () => {
             if (userInfoSheetUid) openSubscribeSheet(userInfoSheetUid);
@@ -33823,6 +33930,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
             try {
                 const subs = (await get(ref(database, 'subscriptions/' + me.uid))).val() || {};
                 document.getElementById('csub-stat-count').textContent = Object.values(subs).filter((s) => isSubActive(s && s.expiresAt)).length;
+                syncMySubscribersCount();
             } catch (e) { document.getElementById('csub-stat-count').textContent = '0'; }
             try {
                 const earn = (await get(ref(database, 'creatorEarnings/' + me.uid))).val() || {};
@@ -34100,6 +34208,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                 document.getElementById('new-username-input').value = '';
                 document.getElementById('my-profile-following-count').textContent = myProfile.followingCount || 0;
                 document.getElementById('my-profile-followers-count').textContent = myProfile.followersCount || 0;
+                document.getElementById('my-profile-subscribers-count').textContent = formatProfileCount(myProfile.subscribersCount);
                 const myPostsCount = profilePostCountFor(user.uid);
                 document.getElementById('my-profile-posts-count').textContent = myPostsCount;
                 document.getElementById('my-profile-likes-count').textContent = formatProfileCount(profileLikesCountFor(user.uid));
@@ -44059,6 +44168,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
             updateUserInfoWebsiteCard(uid, profile, websiteInfo);
             document.getElementById('user-info-following-count').textContent = formatProfileCount(profile.followingCount);
             document.getElementById('user-info-followers-count').textContent = formatProfileCount(profile.followersCount);
+            document.getElementById('user-info-subscribers-count').textContent = formatProfileCount(profile.subscribersCount);
             const postsCount = profilePostCountFor(uid);
             document.getElementById('user-info-posts-count').textContent = formatProfileCount(postsCount);
             document.getElementById('user-info-likes-count').textContent = formatProfileCount(profileLikesCountFor(uid));
@@ -44495,6 +44605,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                 followBtnSticky.classList.toggle('btn-outline', outline);
             }
             if (uid === userInfoSheetUid) applyProfileLockView(uid);
+            syncUserInfoActionLayout(uid);
         }
 
         document.getElementById('btn-close-user-info-sticky').addEventListener('click', () => {
@@ -55659,6 +55770,10 @@ Speak naturally for a phone call: short turns of 1–2 sentences, everyday words
                     likesReceivedSyncKicked = true;
                     loadFullProfilePosts(user.uid, true);
                 }
+                if (!subscribersSyncKicked && cachedUsers[user.uid]) {
+                    subscribersSyncKicked = true;
+                    syncMySubscribersCount();
+                }
                 if (typeof syncProfileLockToggle === 'function') syncProfileLockToggle();
                 if (userInfoSheet.classList.contains('active') && userInfoSheetUid) applyProfileLockView(userInfoSheetUid);
                 try { syncMyBusinessSettingsUI(); } catch (e) { console.warn('business settings sync', e); }
@@ -60232,5 +60347,15 @@ html body:has(#chat-view-overlay.active) .side-nav.nav-scroll-hidden{transform:n
 [data-settings-panel="changepw"] .cp-input:focus{border-color:var(--accent-primary, #0A84FF)}
 [data-settings-panel="changepw"] .cp-show{display:flex;align-items:center;gap:8px;margin:12px 2px 0;font-size:13.5px;color:var(--text-secondary);cursor:pointer}
 </style>
+<style id="profile-follow-subscribe-layout">
+/* Following + creator takes subscriptions: [Message] [Subscribe / Subscribed] [round bell = Following] */
+html body #user-info-sheet-overlay .ig-profile-actions-row.sub-mode #btn-user-info-message{order:1!important;flex:1 1 0!important}
+html body #user-info-sheet-overlay .ig-profile-actions-row.sub-mode #btn-user-info-subscribe{order:2!important;flex:1.3 1 0!important;height:44px;border-radius:999px!important;font-size:15px;font-weight:700;background:#0A84FF!important;color:#fff!important;border:1.5px solid #0A84FF!important}
+html body #user-info-sheet-overlay .ig-profile-actions-row.sub-mode #btn-user-info-subscribe.is-subscribed{background:rgba(10,132,255,.14)!important;color:#0A84FF!important}
+html body #user-info-sheet-overlay .ig-profile-actions-row.sub-mode #btn-user-info-follow{order:3!important;flex:0 0 44px!important;width:44px!important;min-width:44px;height:44px!important;padding:0!important;border-radius:50%!important;background:transparent!important;color:var(--text-primary)!important;border:1px solid var(--xp3-line,var(--border-color))!important}
+html body #user-info-sheet-overlay .ig-profile-actions-row.sub-mode #btn-user-info-follow #btn-user-info-follow-text{display:none}
+html body #user-info-sheet-overlay .ig-profile-actions-row.sub-mode #btn-user-info-follow svg{display:block!important;width:20px!important;height:20px!important}
+</style>
+
 </body>
 </html>

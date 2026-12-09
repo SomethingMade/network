@@ -33405,10 +33405,10 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
         // old same-window navigation so payment is never impossible.
         //
         // Inside the installed app (PWA / TWA / WebView) on Android, window.open() only gives a
-        // Chrome Custom Tab that lives inside the app. To get the real Chrome app, hand the URL
-        // over as an Android intent (package=com.android.chrome); if Chrome isn't installed the
-        // S.browser_fallback_url makes Android open it the normal way instead. iOS has no
-        // equivalent, so it keeps window.open.
+        // Custom Tab that lives inside the app. To get a real browser app, hand the URL over as a
+        // generic Android VIEW/BROWSABLE intent (no package pinned, so any browser works: the
+        // default one, or Android's chooser); S.browser_fallback_url covers the no-handler case.
+        // iOS has no equivalent, so it keeps window.open.
         function habaInstalledOrWrapped() {
             try {
                 if (navigator.standalone) return true; // iOS home-screen app
@@ -33424,10 +33424,12 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                 const u = new URL(url);
                 if (u.protocol !== 'https:') return null;
                 if (/Android/i.test(ua)) {
-                    // Android: always hand over to Chrome (window.open here only gives an in-app Custom Tab).
-                    // If Chrome is missing, S.browser_fallback_url lets Android open it the normal way.
+                    // Android: hand over to a real browser app (window.open here only gives an in-app Custom Tab).
+                    // No package is pinned, so Android uses the person's default browser (Chrome, Firefox,
+                    // Samsung Internet, Brave, Edge, Opera, ...) or shows its own browser chooser.
+                    // S.browser_fallback_url lets Android open it the normal way if nothing can handle it.
                     return 'intent://' + u.host + u.pathname + u.search +
-                        '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(url) + ';end';
+                        '#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=' + encodeURIComponent(url) + ';end';
                 }
                 if (/iPhone|iPad|iPod/i.test(ua)) {
                     // iOS: only needed inside a home-screen app or an in-app WebView (no "Safari" token).

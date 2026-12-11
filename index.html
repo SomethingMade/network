@@ -22520,7 +22520,70 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                     </div>`;
             }).join('');
         }
+// ── Haba explore media grid: top-engagement photo/video posts from the loaded feed, IG-style mosaic ──
+let __hxSig = '';
+function renderExploreMediaGrid() {
+    const panel = document.getElementById('explore-panel-explore');
+    if (!panel) return;
+    let sec = document.getElementById('explore-media-grid-section');
+    if (!sec) {
+        sec = document.createElement('div');
+        sec.id = 'explore-media-grid-section';
+        sec.style.display = 'none';
+        const h = document.createElement('h3'); h.className = 'hx-grid-title'; h.textContent = 'Discover';
+        const g = document.createElement('div'); g.className = 'hx-grid'; g.id = 'hx-grid';
+        sec.appendChild(h); sec.appendChild(g);
+        const anchor = document.getElementById('search-people-list');
+        if (anchor && anchor.parentNode === panel) panel.insertBefore(sec, anchor.nextSibling); else panel.appendChild(sec);
+    }
+    const now = Date.now();
+    const items = Object.entries(cachedPosts || {}).map(([id, p]) => ({ id, p })).filter(({ p }) =>
+        p && !p.isAd && (p.videoUrl || (p.imageUrls && p.imageUrls.length) || p.imageUrl));
+    const score = (p) => {
+        const likes = p.reactions ? Object.keys(p.reactions).length : 0;
+        const ageH = Math.max(1, (now - (p.timestamp || now)) / 3600000);
+        return (likes * 2 + (p.commentCount || 0) * 3 + 1) / Math.pow(ageH + 2, 0.6);
+    };
+    items.sort((a, b) => score(b.p) - score(a.p));
+    const top = items.slice(0, 36);
+    const sig = top.map(t => t.id).join(',');
+    if (sig === __hxSig) return;
+    __hxSig = sig;
+    const grid = sec.querySelector('#hx-grid');
+    grid.innerHTML = '';
+    top.forEach(({ id, p }, i) => {
+        const imgs = (p.imageUrls && p.imageUrls.length) ? p.imageUrls : (p.imageUrl ? [p.imageUrl] : []);
+        let src = imgs[0] || '';
+        if (!src && p.videoUrl) { try { src = p.videoThumbnail || cloudinaryVideoThumbnail(p.videoUrl, 1) || ''; } catch (_) { src = p.videoThumbnail || ''; } }
+        if (!src) return;
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'hx-tile' + (i % 10 === 1 ? ' hx-large' : '');
+        const im = document.createElement('img');
+        im.src = src; im.alt = ''; im.loading = 'lazy'; im.decoding = 'async';
+        tile.appendChild(im);
+        if (p.videoUrl) {
+            const b = document.createElement('span'); b.className = 'hx-badge';
+            b.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+            tile.appendChild(b);
+        } else if (imgs.length > 1) {
+            const b = document.createElement('span'); b.className = 'hx-badge';
+            b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 4H5a1 1 0 0 0-1 1v11"/></svg>';
+            tile.appendChild(b);
+        }
+        tile.addEventListener('click', () => openPostComments(id, { fullView: true }));
+        grid.appendChild(tile);
+    });
+    sec.style.display = grid.children.length ? '' : 'none';
+}
+window.renderExploreMediaGrid = renderExploreMediaGrid;
+setInterval(() => {
+    const tab = document.getElementById('tab-search');
+    if (tab && tab.classList.contains('active-tab')) { try { renderExploreMediaGrid(); } catch (_) {} }
+}, 2500);
+
         function renderExploreHome() {
+            try { renderExploreMediaGrid(); } catch (_) {}
             renderSearchPeopleList();
             return; // news removed from the Search tab
             const list = document.getElementById('explore-today-news');
@@ -60505,6 +60568,270 @@ html:root body :is(#feed-posts-container,#my-profile-posts-list,#my-profile-save
 .feed-post-card-ig .feed-post-reactors{padding:2px 14px 0;font-weight:700;font-size:14px}
 .feed-post-card-ig .ig-caption .feed-post-text{font-size:15px;line-height:1.45}
 @media(prefers-reduced-motion:reduce){.feed-post-card-ig *{animation:none!important;transition:none!important}}
+</style>
+<style id="haba-stories-v2">
+/* ═══ Haba stories row v2: round bubbles, gradient rings, name underneath ═══ */
+html body #feed-posts-container .feed-stories-strip{
+  display:flex;flex-wrap:nowrap;align-items:flex-start;gap:14px;padding:12px 14px 14px;
+  border-bottom:1px solid var(--hc-line,rgba(0,0,0,.07))!important;
+  overflow-x:auto;scroll-snap-type:x proximity;
+}
+html body #feed-posts-container .feed-stories-strip .story-card{
+  flex:0 0 auto;width:72px;height:auto!important;aspect-ratio:auto!important;
+  display:flex;flex-direction:column;align-items:center;gap:7px;
+  background:transparent!important;border:none!important;box-shadow:none!important;
+  border-radius:0;overflow:visible;position:relative;scroll-snap-align:start;
+  -webkit-tap-highlight-color:transparent;transition:transform .2s cubic-bezier(.34,1.56,.64,1);
+  animation:hsIn .35s ease both;
+}
+html body #feed-posts-container .feed-stories-strip .story-card:active{transform:scale(.9)}
+@keyframes hsIn{from{opacity:0;transform:translateY(6px) scale(.92)}to{opacity:1;transform:none}}
+html body #feed-posts-container .feed-stories-strip .story-card:nth-child(2){animation-delay:.04s}
+html body #feed-posts-container .feed-stories-strip .story-card:nth-child(3){animation-delay:.08s}
+html body #feed-posts-container .feed-stories-strip .story-card:nth-child(4){animation-delay:.12s}
+html body #feed-posts-container .feed-stories-strip .story-card:nth-child(n+5){animation-delay:.16s}
+
+/* the old tall preview + dark gradient are gone */
+html body #feed-posts-container .feed-stories-strip .story-card-media,
+html body #feed-posts-container .feed-stories-strip .story-card-gradient,
+html body #feed-posts-container .feed-stories-strip .story-card-add-scrim{display:none!important}
+
+/* ring + avatar */
+html body #feed-posts-container .feed-stories-strip .story-card-avatar-ring.story-ring{
+  position:relative;top:auto;left:auto;width:70px;height:70px;flex:0 0 auto;
+}
+html body #feed-posts-container .feed-stories-strip .story-card-avatar-ring .story-ring-inner{
+  width:60px;height:60px;padding:3px;background:var(--bg-base);
+}
+html body #feed-posts-container .feed-stories-strip .story-card-avatar{
+  width:100%;height:100%;border-radius:50%;background-size:cover;background-position:center;
+}
+.feed-stories-strip .story-ring-svg circle{stroke-width:3}
+.feed-stories-strip .story-ring-svg circle[stroke="var(--border-color)"]{stroke:rgba(128,128,128,.38)}
+
+/* names */
+html body #feed-posts-container .feed-stories-strip .story-card .story-card-name,
+html body #feed-posts-container .feed-stories-strip .story-card:not(.story-card-add) .story-card-name{
+  position:static!important;left:auto;right:auto;bottom:auto;width:100%;
+  color:var(--text-primary);text-shadow:none;text-align:center;
+  font-size:12px;font-weight:500;line-height:1.2;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+
+/* "Create story": round avatar with a gradient + badge */
+html body #feed-posts-container .feed-stories-strip .story-card-add{padding:0!important;justify-content:flex-start}
+html body #feed-posts-container .feed-stories-strip .story-card-add-avatar{
+  position:relative!important;bottom:auto!important;left:auto;
+  width:64px;height:64px;margin:3px 0 0;border-radius:50%;flex:0 0 auto;
+  background-size:cover;background-position:center;background-color:var(--bg-alt);
+  opacity:1;filter:none;outline:2px dashed rgba(128,128,128,.4);outline-offset:3px;
+}
+html body #feed-posts-container .feed-stories-strip .story-card-add-icon{
+  position:absolute!important;left:auto!important;bottom:auto!important;transform:none!important;
+  top:43px;right:2px;width:22px;height:22px;box-sizing:content-box;
+  display:flex;align-items:center;justify-content:center;border-radius:50%;
+  background:linear-gradient(135deg,#FFB020,#FF4D6D 55%,#8B5CF6)!important;color:#fff!important;
+  border:3px solid var(--bg-base)!important;font-size:16px;font-weight:700;line-height:1;
+}
+@media(prefers-reduced-motion:reduce){html body #feed-posts-container .feed-stories-strip .story-card{animation:none;transition:none}}
+</style>
+<style id="haba-profile-v2">
+/* ═══ Haba profile v2 (own profile tab): centered identity, ringed avatar, stat card, clean grid ═══ */
+html body #tab-profile .fb-profile-cover{
+  height:clamp(110px,30vw,170px);
+  background-color:var(--bg-alt);
+  background-image:linear-gradient(135deg,rgba(255,176,32,.38),rgba(255,77,109,.38) 55%,rgba(139,92,246,.38));
+  background-size:cover;background-position:center;
+}
+html body #tab-profile .fb-profile-identity{
+  flex-direction:column;align-items:center;gap:8px;text-align:center;margin-top:-52px!important;
+}
+html body #tab-profile .fb-profile-avatar-wrap{
+  padding:3px;border-radius:50%;background:linear-gradient(135deg,#FFB020,#FF4D6D 55%,#8B5CF6);
+  box-shadow:0 8px 24px rgba(255,77,109,.28);
+}
+html body #tab-profile .fb-profile-avatar-wrap .ig-profile-avatar,
+html body #tab-profile .fb-profile-avatar-wrap .avatar-circle{width:104px;height:104px;border:4px solid var(--bg-base)}
+html body #tab-profile .fb-profile-avatar-edit{right:-2px;bottom:-2px;border:3px solid var(--bg-base)}
+html body #tab-profile .tm-profile-id{width:100%;flex:none}
+html body #tab-profile .tm-profile-name{font-size:23px;font-weight:800;letter-spacing:-.3px;margin:0}
+html body #tab-profile .tm-profile-username{color:var(--text-secondary);font-size:14px;margin:0 0 2px}
+html body #tab-profile .tm-profile-bio{max-width:34ch;margin:8px auto 0;font-size:14.5px;line-height:1.45;color:var(--text-primary)}
+html body #tab-profile .tm-profile-meta-row{justify-content:center}
+html body #tab-profile .profile-community-pills{justify-content:center}
+
+/* stats: one rounded card, four columns */
+html body #tab-profile .ig-profile-stats-grid{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin:14px 0 6px;padding:12px 4px;
+  background:var(--bg-alt);border-radius:18px;
+}
+html body #tab-profile .ig-profile-stat,
+html body #tab-profile .ig-profile-stats-grid .tm-profile-stat-link{
+  flex-direction:column;align-items:center;gap:2px;padding:0;background:none;
+  transition:transform .15s;
+}
+html body #tab-profile .ig-profile-stat:active{transform:scale(.92)}
+html body #tab-profile .ig-profile-stat-num{font-size:19px;font-weight:800;line-height:1.1}
+html body #tab-profile .ig-profile-stat-label{font-size:12px;color:var(--text-secondary);font-weight:500}
+html body #tab-profile .ig-profile-stat+.ig-profile-stat{border-left:1px solid var(--border-color)}
+
+/* actions */
+html body #tab-profile .ig-profile-actions-row{gap:10px;margin:10px 0 16px;width:100%}
+html body #tab-profile .ig-profile-actions-row #btn-edit-profile,
+html body #tab-profile .ig-profile-actions-row #btn-share-profile{
+  flex:1 1 0;height:44px;border-radius:14px;font-size:15px;font-weight:700;border:none;
+  transition:transform .2s cubic-bezier(.34,1.56,.64,1);
+}
+html body #tab-profile .ig-profile-actions-row #btn-edit-profile{background:var(--text-primary);color:var(--text-inverse)}
+html body #tab-profile .ig-profile-actions-row #btn-share-profile{background:var(--bg-alt);color:var(--text-primary)}
+html body #tab-profile .ig-profile-actions-row .btn-pill:active{transform:scale(.95)}
+
+/* tabs: dim icons, gradient underline */
+html body #tab-profile .tm-profile-media-section .profile-subtabs{border-top:none;border-bottom:1px solid var(--border-color)}
+html body #tab-profile .profile-subtab-btn{color:var(--text-secondary)}
+html body #tab-profile .tm-profile-media-section .profile-subtab-btn.active{color:var(--text-primary)}
+html body #tab-profile .tm-profile-media-section .profile-subtab-btn.active::after{
+  height:3px;border-radius:3px;background:linear-gradient(90deg,#FFB020,#FF4D6D,#8B5CF6);
+}
+
+/* composer: soft pill instead of a Facebook bar */
+html body #tab-profile .fb-profile-composer{background:var(--bg-alt);border:none;border-radius:16px;margin:12px 0}
+
+/* photo grid: tight 3-column squares */
+html body #tab-profile .profile-media-grid{gap:2px}
+html body #tab-profile .profile-media-grid-item{border-radius:6px}
+html body #tab-profile .profile-media-grid-item:active{opacity:.8}
+</style>
+<style id="haba-messages-v2">
+/* ═══ Haba messages v2: roomy rows, gradient unread badge + FAB, gradient outgoing bubbles ═══ */
+html body #tab-chats .xc-title{font-size:27px;font-weight:800;letter-spacing:-.4px}
+html body #tab-chats .chat-header-area{background:var(--hs-glass,var(--bg-base))!important;
+  -webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);
+  border-bottom:1px solid var(--hc-line,rgba(0,0,0,.07))}
+html body #tab-chats .xc-all-btn{border-radius:20px;background:var(--bg-alt);padding:7px 14px;font-weight:700}
+
+/* rows */
+html body #chat-list-container .chat-item{
+  padding:11px 12px!important;margin:2px 8px;border-radius:18px;gap:13px!important;
+  border:none!important;transition:background .15s,transform .15s;
+}
+html body #chat-list-container .chat-item:active{background:var(--bg-alt);transform:scale(.985)}
+html body #chat-list-container .chat-item.active-chat{background:var(--bg-alt)}
+html body #chat-list-container .chat-item .avatar,
+html body #chat-list-container .chat-item .chat-avatar-status-wrap{width:56px;height:56px}
+html body #chat-list-container .chat-item .avatar{border-radius:50%}
+html body #chat-list-container .chat-name-text{font-size:16px;font-weight:700}
+html body #chat-list-container .chat-time-top{font-size:12px;color:var(--text-secondary)}
+html body #chat-list-container .chat-preview-line p{font-size:14px;color:var(--text-secondary)}
+
+/* online dot */
+html body #chat-list-container .online-status-dot{width:14px;height:14px;border:3px solid var(--bg-base);box-sizing:border-box}
+html body #chat-list-container .online-status-dot.is-online{background:#22C55E}
+
+/* unread badge */
+html body #chat-list-container .unread-badge{
+  min-width:22px;height:22px;padding:0 7px;border-radius:11px;
+  background:linear-gradient(135deg,#FF4D6D,#8B5CF6)!important;color:#fff!important;
+  font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 3px 8px rgba(255,77,109,.35);
+}
+
+/* new-message button matches the Create button in the nav */
+@media(max-width:768px){
+  html body #tab-chats .xc-fab{
+    width:58px;height:58px;border-radius:20px;
+    background:linear-gradient(135deg,#FFB020,#FF4D6D 55%,#8B5CF6);
+    box-shadow:0 10px 24px rgba(255,77,109,.4);
+    transition:transform .2s cubic-bezier(.34,1.56,.64,1);
+  }
+  html body #tab-chats .xc-fab:active{transform:scale(.9) rotate(-6deg)}
+}
+
+/* inside a conversation: rounder bubbles, outgoing in brand gradient */
+html body .msg-bubble{border-radius:20px}
+html body .msg-bubble.out:not(.media):not(.sticker){
+  background:linear-gradient(135deg,#FF4D6D 0%,#8B5CF6 100%);color:#fff;
+  box-shadow:0 2px 8px rgba(139,92,246,.25);
+}
+html body .msg-bubble.in:not(.media):not(.sticker){background:var(--bg-alt);color:var(--text-primary);box-shadow:none}
+body.dark-theme .msg-bubble.in:not(.media):not(.sticker){background:#262629}
+@media(prefers-reduced-motion:reduce){html body #chat-list-container .chat-item,html body #tab-chats .xc-fab{transition:none}}
+</style>
+<style id="haba-touches-v2">
+/* ═══ Haba small touches: brand shimmer + double-tap heart ═══ */
+@keyframes hcBurst{0%{transform:translate(-50%,-50%) scale(0);opacity:0}
+  15%{transform:translate(-50%,-50%) scale(1.25);opacity:1}
+  30%{transform:translate(-50%,-50%) scale(.95)}
+  50%{transform:translate(-50%,-50%) scale(1.05);opacity:1}
+  100%{transform:translate(-50%,-62%) scale(1.15);opacity:0}}
+.hc-burst{position:absolute;left:50%;top:50%;width:96px;height:96px;pointer-events:none;z-index:6;
+  transform:translate(-50%,-50%) scale(0);animation:hcBurst .85s cubic-bezier(.2,.8,.2,1) forwards;
+  filter:drop-shadow(0 6px 18px rgba(255,59,92,.55))}
+.hc-burst svg{width:100%;height:100%;display:block}
+.feed-post-card-ig .x-media-grid-item{position:relative;background:var(--bg-alt)}
+
+/* shimmer: soft brand-tinted sweep (keeps your existing animation, only recolors it) */
+html body .feed-post-skeleton .feed-skeleton-bar::after,
+html body #page-shimmer-overlay .pshim-block::after{
+  background-image:linear-gradient(100deg,transparent 20%,rgba(255,77,109,.13) 45%,rgba(139,92,246,.12) 55%,transparent 80%)!important;
+}
+body.dark-theme .feed-post-skeleton .feed-skeleton-bar::after,
+body.dark-theme #page-shimmer-overlay .pshim-block::after{
+  background-image:linear-gradient(100deg,transparent 20%,rgba(255,120,150,.16) 45%,rgba(160,130,255,.14) 55%,transparent 80%)!important;
+}
+@media(prefers-reduced-motion:reduce){.hc-burst{animation-duration:.01s}}
+</style>
+<script id="haba-double-tap-like">
+/* Double-tap a feed photo to like it. A single tap still opens the photo (after a 300ms wait). */
+(function(){
+  if (window.__habaDoubleTapLike) return; window.__habaDoubleTapLike = true;
+  var last = { t: 0, item: null, timer: null }, bypass = false;
+  var HEART = '<svg viewBox="0 0 24 24"><defs><linearGradient id="hcg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8A5B"/><stop offset=".55" stop-color="#FF3B5C"/><stop offset="1" stop-color="#C026D3"/></linearGradient></defs><path fill="url(#hcg)" d="M12 21s-7.5-4.6-9.6-9.2C.9 8.5 2.7 5 6.1 5c2 0 3.4 1.1 4.2 2.4h3.4C14.5 6.1 15.9 5 17.9 5c3.4 0 5.2 3.5 3.7 6.8C19.5 16.4 12 21 12 21z"/></svg>';
+  function burst(item){
+    var b = document.createElement('div'); b.className = 'hc-burst'; b.innerHTML = HEART;
+    item.appendChild(b); setTimeout(function(){ if (b.parentNode) b.parentNode.removeChild(b); }, 900);
+  }
+  function like(card){
+    var btn = card.querySelector('.feed-like-btn');
+    if (btn && !btn.classList.contains('liked')) { btn.click(); }
+    if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }
+  }
+  document.addEventListener('click', function(e){
+    if (bypass) return;
+    var t = e.target; if (!t || !t.closest) return;
+    var item = t.closest('.feed-post-card-ig .x-media-grid-item'); if (!item) return;
+    var card = item.closest('.feed-post-card');
+    if (!card || card.classList.contains('feed-post-skeleton') || card.dataset.isAd === '1') return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    var now = Date.now();
+    if (last.timer && last.item === item && now - last.t < 320) {
+      clearTimeout(last.timer); last.timer = null; burst(item); like(card); return;
+    }
+    clearTimeout(last.timer);
+    last.t = now; last.item = item;
+    var target = t, x = e.clientX, y = e.clientY;
+    last.timer = setTimeout(function(){
+      last.timer = null; bypass = true;
+      try { target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y })); }
+      finally { bypass = false; }
+    }, 300);
+  }, true);
+})();
+</script>
+<style id="haba-explore-v2">
+/* ═══ Haba explore grid ═══ */
+#explore-media-grid-section{padding:6px 0 28px}
+.hx-grid-title{margin:14px 16px 10px;font-size:19px;font-weight:800;letter-spacing:-.3px;color:var(--text-primary)}
+.hx-grid{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-flow:dense;gap:2px;border-radius:14px;overflow:hidden;margin:0 8px}
+.hx-tile{position:relative;aspect-ratio:1/1;padding:0;border:none;background:var(--bg-alt);overflow:hidden;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;transition:opacity .15s,transform .2s cubic-bezier(.34,1.56,.64,1)}
+.hx-tile.hx-large{grid-column:span 2;grid-row:span 2}
+.hx-tile img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.hx-tile:active{opacity:.82;transform:scale(.97)}
+.hx-badge{position:absolute;top:8px;right:8px;width:20px;height:20px;color:#fff;filter:drop-shadow(0 1px 3px rgba(0,0,0,.6));pointer-events:none}
+.hx-badge svg{width:100%;height:100%}
+@media(min-width:700px){.hx-grid{max-width:640px;margin:0 auto}}
+@media(prefers-reduced-motion:reduce){.hx-tile{transition:none}}
 </style>
 </body>
 </html>

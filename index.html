@@ -10275,7 +10275,8 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                         <h3><label for="profile-name">Name</label></h3>
                         <span class="ig-profile-verified-badge" id="my-profile-verified-badge"></span>
                     </div>
-                    <input type="text" id="profile-name" class="tm-edit-input" placeholder="Your display name" maxlength="30" autocomplete="off">
+                    <input type="text" id="profile-name" class="tm-edit-input" placeholder="Your display name" maxlength="24" autocomplete="off">
+                    <div class="tm-edit-field-hint" id="profile-name-count">0/24</div>
                 </div>
 
                 <div class="edit-profile-section">
@@ -12866,7 +12867,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                     <p>This is the name people will see on your posts, chats, and profile</p>
 
                     <div class="input-group">
-                        <input type="text" id="auth-name-input" class="pill-input" placeholder="Your name" maxlength="30" autocomplete="off">
+                        <input type="text" id="auth-name-input" class="pill-input" placeholder="Your name" maxlength="24" autocomplete="off">
                     </div>
 
                     <button type="button" id="btn-set-name-continue" class="btn-pill btn-primary" style="margin-top: 20px;" disabled>Continue</button>
@@ -32557,7 +32558,7 @@ setInterval(() => {
         function promptSetName(prefill = '') {
             const input = document.getElementById('auth-name-input');
             const continueBtn = document.getElementById('btn-set-name-continue');
-            input.value = (prefill || '').trim().slice(0, 30);
+            input.value = (prefill || '').trim().slice(0, 24);
             continueBtn.disabled = !input.value.trim();
             showAuthStep('name');
             setTimeout(() => input.focus(), 50);
@@ -32573,7 +32574,7 @@ setInterval(() => {
         });
         document.getElementById('btn-set-name-continue').addEventListener('click', () => {
             if (!setNameResolve) return;
-            const name = document.getElementById('auth-name-input').value.trim().slice(0, 30);
+            const name = document.getElementById('auth-name-input').value.trim().slice(0, 24);
             if (!name) return;
             const resolveFn = setNameResolve;
             setNameResolve = null;
@@ -34307,7 +34308,7 @@ setInterval(() => {
 
                 // Read-only display (the profile view itself is no longer editable in
                 // place — tapping "Edit Profile" below opens a separate sheet for that).
-                document.getElementById('my-profile-name-display').innerHTML = escapeHtmlForPost(user.displayName || (user.email ? user.email.split('@')[0] : 'User')) + verifiedBadgeFor(user.uid, false) + companyTagHtmlFor(user.uid);
+                document.getElementById('my-profile-name-display').innerHTML = '<span class="tm-profile-name-text">' + escapeHtmlForPost(user.displayName || (user.email ? user.email.split('@')[0] : 'User')) + '</span>' + verifiedBadgeFor(user.uid, false) + companyTagHtmlFor(user.uid);
                 document.getElementById('my-profile-username-display').innerHTML = escapeHtmlForPost(myProfile.username ? '@' + myProfile.username : '@—');
                 const avatarDisplay = document.getElementById('my-profile-avatar-display');
                 avatarDisplay.style.backgroundImage = `url('${user.photoURL || DEFAULT_AVATAR_URL}')`;
@@ -37732,7 +37733,7 @@ setInterval(() => {
             const user = auth.currentUser;
             if (!user) return;
             
-            const newName = document.getElementById('profile-name').value.trim().slice(0, 30);
+            const newName = document.getElementById('profile-name').value.trim().slice(0, 24);
             const newAbout = document.getElementById('profile-about').value.trim();
             const newWebsite = document.getElementById('profile-website').value.trim();
             const newBirthday = editBdayPicker.getValue();
@@ -37765,7 +37766,7 @@ setInterval(() => {
                 // Refresh the read-only view sheet underneath with the values just saved,
                 // rather than re-fetching — cachedUsers may take a moment to catch up with
                 // the write above.
-                document.getElementById('my-profile-name-display').innerHTML = escapeHtmlForPost(newName || (user.email ? user.email.split('@')[0] : 'User')) + verifiedBadgeFor(user.uid, false) + companyTagHtmlFor(user.uid);
+                document.getElementById('my-profile-name-display').innerHTML = '<span class="tm-profile-name-text">' + escapeHtmlForPost(newName || (user.email ? user.email.split('@')[0] : 'User')) + '</span>' + verifiedBadgeFor(user.uid, false) + companyTagHtmlFor(user.uid);
                 document.getElementById('my-profile-avatar-display').style.backgroundImage = `url('${finalPhoto}')`;
                 const aboutDisplay = document.getElementById('my-profile-about-display');
                 aboutDisplay.innerHTML = linkifyBioMentions(newAbout);
@@ -44273,7 +44274,7 @@ setInterval(() => {
                 userCoverEl.classList.toggle('has-image', !!profile.coverPhoto);
             }
             applyLiveRingToProfileAvatar();
-            document.getElementById('user-info-name').innerHTML = (profile.name || 'Unknown User') + verifiedBadgeFor(uid, false) + companyTagHtmlFor(uid) + (profile.profileLocked ? '<span class="profile-lock-badge" title="Locked profile" aria-label="Locked profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg></span>' : '');
+            document.getElementById('user-info-name').innerHTML = '<span class="tm-profile-name-text">' + (profile.name || 'Unknown User') + '</span>' + verifiedBadgeFor(uid, false) + companyTagHtmlFor(uid) + (profile.profileLocked ? '<span class="profile-lock-badge" title="Locked profile" aria-label="Locked profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg></span>' : '');
             document.getElementById('user-info-username').innerHTML = escapeHtmlForPost(profile.username ? '@' + profile.username : '@—');
             document.getElementById('user-info-about').innerHTML = profile.about ? linkifyBioMentions(profile.about) : 'No about yet.';
             const joinedRow = document.getElementById('user-info-joined-row');
@@ -60691,6 +60692,31 @@ html body #user-info-sheet-overlay .fb-profile-avatar-wrap{align-self:start}
    `order:20` from `.tm-profile-content>*`, so it rendered AFTER the bio, buttons, tabs and posts
    (that's why the avatar/name/stats looked missing at the top). Put it first. */
 html body #user-info-sheet-overlay .tm-profile-content>.fb-profile-identity{order:0!important}
+/* Profile name: truncate with an ellipsis; verified badge / tags always stay visible after it. */
+html body :is(#tab-profile,#user-info-sheet-overlay) .tm-profile-name{display:flex!important;align-items:center;gap:6px;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap}
+html body :is(#tab-profile,#user-info-sheet-overlay) .tm-profile-name .tm-profile-name-text{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html body :is(#tab-profile,#user-info-sheet-overlay) .tm-profile-name>:not(.tm-profile-name-text){flex:0 0 auto}
+html body #user-info-sheet-overlay .tm-profile-name{padding-right:0!important}
+/* Loading shimmer: text lines, names, handles, tabs and action chips are fully rounded pills.
+   Avatars stay circles; big image blocks keep generous (not pill) corners so they don't turn oval. */
+html:root body .feed-post-skeleton .feed-skeleton-bar:not(.feed-skeleton-avatar):not(.feed-skeleton-media),
+html:root body .feed-post-skeleton .feed-skeleton-name,
+html:root body .feed-post-skeleton .feed-skeleton-time,
+html:root body .feed-post-skeleton .feed-skeleton-text-line,
+html body #page-shimmer-overlay .pshim-name,
+html body #page-shimmer-overlay .pshim-handle,
+html body #page-shimmer-overlay .pshim-line,
+html body #page-shimmer-overlay .pshim-actions .pshim-block,
+html body #page-shimmer-overlay .pshim-tabs>.pshim-block,
+html body #page-shimmer-overlay .pshim-topbar .pshim-block:nth-child(2),
+html body #page-shimmer-overlay .pshim-story .pshim-block:nth-child(2),
+html body .msg-skeleton-line{border-radius:999px!important}
+html body #page-shimmer-overlay .pshim-drawer,
+html body #page-shimmer-overlay .pshim-topbar .pshim-block:nth-child(3){border-radius:999px!important}
+html:root body .feed-post-skeleton .feed-skeleton-media,
+html body #page-shimmer-overlay .pshim-media,
+html body #page-shimmer-overlay .pshim-grid .pshim-block,
+html body .pg-skel{border-radius:22px!important}
 /* Hide the @username next to the name on posts (name, badge and time stay). */
 html body .x-post-headline-main .x-post-handle,html body .x-post-handle{display:none!important}
 /* No rings on avatars: profile avatar has no coloured ring, and post/story-indicator rings are gone
@@ -60863,5 +60889,10 @@ body.dark-theme #page-shimmer-overlay .pshim-block::after{
 @media(min-width:700px){.hx-grid{max-width:640px;margin:0 auto}}
 @media(prefers-reduced-motion:reduce){.hx-tile{transition:none}}
 </style>
+<script id="profile-name-counter">
+(function(){var i=document.getElementById('profile-name'),c=document.getElementById('profile-name-count');if(!i||!c)return;
+function u(){c.textContent=i.value.length+'/'+i.maxLength;c.classList.toggle('limit-near',i.value.length>=i.maxLength-4);c.classList.toggle('limit-max',i.value.length>=i.maxLength)}
+i.addEventListener('input',u);setInterval(u,800);u();})();
+</script>
 </body>
 </html>

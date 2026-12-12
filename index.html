@@ -8831,6 +8831,19 @@ html body .hrm-tag{border-radius:12px}
 html body .hrm-min{background:var(--hr-grad)}
 html body .hrm-dot.circle{background:var(--hr-grad)}
 html body .map-search-bar .search-box{border-radius:18px}
+
+/* Floating "use my location" button: bottom-right, riding on the ride sheet's top-right corner */
+html body #communities-map-view > .map-location-btn-wrap{
+  position:absolute;right:14px;z-index:4;
+  bottom:calc(max(var(--hr-sheet-h,0px),var(--nav-bar-height,0px)) + 14px);
+  transition:bottom .25s ease}
+html body #btn-map-use-location{width:46px;height:46px;border:none;background:var(--bg-surface);box-shadow:0 6px 18px rgba(0,0,0,.24),0 1px 3px rgba(0,0,0,.12)}
+html body #map-permission-hint{top:auto;bottom:calc(100% + 10px);right:0}
+html body #map-permission-hint::after{bottom:auto;top:100%;border-bottom-color:transparent;border-top-color:rgba(28,28,30,.94)}
+
+/* Profile avatar now lives at the top of the Ride history sheet */
+#ride-history-sheet-overlay .rh-title-row{display:flex;align-items:center;gap:10px;min-width:0}
+html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!important;height:40px!important;margin:0;flex-shrink:0}
 </style>
 <body>
 
@@ -11778,7 +11791,12 @@ html body .map-search-bar .search-box{border-radius:18px}
     <div id="ride-history-sheet-overlay" class="bottom-sheet-overlay">
         <div class="bottom-sheet notif-page-sheet">
             <div class="notif-sheet-header">
-                <h3 style="margin:0; font-size:16px; padding-left:8px;">Ride history</h3>
+                <div class="rh-title-row">
+                    <div class="profile-btn header-profile-btn" id="ride-header-profile-btn" data-profile-trigger title="View Profile">
+                        <span class="avatar-verified-badge" id="ride-header-profile-badge"></span>
+                    </div>
+                    <h3 style="margin:0; font-size:16px;">Ride history</h3>
+                </div>
                 <svg id="btn-close-ride-history-sheet" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="cursor:pointer;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
             </div>
             <div style="flex:1; overflow-y:auto; padding: 4px 20px 24px;">
@@ -13623,16 +13641,15 @@ html body .map-search-bar .search-box{border-radius:18px}
                                         <input type="text" id="map-destination-search" placeholder="Where to?" autocomplete="off" name="haba-map-destination" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore="true" data-form-type="other">
                                     </div>
                                 </div>
-                                <div class="map-location-btn-wrap">
-                                    <div id="btn-map-use-location" title="Use my location">
-                                        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg>
-                                    </div>
-                                    <p id="map-permission-hint" style="display:none;">Turn on location access to navigate from where you are.</p>
-                                </div>
-                                <div class="profile-btn header-profile-btn" id="ride-header-profile-btn" data-profile-trigger title="View Profile">
-                                    <span class="avatar-verified-badge" id="ride-header-profile-badge"></span>
-                                </div>
                             </div>
+                        </div>
+
+                        <!-- Floating "use my location" button: sits bottom-right, riding on the top-right corner of the ride sheet (see --hr-sheet-h). -->
+                        <div class="map-location-btn-wrap">
+                            <div id="btn-map-use-location" title="Use my location">
+                                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg>
+                            </div>
+                            <p id="map-permission-hint" style="display:none;">Turn on location access to navigate from where you are.</p>
                         </div>
 
                         <div class="haba-ride-sheet" id="haba-ride-sheet">
@@ -40655,6 +40672,17 @@ setInterval(() => {
                 if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRideHistorySheet(); }
             });
             document.getElementById('btn-close-ride-history-sheet').addEventListener('click', closeRideHistorySheet);
+            // The avatar now lives at the top of this sheet; opening the menu from it should close the sheet first.
+            document.getElementById('ride-header-profile-btn')?.addEventListener('click', closeRideHistorySheet);
+            // Floating location button rides on the sheet's top-right corner: publish the sheet's live height as a CSS var.
+            const mapView = document.getElementById('communities-map-view');
+            const rideSheet = document.getElementById('haba-ride-sheet');
+            if (mapView && rideSheet) {
+                const syncSheetH = () => mapView.style.setProperty('--hr-sheet-h', (rideSheet.offsetParent ? rideSheet.offsetHeight : 0) + 'px');
+                if ('ResizeObserver' in window) new ResizeObserver(syncSheetH).observe(rideSheet);
+                window.addEventListener('resize', syncSheetH);
+                syncSheetH();
+            }
             document.getElementById('ride-history-sheet-overlay').addEventListener('click', (e) => {
                 if (e.target.id === 'ride-history-sheet-overlay') closeRideHistorySheet();
             });

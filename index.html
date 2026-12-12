@@ -2140,7 +2140,10 @@
         .feed-hashtag { color: var(--comment-blue); font-weight: 600; cursor: pointer; background: rgba(29, 155, 240, 0.12); padding: 1px 6px; border-radius: 6px; transition: background 0.15s ease; }
         .feed-hashtag:hover { background: rgba(29, 155, 240, 0.22); text-decoration: none; }
         /* Hashtags inside profile bios (see linkifyBioMentions) — same fixed blue as feed hashtags. */
-        .bio-hashtag { color: var(--comment-blue); font-weight: 600; background: rgba(29, 155, 240, 0.12); padding: 1px 6px; border-radius: 6px; }
+        .bio-hashtag { color: var(--comment-blue); font-weight: 600; background: rgba(29, 155, 240, 0.12); padding: 1px 6px; border-radius: 6px;  cursor: pointer; }
+        .bio-hashtag-preview { display: none; margin: 8px 2px 0; font-size: 13px; line-height: 1.9; color: var(--text-secondary); }
+        .bio-hashtag-preview.show { display: block; }
+        .bio-hashtag-preview .bio-hashtag { margin-right: 4px; cursor: default; }
         .feed-link { color: var(--link-color); font-weight: 600; text-decoration: underline; word-break: break-all; }
         .feed-link-preview { display: block; margin-top: 8px; border: 1px solid var(--border-color); border-radius: 12px; overflow: hidden; background: var(--bg-alt); }
         .feed-link-preview-img { width: 100%; max-height: 260px; object-fit: cover; display: block; background: var(--bg-input); }
@@ -10466,6 +10469,8 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
                         <div class="tm-edit-field-hint" id="profile-about-counter">0/80</div>
                     </div>
                     <textarea id="profile-about" class="tm-edit-input" maxlength="80" rows="3" placeholder="Hey there! I'm using Haba"></textarea>
+                    <div class="bio-hashtag-preview" id="profile-about-hashtags" aria-live="polite"></div>
+                    <div class="tm-edit-field-hint" style="margin:6px 2px 0;">Tip: add hashtags like #music or #tech to your bio. They show in blue and open that hashtag when tapped.</div>
                 </div>
 
                 <div class="edit-profile-section">
@@ -30388,7 +30393,7 @@ setInterval(() => {
             const escaped = escapeHtmlForPost(text || '');
             // #hashtags (at the start of the bio or after whitespace) get the blue highlight;
             // only applied to the text between URLs so a #fragment inside a link is left alone.
-            const hashify = (seg) => seg.replace(/(^|\s)#([A-Za-z0-9_]+)/g, (m, pre, tag) => `${pre}<span class="bio-hashtag">#${tag}</span>`);
+            const hashify = (seg) => seg.replace(/(^|[\s(\[{])#([\p{L}\p{N}_]+)/gu, (m, pre, tag) => `${pre}<span class="bio-hashtag" data-hashtag="${tag.toLowerCase()}">#${tag}</span>`);
             let out = '', last = 0;
             MSG_URL_REGEX.lastIndex = 0;
             escaped.replace(MSG_URL_REGEX, (raw, ...args) => {
@@ -34547,6 +34552,14 @@ setInterval(() => {
             counter.textContent = `${len}/${max}`;
             counter.classList.toggle('limit-near', len >= max * 0.9 && len < max);
             counter.classList.toggle('limit-max', len >= max);
+            // Show the hashtags that were recognised, in blue, as the person types.
+            const hashBox = document.getElementById('profile-about-hashtags');
+            if (hashBox) {
+                const tags = [];
+                input.value.replace(/(^|[\s(\[{])#([\p{L}\p{N}_]+)/gu, (m, pre, tag) => { if (!tags.includes(tag.toLowerCase())) tags.push(tag.toLowerCase()); return m; });
+                hashBox.innerHTML = tags.map(t => `<span class="bio-hashtag">#${escapeHtmlForPost(t)}</span>`).join(' ');
+                hashBox.classList.toggle('show', tags.length > 0);
+            }
         }
         document.getElementById('profile-about').addEventListener('input', updateProfileAboutCounter);
 

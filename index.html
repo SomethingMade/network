@@ -466,6 +466,8 @@
         .modal-actions button { flex: 1; }
 
         /* ── DAILY STREAK ── */
+        /* Feature removed: keep the leftover markup permanently hidden. */
+        #streak-badge-btn, #streak-modal-overlay { display: none !important; }
         .streak-badge-btn:not(.chats-menu-item) { display: flex; align-items: center; gap: 4px; padding: 5px 10px 5px 8px; border-radius: 50px; border: none; background: var(--bg-alt); color: var(--text-primary); font-weight: 700; font-size: 13px; cursor: pointer; flex-shrink: 0; font-family: inherit; }
         .streak-badge-btn .streak-flame { font-size: 15px; line-height: 1; filter: grayscale(1) opacity(0.5); transition: filter 0.2s; }
         .streak-badge-btn.streak-active .streak-flame { filter: none; }
@@ -8636,6 +8638,22 @@ html body #custom-modal-overlay #modal-btn-confirm { background: var(--text-prim
 html body #custom-modal-overlay[data-tone="danger"] #modal-btn-confirm { background: #E5342B !important; color: #fff !important; }
 html body #custom-modal-overlay #modal-btn-cancel { background: transparent !important; color: var(--text-secondary) !important; height: 44px !important; font-weight: 600 !important; }
 html body #custom-modal-overlay .modal-actions button:active { transform: scale(.98); opacity: .9; }
+/* Confirm dialogs (showCustomModal with isConfirm) render as a bottom sheet; plain alerts stay centered. */
+html body #custom-modal-overlay[data-mode="confirm"] { align-items: flex-end; justify-content: center; }
+html body #custom-modal-overlay[data-mode="confirm"] .custom-modal {
+    max-width: 520px; width: 100%; border-radius: 24px 24px 0 0; text-align: center;
+    padding: 22px 20px calc(14px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -10px 40px rgba(0,0,0,.28);
+    transform: translateY(100%); opacity: 1;
+    transition: transform .3s cubic-bezier(.32,.72,0,1);
+    position: relative;
+}
+html body #custom-modal-overlay[data-mode="confirm"] .custom-modal::before {
+    content: ''; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px;
+    border-radius: 2px; background: rgba(128,128,128,.45);
+}
+html body #custom-modal-overlay[data-mode="confirm"] .am-icon { margin-top: 6px; }
+html body #custom-modal-overlay[data-mode="confirm"].active .custom-modal { transform: translateY(0); opacity: 1; }
 /* toasts: coloured status dot, red bar for errors */
 #toast-notification[data-type="error"] { background: #B3261E !important; }
 #toast-notification::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 10px; vertical-align: 1px; background: #34C759; }
@@ -8643,30 +8661,31 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
 </style>
 </head>
 <style id="haba-shell-v2">
-/* ═══ Haba shell v2: floating glass tab bar + frosted top bar (phones) ═══ */
+/* ═══ Haba shell v2: fixed full-width tab bar + frosted top bar (phones) ═══ */
 @media (max-width:768px){
   :root{
-    --hs-h:60px; --hs-gap:10px;
-    --nav-bar-height:calc(var(--hs-h) + var(--hs-gap) + 10px + env(safe-area-inset-bottom,0px));
-    --nav-bar-total:calc(var(--hs-h) + var(--hs-gap) + 18px + env(safe-area-inset-bottom,0px));
+    --hs-h:60px; --hs-gap:0px;
+    --nav-bar-height:calc(var(--hs-h) + env(safe-area-inset-bottom,0px));
+    --nav-bar-total:calc(var(--hs-h) + 8px + env(safe-area-inset-bottom,0px));
+    --hs-bar:var(--bg-surface,#fff);
     --hs-glass:rgba(255,255,255,.78); --hs-line:rgba(0,0,0,.07);
     --hs-ink:#111; --hs-ink-dim:rgba(17,17,17,.42);
     --hs-grad:linear-gradient(135deg,#FFB020 0%,#FF4D6D 55%,#8B5CF6 100%);
   }
   body.dark-theme{--hs-glass:rgba(28,28,30,.76);--hs-line:rgba(255,255,255,.10);--hs-ink:#fff;--hs-ink-dim:rgba(255,255,255,.45)}
 
-  /* Bar */
+  /* Bar: fixed, full-width, docked to the bottom edge (no floating pill) */
   html body #messenger-screen .side-nav{
-    left:14px!important;right:14px!important;width:auto!important;
-    bottom:calc(var(--hs-gap) + env(safe-area-inset-bottom,0px))!important;
-    height:var(--hs-h)!important;padding:0 10px!important;gap:0!important;
+    left:0!important;right:0!important;width:100%!important;
+    bottom:0!important;
+    height:calc(var(--hs-h) + env(safe-area-inset-bottom,0px))!important;
+    padding:0 10px env(safe-area-inset-bottom,0px)!important;gap:0!important;
     justify-content:space-between!important;align-items:center!important;
-    border:1px solid var(--hs-line)!important;border-radius:30px!important;
-    background:var(--hs-glass)!important;
-    -webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%);
-    box-shadow:0 12px 32px rgba(0,0,0,.14),0 2px 6px rgba(0,0,0,.06)!important;
+    border:0!important;border-top:1px solid var(--hs-line)!important;border-radius:0!important;
+    background:var(--hs-bar)!important;
+    -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+    box-shadow:none!important;
   }
-  body.dark-theme #messenger-screen .side-nav{box-shadow:0 12px 32px rgba(0,0,0,.55)!important}
   html body #messenger-screen .side-nav .nav-indicator{display:none!important}
 
   /* Items: icon only, dot under the active one */
@@ -8702,7 +8721,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
   html body #messenger-screen .side-nav #nav-create-btn svg rect{display:none}
 
   /* Badges sit on the icon */
-  html body #messenger-screen .side-nav .nav-badge{top:12px;right:auto;left:calc(50% + 6px);border:2px solid var(--hs-glass)}
+  html body #messenger-screen .side-nav .nav-badge{top:12px;right:auto;left:calc(50% + 6px);border:2px solid var(--hs-bar)}
   html body #messenger-screen .side-nav .nav-badge.nav-badge-count{top:8px;left:calc(50% + 4px);border:none}
 
   /* Top bar: frosted, sticky, bigger tap targets */
@@ -15244,6 +15263,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                 document.getElementById('modal-message').textContent = message;
                 const tone = alertToneFor(title, message, isConfirm);
                 overlay.dataset.tone = tone;
+                overlay.dataset.mode = isConfirm ? 'confirm' : 'alert';
                 document.getElementById('modal-icon').innerHTML = AM_ICONS[tone];
                 const btnCancel = document.getElementById('modal-btn-cancel');
                 const btnConfirm = document.getElementById('modal-btn-confirm');
@@ -15252,8 +15272,10 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                 btnCancel.style.display = isConfirm ? 'block' : 'none';
                 overlay.classList.add('active');
 
-                btnConfirm.onclick = () => { overlay.classList.remove('active'); resolve(true); };
-                btnCancel.onclick = () => { overlay.classList.remove('active'); resolve(false); };
+                btnConfirm.onclick = () => { overlay.classList.remove('active'); overlay.onclick = null; resolve(true); };
+                btnCancel.onclick = () => { overlay.classList.remove('active'); overlay.onclick = null; resolve(false); };
+                // Tapping the dimmed area above a confirm sheet cancels it (alerts still need OK).
+                overlay.onclick = isConfirm ? (e) => { if (e.target === overlay) btnCancel.onclick(); } : null;
             });
         }
 
@@ -22213,7 +22235,7 @@ html body #custom-modal-overlay .modal-actions button:active { transform: scale(
                             <h3>${escapeHtmlForPost(name)}${verifiedBadgeFor(uid, false)}</h3>
                             ${profile.username ? `<span class="discover-card-username">@${escapeHtmlForPost(profile.username)}</span>` : ''}
                             ${isBusiness ? `<span class="group-badge-pill gold-business discover-card-business-pill">Business</span>` : ''}
-                            <p class="discover-card-bio">${profile.about ? escapeHtmlForPost(profile.about) : 'On Haba'}</p>
+                            <p class="discover-card-bio">${profile.about ? linkifyBioMentions(profile.about) : 'On Haba'}</p>
                         </div>
                         <button type="button" class="discover-card-add-btn" data-uid="${uid}">Follow</button>
                     </div>
@@ -23071,7 +23093,7 @@ setInterval(() => {
             const followers = profile.followersCount || 0;
             const coverStyle = ''; // cover photo feature removed — suggested cards always use the default gradient
             const bioText = profile.about
-                ? escapeHtmlForPost(profile.about)
+                ? linkifyBioMentions(profile.about)
                 : (followers > 0 ? `${formatProfileCount(followers)} followers` : 'New to Haba');
             return `
                 <div class="profile-suggested-card" data-uid="${uid}">
@@ -42622,7 +42644,7 @@ setInterval(() => {
                             </div>
                         </div>
                     </div>
-                    ${p.about ? `<p class="pg-pf-bio">${pgEsc(p.about)}</p>` : ''}
+                    ${p.about ? `<p class="pg-pf-bio">${linkifyBioMentions(p.about)}</p>` : ''}
                     ${(site || p.location) ? `<div class="pg-pf-meta">
                         ${site ? `<a class="pg-pf-link" href="${pgEsc(site)}" target="_blank" rel="noopener noreferrer nofollow">${PG_ICON.globe}<span>${pgEsc(siteLabel)}</span></a>` : ''}
                         ${p.location ? `<span class="pg-pf-loc">${PG_ICON.pin}<span>${pgEsc(p.location)}</span></span>` : ''}
@@ -44326,7 +44348,15 @@ setInterval(() => {
             userInfoSheet.classList.add('active');
         }
 
-        let verifiedProfileReminderShown = false;
+        // "Get verified" nudge on a verified account's profile: shown ONCE ever per account on this
+        // device (persisted), not once per app session.
+        const VERIFIED_NUDGE_KEY = 'habaVerifiedProfileNudgeSeen';
+        function verifiedNudgeSeen(uid) {
+            try { return localStorage.getItem(VERIFIED_NUDGE_KEY + ':' + uid) === '1'; } catch (e) { return false; }
+        }
+        function markVerifiedNudgeSeen(uid) {
+            try { localStorage.setItem(VERIFIED_NUDGE_KEY + ':' + uid, '1'); } catch (e) {}
+        }
         function openUserProfileSheet(uid) {
             if (!uid || uid === AI_UID) return;
             const wasAlreadyOpen = window.location.hash === '#user-info';
@@ -44350,10 +44380,10 @@ setInterval(() => {
             }
             // Reminder: opening a verified account's profile nudges a not-yet-verified viewer
             // to get verified (reuses the shared Verified upsell bottom sheet).
-            // Shown at most once per app session (module-level flag, resets on reload).
+            // Shown only once ever (persisted per account, see verifiedNudgeSeen).
             const viewerUid = auth.currentUser && auth.currentUser.uid;
-            if (!verifiedProfileReminderShown && viewerUid && uid !== viewerUid && !sameUidAlreadyShowing && isVerifiedUid(uid) && !isVerifiedUid(viewerUid)) {
-                verifiedProfileReminderShown = true;
+            if (viewerUid && !verifiedNudgeSeen(viewerUid) && uid !== viewerUid && !sameUidAlreadyShowing && isVerifiedUid(uid) && !isVerifiedUid(viewerUid)) {
+                markVerifiedNudgeSeen(viewerUid);
                 showVerifiedOnlySheet('verifiedProfile');
             }
         }
@@ -44829,7 +44859,7 @@ setInterval(() => {
                         ${profile.username ? `<span class="discover-card-username">@${escapeHtmlForPost(profile.username)}</span>` : ''}
                     </div>
                     ${isMe ? '' : `<button type="button" class="discover-card-add-btn${following ? ' added' : ''}" data-uid="${uid}">${following ? 'Joined' : 'Join'}</button>`}
-                    ${profile.about ? `<p class="discover-card-bio fl-bio">${escapeHtmlForPost(profile.about)}</p>` : ''}
+                    ${profile.about ? `<p class="discover-card-bio fl-bio">${linkifyBioMentions(profile.about)}</p>` : ''}
                 </div>
             `;
         }
@@ -49236,9 +49266,8 @@ setInterval(() => {
                     createdAt: existingProfileData.createdAt || (user.metadata && user.metadata.creationTime ? new Date(user.metadata.creationTime).getTime() : Date.now())
                 });
 
-                // Fire-and-forget: today's check-in shouldn't hold up the rest of login. Reuses
-                // existingProfileData fetched just above instead of a second DB read.
-                processDailyStreak(user.uid, existingProfileData.streak, existingProfileData.streakVerifiedAt).catch((err) => console.error('Daily streak check-in failed', err));
+                // Daily streak removed: no check-in, pill or popup anymore. (Badges already granted
+                // through streakVerifiedAt are untouched — isVerifiedUid still honours them.)
 
                 try {
                     const username = await ensureUsername(user);
@@ -56314,7 +56343,7 @@ Speak naturally for a phone call: short turns of 1–2 sentences, everyday words
             $('xc-sheet-name').innerHTML = escapeHtmlForSearch(p.name || 'Unknown User') + verifiedBadgeFor(uid, false);
             $('xc-sheet-user').textContent = p.username ? '@' + p.username : '';
             $('xc-sheet-user').style.display = p.username ? '' : 'none';
-            $('xc-sheet-bio').textContent = p.about || '';
+            $('xc-sheet-bio').innerHTML = p.about ? linkifyBioMentions(p.about) : '';
             $('xc-sheet-bio').style.display = p.about ? '' : 'none';
             const joined = formatJoinedDate(p.createdAt);
             $('xc-sheet-joined-text').textContent = joined ? 'Joined at ' + joined : '';

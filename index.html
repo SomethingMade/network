@@ -13804,7 +13804,7 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
                             </div>
 
                             <!-- PAY: a card trip has completed (or an earlier one is still unpaid) — collects the
-                                 fare through Paystack Inline, then marks ride_requests/{id} paymentStatus:'paid'. -->
+                                 fare through Yoco checkout; the Cloud Function marks ride_requests/{id} paymentStatus:'paid'. -->
                             <div id="haba-ride-pay-panel" style="display:none;">
                                 <div class="haba-ride-searching-title">Trip complete</div>
                                 <div class="haba-ride-searching-sub" id="haba-ride-pay-sub">Pay for your ride</div>
@@ -13815,7 +13815,7 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
                                 </div>
                                 <button type="button" class="hrs-cta" id="btn-haba-ride-pay-now">Pay with card</button>
                                 <button type="button" class="hrs-btn-secondary" id="btn-haba-ride-pay-later">Pay later</button>
-                                <div class="hrs-pay-hint">Secure card payment by Paystack. An unpaid ride needs to be settled before you can book another.</div>
+                                <div class="hrs-pay-hint">Secure card payment by Yoco. An unpaid ride needs to be settled before you can book another.</div>
                             </div>
                         </div>
                     </div>
@@ -20553,6 +20553,8 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
         const createAdCreditCheckoutCallable = httpsCallable(functionsClient, 'createAdCreditCheckout');
         // Blue Verified Badge, R4.99 once-off via Yoco (see functions/yocoAdCredit.js). Server grants the badge.
         const createVerifiedBadgeCheckoutCallable = httpsCallable(functionsClient, 'createVerifiedBadgeCheckout');
+        // Haba Ride card fares via Yoco (see functions/yocoRidePayments.js). The server reads the fare and marks it paid.
+        const createRideCheckoutCallable = httpsCallable(functionsClient, 'createRideCheckout');
         // Agora's Primary Certificate is enabled on the haba project (mandatory — Agora no
         // longer offers certificate-free projects), so every join needs a signed token minted
         // server-side. See functions/index.js (generateAgoraToken) for the token-minting side.
@@ -39432,7 +39434,7 @@ setInterval(() => {
         const HABA_PAY_METHOD_KEY = 'habaRidePayMethod';
         let habaRidePayMethod = 'cash';
         try { const savedPay = localStorage.getItem(HABA_PAY_METHOD_KEY); if (savedPay === 'card' || savedPay === 'cash') habaRidePayMethod = savedPay; } catch (e) {}
-        let habaPayTarget = null; // the completed ride currently being paid for: { id, price, paidRef }
+        let habaPayTarget = null; // the completed ride currently being paid for: { id, price }
         let habaPayInFlight = false;
 
         function randInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
@@ -39618,15 +39620,11 @@ setInterval(() => {
         // ── Ride payments ────────────────────────────────────────────────────────────
         // Two ways to pay, chosen on the confirm panel:
         //   Cash — nothing happens in-app; the driver collects the fare (paymentStatus:'cash').
-        //   Card — charged through Paystack Inline once the trip completes (paymentStatus:'pending'
+        //   Card — charged through Yoco checkout once the trip completes (paymentStatus:'pending'
         //          → 'paid'). Charging after the trip means a cancelled/unanswered request never
         //          needs a refund. If the rider dismisses the checkout they can pay later from Ride
         //          history, but can't book another ride until it's settled.
-        // Same client-side trust model as the coin/verified-badge purchases: the popup's callback is
-        // trusted and the reference is stored, not verified against Paystack's API (needs a server).
-        function isHabaPaystackReady() {
-            return !!PAYSTACK_PUBLIC_KEY && !PAYSTACK_PUBLIC_KEY.includes('REPLACE_WITH_YOUR');
-        }
+        // paymentStatus:'paid' is written only by the server, after Yoco's webhook confirms the payment.
 
         function renderHabaRidePayPicker() {
             document.querySelectorAll('#haba-ride-pay-picker button').forEach(b => {
@@ -39641,10 +39639,6 @@ setInterval(() => {
 
         function setHabaRidePayMethod(method) {
             if (method !== 'cash' && method !== 'card') return;
-            if (method === 'card' && !isHabaPaystackReady()) {
-                notify("Card payments aren't available right now. Pay cash for this ride.", 'info');
-                return;
-            }
             habaRidePayMethod = method;
             try { localStorage.setItem(HABA_PAY_METHOD_KEY, method); } catch (e) {}
             renderHabaRidePayPicker();
@@ -39670,7 +39664,7 @@ setInterval(() => {
 
         function showHabaRidePayPanel(requestId, request) {
             const price = Number(request.price) || 0;
-            habaPayTarget = { id: requestId, price, paidRef: null };
+            habaPayTarget = { id: requestId, price };
             const dropoff = (request.dropoff && request.dropoff.label) || '--';
             document.getElementById('haba-ride-pay-amount').textContent = habaFormatPrice(price);
             document.getElementById('haba-ride-pay-sub').textContent = `Your ride to ${dropoff}`;
@@ -39693,67 +39687,53 @@ setInterval(() => {
             showHabaRidePayPanel(unpaid.id, unpaid);
         }
 
-        async function recordHabaRidePayment(target, reference) {
-            await update(ref(database, `ride_requests/${target.id}`), {
-                paymentStatus: 'paid',
-                paymentRef: reference,
-                paidAmount: target.price,
-                paidAt: serverTimestamp(),
-                updatedAt: serverTimestamp()
-            });
+        function onHabaRidePaid(requestId) {
             notify('Payment received. Thanks for riding with Haba!', 'success');
-            habaPayTarget = null;
-            resetHabaRideFlow();
-        }
-
-        function payHabaRideWithCard() {
-            const target = habaPayTarget;
-            const user = auth.currentUser;
-            if (!target || !user || habaPayInFlight) return;
-            const btn = document.getElementById('btn-haba-ride-pay-now');
-            const idleLabel = () => `Pay ${habaFormatPrice(target.price)} with card`;
-            const settle = () => { habaPayInFlight = false; btn.disabled = false; btn.textContent = target.paidRef ? 'Confirm payment' : idleLabel(); };
-
-            // Card was already charged but saving the result failed last time — retry the save,
-            // never charge twice.
-            if (target.paidRef) {
-                habaPayInFlight = true; btn.disabled = true; btn.textContent = 'Confirming…';
-                recordHabaRidePayment(target, target.paidRef)
-                    .catch(err => { console.error('[haba-ride] payment record retry failed', err); notify("Still couldn't confirm your payment. Try again in a moment.", 'error'); })
-                    .finally(settle);
-                return;
+            if (habaPayTarget && habaPayTarget.id === requestId) {
+                habaPayTarget = null;
+                resetHabaRideFlow();
             }
-            if (!isHabaPaystackReady()) { notify("Card payments aren't available right now.", 'error'); return; }
-            if (typeof PaystackPop === 'undefined') { notify('Payment system failed to load. Check your connection and try again.', 'error'); return; }
-            if (!(target.price > 0)) { notify("Couldn't work out the fare for this ride. Contact support.", 'error'); return; }
-
-            habaPayInFlight = true; btn.disabled = true; btn.textContent = 'Opening…';
-            const handler = PaystackPop.setup({
-                key: PAYSTACK_PUBLIC_KEY,
-                email: user.email || `${user.uid}@haba.app`,
-                amount: Math.round(target.price * 100), // cents
-                currency: 'ZAR',
-                ref: `haba_ride_${target.id}_${Date.now()}`,
-                metadata: {
-                    uid: user.uid,
-                    product: 'ride_fare',
-                    requestId: target.id,
-                    custom_fields: [{ display_name: 'Product', variable_name: 'product', value: 'Haba Ride fare' }]
-                },
-                callback: (response) => {
-                    target.paidRef = response.reference;
-                    btn.textContent = 'Finishing up…';
-                    recordHabaRidePayment(target, response.reference)
-                        .catch(err => {
-                            console.error('[haba-ride] failed to record payment', err);
-                            notify("Your payment went through, but we couldn't save it yet. Tap Confirm payment to retry — you won't be charged again.", 'error');
-                        })
-                        .finally(settle);
-                },
-                onClose: () => { if (!target.paidRef) settle(); }
-            });
-            handler.openIframe();
         }
+
+        async function payHabaRideWithCard() {
+            const target = habaPayTarget;
+            if (!target || !auth.currentUser || habaPayInFlight) return;
+            const btn = document.getElementById('btn-haba-ride-pay-now');
+            habaPayInFlight = true; btn.disabled = true; btn.textContent = 'Opening secure checkout…';
+            const checkoutWin = habaPrepareCheckoutWindow();
+            const isPaid = async () => (await get(ref(database, `ride_requests/${target.id}/paymentStatus`))).val() === 'paid';
+            try {
+                const res = await createRideCheckoutCallable({ requestId: target.id });
+                const url = res && res.data && res.data.url;
+                if (typeof url !== 'string' || url.indexOf('https://') !== 0) throw new Error('No checkout URL returned');
+                habaOpenCheckout(url, checkoutWin);
+                habaWatchExternalPayment(isPaid, () => onHabaRidePaid(target.id));
+            } catch (err) {
+                habaAbortCheckoutWindow(checkoutWin);
+                if (err && err.code === 'functions/already-exists') onHabaRidePaid(target.id);
+                else {
+                    console.error('[haba-ride] payment failed to start', err);
+                    notify("Couldn't start the payment. Please try again.", 'error');
+                }
+            } finally {
+                habaPayInFlight = false;
+                btn.disabled = false;
+                btn.textContent = `Pay ${habaFormatPrice(target.price)} with card`;
+            }
+        }
+
+        // Back from Yoco: ?ridePaid=success|cancelled|failed. The ride only shows as paid once the webhook confirms it.
+        (function handleRidePaymentReturn() {
+            const q = new URLSearchParams(window.location.search);
+            const r = q.get('ridePaid');
+            if (!r) return;
+            history.replaceState(null, '', window.location.pathname + window.location.hash);
+            setTimeout(() => {
+                if (r === 'success') notify('Payment received. Your ride will show as paid in a moment.');
+                else if (r === 'cancelled') notify('Payment cancelled');
+                else notify("Payment didn't go through", 'error');
+            }, 1500);
+        })();
 
         // ── Scheduled rides ──────────────────────────────────────────────────────────
         // The confirm panel's "When" picker books a ride for later (15 minutes to 30 days out). It's written
@@ -39989,7 +39969,7 @@ setInterval(() => {
         //     driverId, createdAt, updatedAt, cancelledBy, cancelReason,
         //     paymentMethod: 'cash' | 'card',
         //     paymentStatus: 'cash' (driver collects) | 'pending' (card, not yet paid) | 'paid',
-        //     paymentRef, paidAmount, paidAt   (written by the rider app once Paystack succeeds)
+        //     paymentRef, paidAmount, paidAt   (written by the Cloud Function once Yoco confirms)
         //     scheduledFor (ms epoch — only on rides booked ahead), dispatchedAt
         //     pinHash, pinSalt, pinVerified   (ride PIN — see "Ride PIN" below)
         //   Booked-ahead rides are written with status:'scheduled' and no driver search. About 10 minutes

@@ -13815,7 +13815,7 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
                                 </div>
                                 <button type="button" class="hrs-cta" id="btn-haba-ride-pay-now">Pay with card</button>
                                 <button type="button" class="hrs-btn-secondary" id="btn-haba-ride-pay-later">Pay later</button>
-                                <div class="hrs-pay-hint">Secure card payment by Yoco. An unpaid ride needs to be settled before you can book another.</div>
+                                <div class="hrs-pay-hint" id="haba-ride-pay-hint-text">Secure card payment by Yoco. An unpaid ride needs to be settled before you can book another.</div>
                             </div>
                         </div>
                     </div>
@@ -39434,7 +39434,7 @@ setInterval(() => {
         const HABA_PAY_METHOD_KEY = 'habaRidePayMethod';
         let habaRidePayMethod = 'cash';
         try { const savedPay = localStorage.getItem(HABA_PAY_METHOD_KEY); if (savedPay === 'card' || savedPay === 'cash') habaRidePayMethod = savedPay; } catch (e) {}
-        let habaPayTarget = null; // the completed ride currently being paid for: { id, price }
+        let habaPayTarget = null; // the ride currently being paid for: { id, price, scheduledFor } (scheduledFor only for a prepaid scheduled ride)
         let habaPayInFlight = false;
 
         function randInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
@@ -39625,20 +39625,37 @@ setInterval(() => {
         //          needs a refund. If the rider dismisses the checkout they can pay later from Ride
         //          history, but can't book another ride until it's settled.
         // paymentStatus:'paid' is written only by the server, after Yoco's webhook confirms the payment.
+        // EXCEPTION: scheduled rides are prepaid. Card only, payUpfront:true, paid when booking, and never
+        //   dispatched to drivers until paymentStatus is 'paid'.
+
+        // Rides booked for later are prepaid by card (the booking only counts once it's paid), so the
+        // picker is locked to Card in that mode. The saved Cash/Card preference is left alone.
+        function habaEffectivePayMethod() {
+            return habaRideWhen.mode === 'later' ? 'card' : habaRidePayMethod;
+        }
 
         function renderHabaRidePayPicker() {
+            const method = habaEffectivePayMethod();
+            const prepaid = habaRideWhen.mode === 'later';
             document.querySelectorAll('#haba-ride-pay-picker button').forEach(b => {
-                const on = b.dataset.payMethod === habaRidePayMethod;
+                const on = b.dataset.payMethod === method;
                 b.classList.toggle('active', on);
                 b.setAttribute('aria-checked', on ? 'true' : 'false');
+                b.disabled = prepaid && b.dataset.payMethod === 'cash';
             });
-            document.getElementById('haba-ride-pay-hint').textContent = habaRidePayMethod === 'card'
-                ? "You'll pay by card when the trip ends."
-                : 'Pay your driver in cash at the end of the trip.';
+            document.getElementById('haba-ride-pay-hint').textContent = prepaid
+                ? "Scheduled rides are paid by card up front. Your ride is booked once the payment goes through."
+                : (method === 'card'
+                    ? "You'll pay by card when the trip ends."
+                    : 'Pay your driver in cash at the end of the trip.');
         }
 
         function setHabaRidePayMethod(method) {
             if (method !== 'cash' && method !== 'card') return;
+            if (habaRideWhen.mode === 'later' && method === 'cash') {
+                notify('Scheduled rides are paid by card up front.', 'info');
+                return;
+            }
             habaRidePayMethod = method;
             try { localStorage.setItem(HABA_PAY_METHOD_KEY, method); } catch (e) {}
             renderHabaRidePayPicker();
@@ -39662,17 +39679,35 @@ setInterval(() => {
             }
         }
 
+        function habaPayButtonLabel(target) {
+            return target && target.scheduledFor
+                ? `Pay ${habaFormatPrice(target.price)} to confirm`
+                : `Pay ${habaFormatPrice(target.price)} with card`;
+        }
+
+        // A scheduled ride still awaiting its up-front payment (never dispatched until it's paid).
+        function habaAwaitingPrepayment(r) {
+            return !!r && r.payUpfront === true && r.paymentStatus !== 'paid';
+        }
+
         function showHabaRidePayPanel(requestId, request) {
             const price = Number(request.price) || 0;
-            habaPayTarget = { id: requestId, price };
+            const scheduledFor = (request.status === 'scheduled' && typeof request.scheduledFor === 'number') ? request.scheduledFor : null;
+            habaPayTarget = { id: requestId, price, scheduledFor };
             const dropoff = (request.dropoff && request.dropoff.label) || '--';
             document.getElementById('haba-ride-pay-amount').textContent = habaFormatPrice(price);
-            document.getElementById('haba-ride-pay-sub').textContent = `Your ride to ${dropoff}`;
+            document.getElementById('haba-ride-pay-sub').textContent = scheduledFor
+                ? `Pay to confirm your ride on ${habaFormatWhen(scheduledFor)}`
+                : `Your ride to ${dropoff}`;
+            document.getElementById('haba-ride-pay-hint-text').textContent = scheduledFor
+                ? "Secure card payment by Yoco. Your ride isn't booked until it's paid, and no driver is sent before then."
+                : 'Secure card payment by Yoco. An unpaid ride needs to be settled before you can book another.';
+            document.getElementById('btn-haba-ride-pay-later').textContent = scheduledFor ? 'Not now' : 'Pay later';
             document.getElementById('haba-ride-pay-pickup').textContent = (request.pickup && request.pickup.label) || 'Your location';
             document.getElementById('haba-ride-pay-dropoff').textContent = dropoff;
             const btn = document.getElementById('btn-haba-ride-pay-now');
             btn.disabled = false;
-            btn.textContent = `Pay ${habaFormatPrice(price)} with card`;
+            btn.textContent = habaPayButtonLabel(habaPayTarget);
             showHabaRideStep('pay');
         }
 
@@ -39688,7 +39723,10 @@ setInterval(() => {
         }
 
         function onHabaRidePaid(requestId) {
-            notify('Payment received. Thanks for riding with Haba!', 'success');
+            const sched = (habaPayTarget && habaPayTarget.id === requestId && habaPayTarget.scheduledFor)
+                || ((habaScheduledRides.find(r => r.id === requestId) || {}).scheduledFor);
+            if (sched) notify(`Payment received. Your ride is booked for ${habaFormatWhen(sched)}.`, 'success');
+            else notify('Payment received. Thanks for riding with Haba!', 'success');
             if (habaPayTarget && habaPayTarget.id === requestId) {
                 habaPayTarget = null;
                 resetHabaRideFlow();
@@ -39718,7 +39756,7 @@ setInterval(() => {
             } finally {
                 habaPayInFlight = false;
                 btn.disabled = false;
-                btn.textContent = `Pay ${habaFormatPrice(target.price)} with card`;
+                btn.textContent = habaPayButtonLabel(target);
             }
         }
 
@@ -39759,7 +39797,7 @@ setInterval(() => {
         let habaDispatchTimer = null;
 
         function habaRideCtaLabel(typeId) {
-            const verb = habaRideWhen.mode === 'later' ? 'Schedule' : 'Request';
+            const verb = habaRideWhen.mode === 'later' ? 'Pay & schedule' : 'Request';
             return typeId === 'womandrive' ? `${verb} Woman Drive Woman` : `${verb} Haba ${HABA_RIDE_TYPES[typeId].label}`;
         }
 
@@ -39794,6 +39832,7 @@ setInterval(() => {
             const typeId = habaSelectedRideTypeId;
             if (!typeId || !habaRideRoute) return;
             const later = habaRideWhen.mode === 'later';
+            renderHabaRidePayPicker();
             if (later && !Number.isFinite(habaRideWhen.ts)) habaRideWhen.ts = habaDefaultScheduleTs();
             document.querySelectorAll('#haba-ride-when-picker button').forEach(b => {
                 const on = (b.dataset.when === 'later') === later;
@@ -39857,15 +39896,18 @@ setInterval(() => {
             const el = document.getElementById('haba-ride-sched-banner');
             if (!habaScheduledRides.length) { el.style.display = 'none'; return; }
             const next = habaScheduledRides[0];
-            document.getElementById('haba-ride-sched-banner-text').textContent = habaScheduledRides.length === 1
-                ? `Scheduled · ${habaFormatWhen(next.scheduledFor)}`
-                : `${habaScheduledRides.length} scheduled rides · next ${habaFormatWhen(next.scheduledFor)}`;
+            const unpaid = habaScheduledRides.filter(habaAwaitingPrepayment).length;
+            document.getElementById('haba-ride-sched-banner-text').textContent = habaAwaitingPrepayment(next)
+                ? `Payment needed · ${habaFormatWhen(next.scheduledFor)}`
+                : (habaScheduledRides.length === 1
+                    ? `Scheduled · ${habaFormatWhen(next.scheduledFor)}`
+                    : `${habaScheduledRides.length} scheduled rides${unpaid ? ` (${unpaid} unpaid)` : ''} · next ${habaFormatWhen(next.scheduledFor)}`);
             el.style.display = 'flex';
         }
 
         function armHabaDispatchTimer() {
             if (habaDispatchTimer) { clearTimeout(habaDispatchTimer); habaDispatchTimer = null; }
-            const next = habaScheduledRides[0];
+            const next = habaScheduledRides.find(r => !habaAwaitingPrepayment(r));
             if (!next) return;
             let delay = next.scheduledFor - HABA_SCHEDULE_DISPATCH_LEAD_MS - Date.now();
             if (habaCurrentRideRequestId) delay = Math.max(delay, 30000); // busy with another ride — look again shortly
@@ -39875,7 +39917,8 @@ setInterval(() => {
         async function dispatchDueHabaScheduledRide() {
             habaDispatchTimer = null;
             if (habaCurrentRideRequestId) { armHabaDispatchTimer(); return; }
-            const due = habaScheduledRides.find(r => r.scheduledFor - HABA_SCHEDULE_DISPATCH_LEAD_MS <= Date.now());
+            // Unpaid prepaid rides are never dispatched: no driver is sent until payment is confirmed.
+            const due = habaScheduledRides.find(r => !habaAwaitingPrepayment(r) && r.scheduledFor - HABA_SCHEDULE_DISPATCH_LEAD_MS <= Date.now());
             if (!due) { armHabaDispatchTimer(); return; }
             try {
                 // Compare-and-set: only flips if it's still 'scheduled', so a server job / the drivers app
@@ -40504,10 +40547,10 @@ setInterval(() => {
                 distanceKm: habaRideRoute.distanceKm,
                 durationMin: habaRideRoute.durationMin,
                 price,
-                paymentMethod: habaRidePayMethod,
-                paymentStatus: habaRidePayMethod === 'card' ? 'pending' : 'cash',
+                paymentMethod: habaEffectivePayMethod(),
+                paymentStatus: habaEffectivePayMethod() === 'card' ? 'pending' : 'cash',
                 status: scheduling ? 'scheduled' : 'requested',
-                ...(scheduling ? { scheduledFor } : {}),
+                ...(scheduling ? { scheduledFor, payUpfront: true } : {}),
                 driverId: null,
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp()
@@ -40527,10 +40570,11 @@ setInterval(() => {
                 if (pinFields) Object.assign(requestData, pinFields);
                 await set(newRequestRef, requestData);
                 if (scheduling) {
-                    // Booked for later: nothing to search or track yet — the scheduled-rides watch takes it from here.
-                    notify(`Ride scheduled for ${habaFormatWhen(scheduledFor)}.`, 'success');
-                    resetHabaRideFlow();
+                    // Booked for later: nothing to search or track yet. The ride is saved as 'scheduled' with
+                    // paymentStatus:'pending' and is only confirmed (and later dispatched) once it's paid, so
+                    // go straight to the pay panel. The scheduled-rides watch handles the rest.
                     startHabaScheduledWatch();
+                    showHabaRidePayPanel(newRequestRef.key, { ...requestData, status: 'scheduled', createdAt: Date.now() });
                     return;
                 }
 
@@ -40565,6 +40609,7 @@ setInterval(() => {
             if (s === 'scheduled') {
                 // Never dispatched and well past pickup time (app was closed, nothing server-side picked it up).
                 if (typeof req.scheduledFor === 'number' && req.scheduledFor < Date.now() - HABA_SCHEDULE_GRACE_MS) return { label: 'Missed', cls: 'expired' };
+                if (habaAwaitingPrepayment(req)) return { label: 'Awaiting payment', cls: 'pending' };
                 return { label: 'Scheduled', cls: 'pending' };
             }
             if (s === 'accepted' || s === 'arriving' || s === 'in_progress') return { label: habaRideStatusLabel(s).replace('Driver is ', 'Driver '), cls: 'active' };
@@ -40603,6 +40648,8 @@ setInterval(() => {
                 if (typeof req.durationMin === 'number') metaBits.push(`${Math.round(req.durationMin)} min`);
                 const cardDue = req.status === 'completed' && req.paymentMethod === 'card' && req.paymentStatus !== 'paid';
                 if (req.status === 'completed') metaBits.push(req.paymentMethod === 'card' ? (cardDue ? 'Card payment due' : 'Paid by card') : 'Cash');
+                if (req.status === 'scheduled' && req.payUpfront) metaBits.push(req.paymentStatus === 'paid' ? 'Paid by card' : 'Not paid yet');
+                const prepayDue = req.status === 'scheduled' && habaAwaitingPrepayment(req) && typeof req.scheduledFor === 'number' && req.scheduledFor > Date.now();
                 const driverSpan = (req.status === 'completed' && req.driverId)
                     ? `<span class="ride-history-driver" data-driver-id="${escapeHtmlForPost(req.driverId)}"></span>` : '';
                 return `
@@ -40622,7 +40669,7 @@ setInterval(() => {
                         </div>
                         ${(metaBits.length || driverSpan) ? `<div class="ride-history-meta">${metaBits.join(' · ')}${metaBits.length && driverSpan ? ' · ' : ''}${driverSpan}</div>` : ''}
                         ${req.status === 'scheduled' ? `<button type="button" class="hrs-btn-secondary ride-history-cancel-scheduled" data-request-id="${escapeHtmlForPost(req.id)}">Cancel scheduled ride</button>` : ''}
-                        ${cardDue ? `<button type="button" class="hrs-btn-secondary ride-history-pay" data-request-id="${escapeHtmlForPost(req.id)}">Pay ${habaFormatPrice(req.price)}</button>` : ''}
+                        ${(cardDue || prepayDue) ? `<button type="button" class="hrs-btn-secondary ride-history-pay" data-request-id="${escapeHtmlForPost(req.id)}">${prepayDue ? `Pay ${habaFormatPrice(req.price)} to confirm` : `Pay ${habaFormatPrice(req.price)}`}</button>` : ''}
                     </div>`;
             }).join('');
             fillRideHistoryDriverNames();
@@ -40712,9 +40759,15 @@ setInterval(() => {
             document.getElementById('btn-haba-ride-pay-later').addEventListener('click', () => {
                 if (habaPayInFlight) return;
                 triggerHaptic(8);
+                const wasScheduled = !!(habaPayTarget && habaPayTarget.scheduledFor);
                 habaPayTarget = null;
                 resetHabaRideFlow();
-                notify("You can pay from Ride history. It needs to be settled before your next ride.", 'info');
+                if (wasScheduled) {
+                    startHabaScheduledWatch();
+                    notify("Your ride isn't booked until it's paid. You can pay from Ride history.", 'info');
+                } else {
+                    notify("You can pay from Ride history. It needs to be settled before your next ride.", 'info');
+                }
             });
             // "Pay" buttons on unpaid card rides in Ride history.
             document.getElementById('ride-history-list').addEventListener('click', (e) => {
@@ -40760,7 +40813,8 @@ setInterval(() => {
                 const id = b.dataset.requestId;
                 const req = rideHistoryEntries.find(r => r.id === id);
                 if (!req) return;
-                const ok = await showCustomModal('Cancel scheduled ride?', `Your ride on ${habaFormatWhen(req.scheduledFor)} will be cancelled.`, true);
+                const wasPaid = req.payUpfront === true && req.paymentStatus === 'paid';
+                const ok = await showCustomModal('Cancel scheduled ride?', `Your ride on ${habaFormatWhen(req.scheduledFor)} will be cancelled.${wasPaid ? ' Your card payment will be refunded.' : ''}`, true);
                 if (!ok) return;
                 b.disabled = true;
                 try {
@@ -40771,7 +40825,7 @@ setInterval(() => {
                         b.disabled = false;
                         return;
                     }
-                    await update(ref(database, `ride_requests/${id}`), { cancelledBy: 'rider', cancelReason: 'rider_cancelled_scheduled', updatedAt: serverTimestamp() });
+                    await update(ref(database, `ride_requests/${id}`), { cancelledBy: 'rider', cancelReason: 'rider_cancelled_scheduled', ...(wasPaid ? { refundRequested: true } : {}), updatedAt: serverTimestamp() });
                     req.status = 'cancelled';
                     req.cancelledBy = 'rider';
                     renderRideHistory([...rideHistoryEntries].sort(compareHabaRideHistory));

@@ -3855,6 +3855,12 @@
         .haba-ride-option-name { display: flex; align-items: center; gap: 8px; font-size: 16.5px; font-weight: 700; letter-spacing: -0.1px; color: var(--text-primary); }
         .hrs-seats { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 500; color: var(--text-secondary); }
         .hrs-seats--meta { margin: 0 2px; font-weight: 600; vertical-align: -1px; }
+        /* Your-location marker: blue dot + torch-beam cone that follows the phone's compass heading */
+        .hul { position: absolute; width: 140px; height: 140px; pointer-events: none; }
+        .hul-cone { position: absolute; left: 0; top: 0; width: 140px; height: 140px; opacity: 0; transition: opacity .35s ease; transform-origin: 50% 50%; will-change: transform; }
+        .hul-halo { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(59,130,246,0.16); animation: hulPulse 2.4s ease-out infinite; }
+        .hul-dot { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #3B82F6; border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,0.38); box-sizing: content-box; }
+        @keyframes hulPulse { 0% { transform: scale(.55); opacity: .9; } 100% { transform: scale(1.25); opacity: 0; } }
         .haba-ride-option-meta { font-size: 13px; color: var(--text-secondary); margin-top: 1px; }
         .haba-ride-option-tag { font-size: 12px; color: var(--text-secondary); margin-top: 1px; }
         .haba-ride-option-price { font-size: 16.5px; font-weight: 700; color: var(--text-primary); flex-shrink: 0; }
@@ -41101,6 +41107,101 @@ setInterval(() => {
             }
         }
 
+        // ── Your-location marker: a blue dot with a translucent "torch" cone that rotates with the
+        // phone's compass heading (Google Maps style). Built as an OverlayView so the cone can be
+        // rotated freely with CSS. It exposes setPosition/setVisible like a Marker so the rest of the
+        // ride map code works unchanged; the cone stays hidden until a real heading reading arrives.
+        let HabaUserLocOverlay = null;
+        function habaGetUserLocOverlayClass() {
+            if (HabaUserLocOverlay) return HabaUserLocOverlay;
+            HabaUserLocOverlay = class extends google.maps.OverlayView {
+                constructor(map, ll) {
+                    super();
+                    this._pos = new google.maps.LatLng(ll.lat, ll.lng);
+                    this._visible = true;
+                    this._div = null;
+                    this._cone = null;
+                    this.setMap(map);
+                }
+                onAdd() {
+                    const div = document.createElement('div');
+                    div.className = 'hul';
+                    div.innerHTML = '<svg class="hul-cone" viewBox="-70 -70 140 140" aria-hidden="true">'
+                        + '<defs><radialGradient id="hulGrad" cx="0" cy="0" r="66" gradientUnits="userSpaceOnUse">'
+                        + '<stop offset="0" stop-color="#3B82F6" stop-opacity="0.6"/><stop offset="1" stop-color="#3B82F6" stop-opacity="0"/></radialGradient></defs>'
+                        + '<path d="M0 0 L-34 -58 A67 67 0 0 1 34 -58 Z" fill="url(#hulGrad)"/></svg>'
+                        + '<div class="hul-halo"></div><div class="hul-dot"></div>';
+                    div.style.display = this._visible ? '' : 'none';
+                    this._div = div;
+                    this._cone = div.querySelector('.hul-cone');
+                    this.getPanes().markerLayer.appendChild(div);
+                }
+                draw() {
+                    if (!this._div) return;
+                    const proj = this.getProjection();
+                    if (!proj) return;
+                    const pt = proj.fromLatLngToDivPixel(this._pos);
+                    if (!pt) return;
+                    this._div.style.left = (pt.x - 70) + 'px';
+                    this._div.style.top = (pt.y - 70) + 'px';
+                }
+                onRemove() { if (this._div && this._div.parentNode) this._div.parentNode.removeChild(this._div); this._div = null; this._cone = null; }
+                setPosition(ll) {
+                    this._pos = (ll instanceof google.maps.LatLng) ? ll : new google.maps.LatLng(ll.lat, ll.lng);
+                    this.draw();
+                }
+                getPosition() { return this._pos; }
+                setVisible(v) { this._visible = !!v; if (this._div) this._div.style.display = this._visible ? '' : 'none'; }
+                setHeading(deg) {
+                    if (!this._cone) return;
+                    this._cone.style.opacity = '1';
+                    this._cone.style.transform = 'rotate(' + deg.toFixed(1) + 'deg)';
+                }
+            };
+            return HabaUserLocOverlay;
+        }
+
+        // Compass: deviceorientationabsolute (Android) / webkitCompassHeading (iOS) → smoothed heading → cone.
+        const habaCompass = { started: false, target: null, shown: null, raf: 0 };
+        function habaCompassOnEvent(e) {
+            let h = null;
+            if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading;
+            else if ((e.absolute || e.type === 'deviceorientationabsolute') && typeof e.alpha === 'number') h = 360 - e.alpha;
+            if (h === null) return;
+            const ang = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
+            habaCompass.target = ((h + ang) % 360 + 360) % 360;
+            if (!habaCompass.raf) habaCompass.raf = requestAnimationFrame(habaCompassFrame);
+        }
+        function habaCompassFrame() {
+            habaCompass.raf = 0;
+            const m = communitiesMapState && communitiesMapState.userMarker;
+            if (habaCompass.target === null || !m || !m.setHeading || !m._visible) return;
+            if (habaCompass.shown === null) habaCompass.shown = habaCompass.target;
+            const delta = ((habaCompass.target - habaCompass.shown + 540) % 360) - 180; // shortest way round
+            habaCompass.shown = (habaCompass.shown + delta * 0.25 + 360) % 360;
+            m.setHeading(habaCompass.shown);
+            if (Math.abs(delta) > 0.6) habaCompass.raf = requestAnimationFrame(habaCompassFrame);
+        }
+        function habaStartCompass() {
+            if (habaCompass.started || typeof window.DeviceOrientationEvent === 'undefined') return;
+            const attach = () => {
+                if (habaCompass.started) return;
+                habaCompass.started = true;
+                window.addEventListener('deviceorientationabsolute', habaCompassOnEvent, true);
+                window.addEventListener('deviceorientation', habaCompassOnEvent, true);
+            };
+            if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+                // iOS: motion/compass access has to be requested from a tap.
+                const ask = () => {
+                    DeviceOrientationEvent.requestPermission().then(r => { if (r === 'granted') attach(); }).catch(() => {});
+                };
+                try { DeviceOrientationEvent.requestPermission().then(r => { if (r === 'granted') attach(); else document.addEventListener('pointerup', ask, { once: true }); }).catch(() => document.addEventListener('pointerup', ask, { once: true })); }
+                catch (e) { document.addEventListener('pointerup', ask, { once: true }); }
+            } else {
+                attach();
+            }
+        }
+
         function centerMapOnUserLocation(recenterOnly) {
             const hint = document.getElementById('map-permission-hint');
             if (!navigator.geolocation) {
@@ -41114,12 +41215,8 @@ setInterval(() => {
                     const latLng = { lat: pos.coords.latitude, lng: pos.coords.longitude };
                     communitiesMapState.userLatLng = latLng;
                     if (!communitiesMapState.userMarker) {
-                        communitiesMapState.userMarker = new google.maps.Marker({
-                            position: latLng,
-                            map: communitiesMapState.map,
-                            title: 'Your location',
-                            icon: { path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: '#111111', fillOpacity: 1, strokeColor: '#FFFFFF', strokeWeight: 2 }
-                        });
+                        communitiesMapState.userMarker = new (habaGetUserLocOverlayClass())(communitiesMapState.map, latLng);
+                        habaStartCompass();
                         refreshNearbyDrivers(latLng);
                     } else {
                         communitiesMapState.userMarker.setPosition(latLng);

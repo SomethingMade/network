@@ -2793,6 +2793,20 @@
         .profile-website-chip svg { width: 14px; height: 14px; flex-shrink: 0; }
         .profile-website-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+        /* Job title + work experience (profile view and edit sheet) */
+        .profile-exp { flex: 1 1 100%; margin-top: 6px; }
+        .profile-exp-title { font-size: 12px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: var(--text-secondary); margin: 0 0 6px; }
+        .profile-exp-item { display: flex; gap: 10px; padding: 5px 0; }
+        .profile-exp-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary-blue); margin-top: 7px; flex-shrink: 0; }
+        .profile-exp-role { font-size: 14.5px; font-weight: 600; color: var(--text-primary); line-height: 1.3; overflow-wrap: anywhere; }
+        .profile-exp-sub { font-size: 13px; color: var(--text-secondary); line-height: 1.35; overflow-wrap: anywhere; }
+        .exp-edit-card { border: 1px solid var(--border-color); border-radius: 14px; padding: 12px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px; }
+        .exp-edit-card-top { display: flex; align-items: center; justify-content: space-between; }
+        .exp-edit-card-label { font-size: 12.5px; font-weight: 700; color: var(--text-secondary); }
+        .exp-edit-remove { border: none; background: none; padding: 2px 4px; font-size: 13px; font-weight: 700; color: #e5484d; cursor: pointer; }
+        .exp-edit-years { display: flex; gap: 8px; }
+        .exp-edit-years .tm-edit-input { flex: 1; min-width: 0; }
+
         /* Floating "visit website" card pinned to the bottom of a Business Account's profile (shown
            when the business added a website). Lives inside #user-info-sheet-overlay so it opens and
            closes with the sheet; see updateUserInfoWebsiteCard(). */
@@ -8065,6 +8079,8 @@ body.dark-theme #post-options-sheet-overlay .msg-option-btn.with-icon svg,body.d
 #user-info-sheet-overlay.profile-locked-view #user-info-media-section,
 #user-info-sheet-overlay.profile-locked-view #user-info-about,
 #user-info-sheet-overlay.profile-locked-view #user-info-website,
+#user-info-sheet-overlay.profile-locked-view #user-info-job-display,
+#user-info-sheet-overlay.profile-locked-view #user-info-experience,
 #user-info-sheet-overlay.profile-locked-view #user-info-joined-row,
 #user-info-sheet-overlay.profile-locked-view #user-info-followed-by,
 #user-info-sheet-overlay.profile-locked-view #user-info-community-pills{display:none!important}
@@ -10482,6 +10498,24 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
 
                 <div class="edit-profile-section">
                     <div class="edit-profile-section-head">
+                        <h3><label for="profile-job-title">Job title</label></h3>
+                        <div class="tm-edit-field-hint" id="profile-job-title-count">0/40</div>
+                    </div>
+                    <input type="text" id="profile-job-title" class="tm-edit-input" maxlength="40" placeholder="e.g. Software engineer" autocomplete="off">
+                </div>
+
+                <div class="edit-profile-section">
+                    <div class="edit-profile-section-head">
+                        <h3>Work experience</h3>
+                        <div class="tm-edit-field-hint" id="profile-exp-count">0/5</div>
+                    </div>
+                    <div id="profile-exp-list"></div>
+                    <button type="button" id="btn-add-experience" class="btn-pill btn-outline" style="font-size:13px; padding:10px;">+ Add experience</button>
+                    <div class="tm-edit-field-hint" style="margin:8px 2px 0;">Leave "To" empty if you still work there.</div>
+                </div>
+
+                <div class="edit-profile-section">
+                    <div class="edit-profile-section-head">
                         <h3><label>Date of birth</label></h3>
                         <button type="button" class="edit-profile-photo-link" id="btn-clear-birthday">Clear</button>
                     </div>
@@ -10608,10 +10642,12 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
                 <div class="profile-community-pills" id="user-info-community-pills" style="display:none;"></div>
 
                 <div class="tm-profile-meta-row">
+                    <span id="user-info-job-display" class="tm-profile-birthday" style="display:none;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg><span id="user-info-job-display-text"></span></span>
                     <a href="#" id="user-info-website" class="tm-profile-link" target="_blank" rel="noopener noreferrer" style="display:none;">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
                         <span id="user-info-website-text"></span>
                     </a>
+                    <div id="user-info-experience" class="profile-exp" style="display:none;"></div>
 
                     <div class="tm-profile-pills" id="user-info-joined-row" style="display:none;">
                         <span class="tm-profile-pill">
@@ -13552,6 +13588,7 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
                 <div class="profile-community-pills" id="my-profile-community-pills" style="display:none;"></div>
 
                 <div class="tm-profile-meta-row">
+                    <span id="my-profile-job-display" class="tm-profile-birthday" style="display:none;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg><span id="my-profile-job-display-text"></span></span>
                     <span id="my-profile-birthday-display" class="tm-profile-birthday" style="display:none;">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8"/><path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1"/><path d="M2 21h20"/><path d="M7 8v3M12 8v3M17 8v3"/><path d="M7 4h.01M12 4h.01M17 4h.01"/></svg>
                         <span id="my-profile-birthday-display-text"></span>
@@ -13560,6 +13597,7 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
                         <span id="my-profile-website-display-text"></span>
                     </a>
+                    <div id="my-profile-experience" class="profile-exp" style="display:none;"></div>
                 </div>
 
 <div class="ig-profile-actions-row">
@@ -13806,7 +13844,7 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
                             <!-- PAY: a card trip has completed (or an earlier one is still unpaid) — collects the
                                  fare through Yoco checkout; the Cloud Function marks ride_requests/{id} paymentStatus:'paid'. -->
                             <div id="haba-ride-pay-panel" style="display:none;">
-                                <div class="haba-ride-searching-title">Trip complete</div>
+                                <div class="haba-ride-searching-title" id="haba-ride-pay-title">Trip complete</div>
                                 <div class="haba-ride-searching-sub" id="haba-ride-pay-sub">Pay for your ride</div>
                                 <div class="hrs-paydue-amount" id="haba-ride-pay-amount">R--</div>
                                 <div class="hrs-route">
@@ -26811,6 +26849,112 @@ setInterval(() => {
             return { href, label };
         }
 
+        // ---- Job title + work experience (users/<uid>/jobTitle, users/<uid>/workExperience) ----
+        // workExperience is up to 5 entries of { title, company, from, to } (years as 4-digit strings;
+        // an empty "to" means the person still works there). Everything is escaped before it is shown.
+        const PROFILE_EXP_MAX = 5;
+        let profileExpDraft = [];
+
+        function normalizeWorkExperience(raw) {
+            const list = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? Object.values(raw) : []);
+            const yr = v => /^\d{4}$/.test(String(v == null ? '' : v)) ? String(v) : '';
+            return list.filter(e => e && typeof e === 'object').map(e => ({
+                title: String(e.title || '').trim().slice(0, 40),
+                company: String(e.company || '').trim().slice(0, 40),
+                from: yr(e.from),
+                to: yr(e.to)
+            })).filter(e => e.title || e.company).slice(0, PROFILE_EXP_MAX);
+        }
+
+        function profileExpYears(e) {
+            if (e.from && e.to) return `${e.from} \u2013 ${e.to}`;
+            if (e.from) return `${e.from} \u2013 Present`;
+            if (e.to) return `Until ${e.to}`;
+            return '';
+        }
+
+        function profileExpHtml(list) {
+            if (!list.length) return '';
+            // Current roles first, then most recent end year, then most recent start year.
+            const sorted = list.slice().sort((a, b) => {
+                const cur = x => (x.to ? 0 : 1);
+                return (cur(b) - cur(a)) || (Number(b.to || 0) - Number(a.to || 0)) || (Number(b.from || 0) - Number(a.from || 0));
+            });
+            return '<div class="profile-exp-title">Experience</div>' + sorted.map(e => {
+                const role = e.title || e.company;
+                const sub = [e.title ? e.company : '', profileExpYears(e)].filter(Boolean).join(' \u00b7 ');
+                return '<div class="profile-exp-item"><span class="profile-exp-dot"></span><div>'
+                    + '<div class="profile-exp-role">' + escapeHtmlForPost(role) + '</div>'
+                    + (sub ? '<div class="profile-exp-sub">' + escapeHtmlForPost(sub) + '</div>' : '')
+                    + '</div></div>';
+            }).join('');
+        }
+
+        // prefix is 'my-profile' (own profile) or 'user-info' (someone else's profile sheet).
+        function setProfileWorkDisplay(prefix, jobTitle, experience) {
+            const title = String(jobTitle || '').trim().slice(0, 40);
+            const jobEl = document.getElementById(prefix + '-job-display');
+            if (jobEl) {
+                document.getElementById(prefix + '-job-display-text').textContent = title;
+                jobEl.style.display = title ? 'inline-flex' : 'none';
+            }
+            const expEl = document.getElementById(prefix + '-experience');
+            if (expEl) {
+                const html = profileExpHtml(normalizeWorkExperience(experience));
+                expEl.innerHTML = html;
+                expEl.style.display = html ? 'block' : 'none';
+            }
+        }
+
+        function renderProfileExpEditor() {
+            const host = document.getElementById('profile-exp-list');
+            if (!host) return;
+            host.innerHTML = profileExpDraft.map((e, i) => `
+                <div class="exp-edit-card" data-i="${i}">
+                    <div class="exp-edit-card-top">
+                        <span class="exp-edit-card-label">Experience ${i + 1}</span>
+                        <button type="button" class="exp-edit-remove" data-act="remove">Remove</button>
+                    </div>
+                    <input type="text" class="tm-edit-input" data-f="title" maxlength="40" placeholder="Job title" value="${escapeHtmlForPost(e.title || '')}" autocomplete="off">
+                    <input type="text" class="tm-edit-input" data-f="company" maxlength="40" placeholder="Company" value="${escapeHtmlForPost(e.company || '')}" autocomplete="off">
+                    <div class="exp-edit-years">
+                        <input type="text" class="tm-edit-input" data-f="from" inputmode="numeric" maxlength="4" placeholder="From (year)" value="${escapeHtmlForPost(e.from || '')}" autocomplete="off">
+                        <input type="text" class="tm-edit-input" data-f="to" inputmode="numeric" maxlength="4" placeholder="To (year)" value="${escapeHtmlForPost(e.to || '')}" autocomplete="off">
+                    </div>
+                </div>`).join('');
+            const addBtn = document.getElementById('btn-add-experience');
+            if (addBtn) addBtn.style.display = profileExpDraft.length >= PROFILE_EXP_MAX ? 'none' : '';
+            const cnt = document.getElementById('profile-exp-count');
+            if (cnt) cnt.textContent = `${profileExpDraft.length}/${PROFILE_EXP_MAX}`;
+        }
+
+        // Validates the editor and returns { ok, list } or { ok:false, error }. Fully blank cards are dropped.
+        function collectProfileExperience() {
+            const thisYear = new Date().getFullYear();
+            const list = [];
+            for (const raw of profileExpDraft) {
+                const title = String(raw.title || '').trim();
+                const company = String(raw.company || '').trim();
+                const from = String(raw.from || '').trim();
+                const to = String(raw.to || '').trim();
+                if (!title && !company && !from && !to) continue;
+                if (!title && !company) return { ok: false, error: 'Add a job title or company to each work experience entry.' };
+                for (const y of [from, to]) {
+                    if (y && (!/^\d{4}$/.test(y) || Number(y) < 1950 || Number(y) > thisYear)) {
+                        return { ok: false, error: `Years must be between 1950 and ${thisYear}.` };
+                    }
+                }
+                if (from && to && Number(to) < Number(from)) return { ok: false, error: 'The end year can\u2019t be before the start year.' };
+                const entry = {};
+                if (title) entry.title = title.slice(0, 40);
+                if (company) entry.company = company.slice(0, 40);
+                if (from) entry.from = from;
+                if (to) entry.to = to;
+                list.push(entry);
+            }
+            return { ok: true, list: list.slice(0, PROFILE_EXP_MAX) };
+        }
+
         const FEED_TEXT_TOKEN_REGEX = /(#[A-Za-z0-9_]+)|(https?:\/\/[^\s<]+)|(www\.[^\s<]+)|(\b(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+(?:co\.za|co\.uk|com|net|org|io|co|app|dev|me|ai|edu|gov|info|biz|xyz|za|ca|uk|us|ly|sh|to|so|tech|store|shop|link|live|tv|news|blog)(?![a-zA-Z0-9-]|\.[a-zA-Z0-9])(?:\/[^\s<]*)?\b)/g;
 
         // Long links read as "open.spotify.com/episo…": no protocol / www, cut at ~26 characters.
@@ -34472,6 +34616,8 @@ setInterval(() => {
                     websiteDisplay.style.display = 'none';
                 }
 
+                setProfileWorkDisplay('my-profile', myProfile.jobTitle, myProfile.workExperience);
+
                 document.getElementById('display-username').textContent = myProfile.username ? '@' + myProfile.username : '@—';
                 document.getElementById('new-username-input').value = '';
                 document.getElementById('my-profile-following-count').textContent = myProfile.followingCount || 0;
@@ -34534,6 +34680,10 @@ setInterval(() => {
             aboutInput.value = myProfile.about || '';
             updateProfileAboutCounter();
             document.getElementById('profile-website').value = myProfile.website || '';
+            document.getElementById('profile-job-title').value = myProfile.jobTitle || '';
+            document.getElementById('profile-job-title-count').textContent = (myProfile.jobTitle || '').length + '/40';
+            profileExpDraft = normalizeWorkExperience(myProfile.workExperience);
+            renderProfileExpEditor();
             document.getElementById('new-username-input').value = myProfile.username ? '@' + myProfile.username : '';
             document.getElementById('edit-profile-username-current').textContent = myProfile.username ? '@' + myProfile.username : '';
             try { resetPhoneLinkUI(user); } catch (e) { /* phone UI is best-effort */ }
@@ -37875,6 +38025,38 @@ setInterval(() => {
             editBdayPicker.clear();
         });
 
+        // Job title counter + work experience editor
+        document.getElementById('profile-job-title').addEventListener('input', (e) => {
+            document.getElementById('profile-job-title-count').textContent = e.target.value.length + '/40';
+        });
+        document.getElementById('btn-add-experience').addEventListener('click', () => {
+            if (profileExpDraft.length >= PROFILE_EXP_MAX) return;
+            profileExpDraft.push({ title: '', company: '', from: '', to: '' });
+            renderProfileExpEditor();
+            const cards = document.querySelectorAll('#profile-exp-list .exp-edit-card');
+            const last = cards[cards.length - 1];
+            if (last) { const first = last.querySelector('input'); if (first) first.focus(); }
+        });
+        (function wireProfileExpList() {
+            const host = document.getElementById('profile-exp-list');
+            host.addEventListener('input', (e) => {
+                const input = e.target.closest('input[data-f]');
+                const card = e.target.closest('.exp-edit-card');
+                if (!input || !card) return;
+                const f = input.dataset.f;
+                if (f === 'from' || f === 'to') input.value = input.value.replace(/\D/g, '').slice(0, 4);
+                const entry = profileExpDraft[Number(card.dataset.i)];
+                if (entry) entry[f] = input.value;
+            });
+            host.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-act="remove"]');
+                const card = e.target.closest('.exp-edit-card');
+                if (!btn || !card) return;
+                profileExpDraft.splice(Number(card.dataset.i), 1);
+                renderProfileExpEditor();
+            });
+        })();
+
         document.getElementById('btn-save-profile').addEventListener('click', async (e) => {
             e.preventDefault();
             const user = auth.currentUser;
@@ -37883,6 +38065,13 @@ setInterval(() => {
             const newName = document.getElementById('profile-name').value.trim().slice(0, 24);
             const newAbout = document.getElementById('profile-about').value.trim();
             const newWebsite = document.getElementById('profile-website').value.trim();
+            const newJobTitle = document.getElementById('profile-job-title').value.trim().slice(0, 40);
+            const expResult = collectProfileExperience();
+            if (!expResult.ok) {
+                showCustomModal('Check your work experience', expResult.error);
+                return;
+            }
+            const newExperience = expResult.list;
             const newBirthday = editBdayPicker.getValue();
             if (newBirthday && (newBirthday > new Date().toISOString().slice(0, 10) || newBirthday < '1900-01-01')) {
                 showCustomModal("Invalid date of birth", "Please enter a valid date of birth.");
@@ -37902,11 +38091,18 @@ setInterval(() => {
                     photoURL: finalPhoto,
                     about: newAbout,
                     website: newWebsite,
+                    jobTitle: newJobTitle || null,
+                    workExperience: newExperience.length ? newExperience : null,
                     birthday: newBirthday || '',
                     email: user.email || "",
                     avatarRing: pendingAvatarRing || null
                 });
-                if (cachedUsers[user.uid]) cachedUsers[user.uid].avatarRing = pendingAvatarRing || null;
+                if (cachedUsers[user.uid]) {
+                    cachedUsers[user.uid].avatarRing = pendingAvatarRing || null;
+                    cachedUsers[user.uid].jobTitle = newJobTitle || null;
+                    cachedUsers[user.uid].workExperience = newExperience.length ? newExperience : null;
+                }
+                setProfileWorkDisplay('my-profile', newJobTitle, newExperience);
                 applyAvatarRing(document.getElementById('my-profile-avatar-display'), pendingAvatarRing);
                 updateAvatarUI(user);
                 editProfileSheetOverlay.classList.remove('active');
@@ -39686,8 +39882,10 @@ setInterval(() => {
         }
 
         // A scheduled ride still awaiting its up-front payment (never dispatched until it's paid).
+        // Fails safe: anything that isn't explicitly 'paid' (or a cash ride) counts as unpaid, even if
+        // a field was removed, so a scheduled ride can only be dispatched once the server has marked it paid.
         function habaAwaitingPrepayment(r) {
-            return !!r && r.payUpfront === true && r.paymentStatus !== 'paid';
+            return !!r && !(r.paymentStatus === 'paid' || r.paymentStatus === 'cash');
         }
 
         function showHabaRidePayPanel(requestId, request) {
@@ -39699,6 +39897,7 @@ setInterval(() => {
             document.getElementById('haba-ride-pay-sub').textContent = scheduledFor
                 ? `Pay to confirm your ride on ${habaFormatWhen(scheduledFor)}`
                 : `Your ride to ${dropoff}`;
+            document.getElementById('haba-ride-pay-title').textContent = scheduledFor ? 'Confirm your ride' : 'Trip complete';
             document.getElementById('haba-ride-pay-hint-text').textContent = scheduledFor
                 ? "Secure card payment by Yoco. Your ride isn't booked until it's paid, and no driver is sent before then."
                 : 'Secure card payment by Yoco. An unpaid ride needs to be settled before you can book another.';
@@ -39750,7 +39949,7 @@ setInterval(() => {
                 habaAbortCheckoutWindow(checkoutWin);
                 if (err && err.code === 'functions/already-exists') onHabaRidePaid(target.id);
                 else {
-                    console.error('[haba-ride] payment failed to start', err);
+                    console.error('[haba-ride] payment failed to start', err && err.code, err && err.message, err);
                     notify("Couldn't start the payment. Please try again.", 'error');
                 }
             } finally {
@@ -44615,6 +44814,7 @@ setInterval(() => {
                 }
             }
             updateUserInfoWebsiteCard(uid, profile, websiteInfo);
+            setProfileWorkDisplay('user-info', profile.jobTitle, profile.workExperience);
             document.getElementById('user-info-following-count').textContent = formatProfileCount(profile.followingCount);
             document.getElementById('user-info-followers-count').textContent = formatProfileCount(profile.followersCount);
             const postsCount = profilePostCountFor(uid);

@@ -1102,6 +1102,7 @@
         /* Threads-style colored tag pills — each has a small two-tone dot ahead of the
            label (mirrors the little colored icon Threads shows before "AI Threads",
            "UFC Threads", etc. on a profile) instead of reading as a plain gray chip. */
+        #my-profile-community-pills, #user-info-community-pills { display: none !important; }
         .profile-community-pills { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 0 14px; padding: 1px 0; }
         .profile-community-pills::-webkit-scrollbar { display: none; }
         .profile-community-pill {
@@ -33887,9 +33888,9 @@ setInterval(() => {
         }
 
         // When I already follow this person AND they take subscriptions, the main slot becomes
-        // Subscribe / Subscribed and the Following button shrinks to a round bell button (tap it
-        // to unfollow, same as before). Otherwise the row looks exactly as it always did.
-        const FOLLOW_BELL_ICON = '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path>';
+        // Subscribe / Subscribed and the Following button shrinks to a round person-with-check button
+        // (tap it to unfollow, same as before). Otherwise the row looks exactly as it always did.
+        const FOLLOW_BELL_ICON = '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><polyline points="16 11 18 13 22 9"></polyline>'; // user-check (kept constant name)
         function syncUserInfoActionLayout(uid) {
             const row = document.querySelector('#user-info-sheet-overlay .ig-profile-actions-row');
             const followBtn = document.getElementById('btn-user-info-follow');
@@ -34366,7 +34367,7 @@ setInterval(() => {
                 document.getElementById('my-profile-sticky-name').textContent = user.displayName || (user.email ? user.email.split('@')[0] : 'User');
                 document.getElementById('my-profile-sticky-count').textContent = `${myPostsCount} posts`;
                 initProfileStickyHeader(profileTabEl, 'my-profile-sticky-header', '.ig-profile-actions-row');
-                renderProfileCommunityPills('my-profile-community-pills', user.uid);
+                // Communities pill row removed from profiles (was 2 extra DB reads + a page fetch per pill).
                 const usernameLocked = myProfile.usernameChanged && !isVerifiedUid(user.uid);
                 document.getElementById('username-edit-section').style.display = usernameLocked ? 'none' : 'block';
                 document.getElementById('username-locked-note').style.display = usernameLocked ? 'block' : 'none';
@@ -44087,8 +44088,39 @@ setInterval(() => {
             return profilePostsInflight[uid];
         }
 
+        // Building a full feed card is expensive, and a profile can have hundreds of posts. Render the first
+        // few straight away and append more only as the person scrolls near the end of the list.
+        function appendProfileCardsInBatches(listEl, items, batchSize = 8) {
+            let idx = 0;
+            const sentinel = document.createElement('div');
+            sentinel.className = 'profile-list-sentinel';
+            sentinel.style.cssText = 'width:100%;height:1px;';
+            const io = ('IntersectionObserver' in window)
+                ? new IntersectionObserver((entries) => { if (entries.some(en => en.isIntersecting)) next(); }, { rootMargin: '900px 0px' })
+                : null;
+            listEl._pfObserver = io;
+            function next() {
+                if (io) io.unobserve(sentinel);
+                const end = Math.min(idx + batchSize, items.length);
+                const frag = document.createDocumentFragment();
+                for (; idx < end; idx++) frag.appendChild(buildFeedPostCard(items[idx][0], items[idx][1]));
+                if (sentinel.parentNode) sentinel.remove();
+                listEl.appendChild(frag);
+                if (idx < items.length) {
+                    listEl.appendChild(sentinel);
+                    if (io) io.observe(sentinel);
+                    else next(); // no IntersectionObserver: just render everything
+                } else if (io) {
+                    io.disconnect();
+                    listEl._pfObserver = null;
+                }
+            }
+            next();
+        }
+
         function buildProfilePostsList(listEl, uid) {
             if (!listEl) return;
+            if (listEl._pfObserver) { listEl._pfObserver.disconnect(); listEl._pfObserver = null; }
             if (!uid) { listEl.innerHTML = ''; return; }
 
             const pinnedId = (cachedUsers[uid] && cachedUsers[uid].pinnedPostId) || null;
@@ -44111,7 +44143,7 @@ setInterval(() => {
             // feed, so reactions, comments, collage, etc. all work). Other people's profiles keep
             // the 3-column tile grid.
             if (listEl.id === 'my-profile-posts-list' || listEl.id === 'user-info-posts-list') {
-                items.forEach(([postId, post]) => listEl.appendChild(buildFeedPostCard(postId, post)));
+                appendProfileCardsInBatches(listEl, items);
                 return;
             }
 
@@ -44324,8 +44356,10 @@ setInterval(() => {
             loadFullProfilePosts(uid);
             document.getElementById('user-info-sticky-name').textContent = profile.name || 'Unknown User';
             document.getElementById('user-info-sticky-count').textContent = `${formatProfileCount(postsCount)} posts`;
-            renderFollowedByRow(uid);
-            renderProfileCommunityPills('user-info-community-pills', uid);
+            // Cosmetic and potentially large (reads the person's whole followers list): run it after the
+            // profile has painted instead of competing with the first render.
+            setTimeout(() => { if (userInfoSheetUid === uid) renderFollowedByRow(uid); }, 350);
+            // Communities pill row removed from profiles.
             const msgBtn = document.getElementById('btn-user-info-message');
             const followBtn = document.getElementById('btn-user-info-follow');
             const msgBtnSticky = document.getElementById('btn-user-info-message-sticky');
@@ -60530,7 +60564,7 @@ html body:has(#chat-view-overlay.active) .side-nav.nav-scroll-hidden{transform:n
 [data-settings-panel="changepw"] .cp-show{display:flex;align-items:center;gap:8px;margin:12px 2px 0;font-size:13.5px;color:var(--text-secondary);cursor:pointer}
 </style>
 <style id="profile-follow-subscribe-layout">
-/* Following + creator takes subscriptions: [Message] [Subscribe / Subscribed] [round bell = Following] */
+/* Following + creator takes subscriptions: [Message] [Subscribe / Subscribed] [round person-check = Following] */
 html body #user-info-sheet-overlay .ig-profile-actions-row.sub-mode #btn-user-info-message{order:1!important;flex:1 1 0!important}
 html body #user-info-sheet-overlay .ig-profile-actions-row.sub-mode #btn-user-info-subscribe{order:2!important;flex:1.3 1 0!important;height:44px;border-radius:999px!important;font-size:15px;font-weight:700;background:#0A84FF!important;color:#fff!important;border:1.5px solid #0A84FF!important}
 html body #user-info-sheet-overlay .ig-profile-actions-row.sub-mode #btn-user-info-subscribe.is-subscribed{background:rgba(10,132,255,.14)!important;color:#0A84FF!important}

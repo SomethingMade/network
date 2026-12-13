@@ -10076,6 +10076,7 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
                 </div>
                 <svg id="btn-market-my-shop" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="var(--primary-blue)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="cursor:pointer; display:none;" title="My Shop"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
             </div>
+            <h2 class="mk-headline">What are you looking for today?</h2>
             <div class="market-search-wrap">
                 <div class="search-box" style="margin-bottom:0;">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -10089,6 +10090,8 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
                     <p>Business Accounts can open a shop and list items for sale.</p>
                 </div>
             </div>
+            <div id="market-chips" class="mk-chips"></div>
+            <div class="mk-section">Latest shops</div>
             <div id="market-shop-grid" class="market-shop-grid"></div>
             <div id="market-empty" class="notif-empty-state" style="display:none;">No shops yet.</div>
         </div>
@@ -11031,7 +11034,7 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
                     <div class="wa-row-icon chip-gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg></div>
                     <div class="wa-row-body">
                         <span class="wa-row-title">Business Account <span class="group-badge-pill gold-business" id="business-account-pill" style="display:none; margin-left:6px;">Business</span></span>
-                        <span class="wa-row-sub">Get a gold verified badge and show up as a business across the app — requires Haba Verification</span>
+                        <span class="wa-row-sub">Ads, jobs and a shop. No verification needed; the gold badge is bought separately</span>
                     </div>
                     <label class="toggle-switch">
                         <input type="checkbox" id="business-account-toggle">
@@ -13146,7 +13149,7 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
                             <span class="account-type-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg></span>
                             <span class="account-type-card-body">
                                 <span class="account-type-card-title">Business Account</span>
-                                <span class="account-type-card-sub">Get a Business badge and access ads &amp; job posting</span>
+                                <span class="account-type-card-sub">Access ads &amp; job posting. Gold badge sold separately</span>
                             </span>
                         </button>
                     </div>
@@ -20775,8 +20778,7 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
         function verifiedBadgeFor(uid, isAI) {
             if (isAI || isHabaAIAccount(uid)) return VERIFIED_BADGE_SVG;
             const profile = cachedUsers[uid];
-            if (profile && profile.isBusinessAccount) return BUSINESS_BADGE_SVG;
-            if (profile && profile.paidVerifiedAt) return VERIFIED_BADGE_SVG;
+            if (profile && profile.paidVerifiedAt) return profile.isBusinessAccount ? BUSINESS_BADGE_SVG : VERIFIED_BADGE_SVG;
             return '';
         }
 
@@ -20787,7 +20789,6 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
             if (uid === AI_UID || isHabaAIAccount(uid)) return true;
             const profile = cachedUsers[uid];
             if (!profile) return false;
-            if (profile.isBusinessAccount) return true;
             if (profile.paidVerifiedAt) return true;
             return false;
         }
@@ -21621,7 +21622,7 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
             if (businessPillEl) {
                 const isAdPost = card.dataset.isAd === '1';
                 const isAIAcct = !!(profile.isAIAccount || isHabaAIAccount(uid));
-                businessPillEl.style.display = (isAdPost || profile.isBusinessAccount || isAIAcct) ? '' : 'none';
+                businessPillEl.style.display = (isAdPost || (profile.isBusinessAccount && profile.paidVerifiedAt) || isAIAcct) ? '' : 'none';
                 businessPillEl.textContent = isAdPost ? 'Sponsored' : (isAIAcct ? 'AI' : 'Business');
                 // Ads get the quieter grey pill, verified business accounts keep the gold one.
                 businessPillEl.classList.toggle('sponsored-pill', isAdPost);
@@ -22389,7 +22390,7 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
                         <div class="discover-card-body">
                             <h3>${escapeHtmlForPost(name)}${verifiedBadgeFor(uid, false)}</h3>
                             ${profile.username ? `<span class="discover-card-username">@${escapeHtmlForPost(profile.username)}</span>` : ''}
-                            ${isBusiness ? `<span class="group-badge-pill gold-business discover-card-business-pill">Business</span>` : ''}
+                            ${isBusiness && profile.paidVerifiedAt ? `<span class="group-badge-pill gold-business discover-card-business-pill">Business</span>` : ''}
                             <p class="discover-card-bio">${profile.about ? linkifyBioMentions(profile.about) : 'On Haba'}</p>
                         </div>
                         <button type="button" class="discover-card-add-btn" data-uid="${uid}">Follow</button>
@@ -32327,6 +32328,7 @@ setInterval(() => {
         let cachedShopItems = {};
         let myShopId = null;
         let marketListenersAttached = false;
+        let marketCategory = '';
         let activeShopDetailId = null;
         let activeShopItemsUnsub = null;
         let shopCoverFile = null;
@@ -32357,6 +32359,16 @@ setInterval(() => {
             let shops = Object.entries(cachedShops);
             if (q) shops = shops.filter(([, s]) => (s.name || '').toLowerCase().includes(q) || (s.category || '').toLowerCase().includes(q));
             shops.sort((a, b) => (b[1].timestamp || 0) - (a[1].timestamp || 0));
+            const cats = [...new Set(Object.values(cachedShops).map(x => (x.category || '').trim()).filter(Boolean))].sort();
+            if (!cats.includes(marketCategory)) marketCategory = '';
+            const chips = document.getElementById('market-chips');
+            chips.innerHTML = cats.length ? ['', ...cats].map(c => `<button type="button" class="mk-chip${c === marketCategory ? ' on' : ''}"></button>`).join('') : '';
+            [...chips.children].forEach((el, i) => {
+                const c = i ? cats[i - 1] : '';
+                el.textContent = c || 'All';
+                el.onclick = () => { marketCategory = c; renderMarketShopGrid(); };
+            });
+            if (marketCategory) shops = shops.filter(([, x]) => (x.category || '').trim() === marketCategory);
 
             if (!shops.length) {
                 grid.innerHTML = '';
@@ -32429,6 +32441,37 @@ setInterval(() => {
             if (activeShopItemsUnsub) { activeShopItemsUnsub(); activeShopItemsUnsub = null; }
             activeShopDetailId = null;
             cachedShopItems = {};
+        }
+
+        function openShopItemDetail(itemId) {
+            const item = cachedShopItems[itemId];
+            const shopId = activeShopDetailId;
+            const shop = cachedShops[shopId];
+            if (!item || !shop) return;
+            const me = auth.currentUser;
+            const el = document.createElement('div');
+            el.className = 'mk-item';
+            el.innerHTML = `<div class="mk-item-panel">
+                <div class="mk-item-photo"><button type="button" class="mk-round" aria-label="Back">\u2190</button></div>
+                <div class="mk-item-info"><small></small><h3></h3><p></p></div>
+                <div class="mk-item-bar"><strong></strong><button type="button" class="mk-cta">Message seller</button></div>
+            </div>`;
+            if (item.photo) el.querySelector('.mk-item-photo').style.backgroundImage = `url("${item.photo}")`;
+            el.querySelector('small').textContent = shop.name || 'Shop';
+            el.querySelector('h3').textContent = item.name || 'Item';
+            el.querySelector('p').textContent = item.description || '';
+            el.querySelector('strong').textContent = item.price || '';
+            el.onclick = (e) => { if (e.target === el || e.target.closest('.mk-round')) el.remove(); };
+            const cta = el.querySelector('.mk-cta');
+            if (!me || shop.uid === me.uid) cta.style.display = 'none';
+            cta.onclick = () => {
+                const seller = cachedUsers[shop.uid] || {};
+                el.remove();
+                closeShopDetail();
+                closeMarketSheet();
+                openChatView(shop.uid, seller.name || shop.name || 'Seller', seller.photoURL || '');
+            };
+            document.body.appendChild(el);
         }
 
         function renderShopDetailHeader(shopId) {
@@ -33473,7 +33516,7 @@ setInterval(() => {
             const editBtn = e.target.closest('[data-edit-item]');
             if (editBtn) { openShopItemEditSheet(editBtn.dataset.editItem); return; }
             const card = e.target.closest('.shop-item-card');
-            if (card) openShopItemEditSheet(card.dataset.itemId);
+            if (card) openShopItemDetail(card.dataset.itemId);
         });
 
         document.getElementById('btn-close-shop-edit-sheet').addEventListener('click', closeShopEditSheet);
@@ -34001,7 +34044,7 @@ setInterval(() => {
                 const meUid = auth.currentUser && auth.currentUser.uid;
                 if (meUid) habaWatchExternalPayment(
                     async () => !!(await get(ref(database, 'users/' + meUid + '/paidVerifiedAt'))).val(),
-                    () => notify('Payment received. Your blue badge is now active.'));
+                    () => notify('Payment received. Your badge is now active.'));
             } catch (err) {
                 habaAbortCheckoutWindow(checkoutWin);
                 console.error('buy verified badge failed', err);
@@ -34017,7 +34060,7 @@ setInterval(() => {
             if (!r) return;
             history.replaceState(null, '', window.location.pathname + window.location.hash);
             setTimeout(() => {
-                if (r === 'success') notify('Payment received. Your blue badge will appear in a moment.');
+                if (r === 'success') notify('Payment received. Your badge will appear in a moment.');
                 else if (r === 'cancelled') notify('Payment cancelled');
                 else notify("Payment didn't go through", 'error');
             }, 1500);
@@ -34731,7 +34774,14 @@ setInterval(() => {
             const buyCard = document.getElementById('verified-buy-card');
             if (buyCard) {
                 const u = auth.currentUser;
-                buyCard.style.display = (u && !isVerifiedUid(u.uid)) ? 'block' : 'none';
+                buyCard.style.display = (u && !myProfile.paidVerifiedAt) ? 'block' : 'none';
+                const colour = myProfile.isBusinessAccount ? 'gold' : 'blue';
+                const title = document.querySelector('.vb-title span');
+                if (title) title.textContent = colour + ' badge';
+                const badgePath = document.querySelector('.vb-badge-wrap svg path');
+                if (badgePath) badgePath.setAttribute('fill', myProfile.isBusinessAccount ? '#D4A017' : '#0A84FF');
+                const benefit = document.querySelector('.vb-benefit-title');
+                if (benefit) benefit.textContent = (myProfile.isBusinessAccount ? 'Gold' : 'Blue') + ' verified checkmark';
             }
             const pill = document.getElementById('paid-verified-pill');
             if (myProfile.paidVerifiedAt) {
@@ -34749,14 +34799,11 @@ setInterval(() => {
             const statusEl = document.getElementById('settings-verified-badge-status');
             const pill = document.getElementById('settings-verified-pill');
             if (!statusEl || !pill) return;
-            if (myProfile.isBusinessAccount) {
-                statusEl.textContent = 'Business accounts get a gold badge automatically';
-                pill.style.display = 'none';
-            } else if (myProfile.paidVerifiedAt) {
-                statusEl.textContent = "You've bought the permanent blue Verified Badge";
+            if (myProfile.paidVerifiedAt) {
+                statusEl.textContent = myProfile.isBusinessAccount ? 'Your gold Business badge is active' : "You've bought the permanent blue Verified Badge";
                 pill.style.display = 'inline-block';
             } else {
-                statusEl.textContent = 'Stand out with a blue badge on your profile';
+                statusEl.textContent = myProfile.isBusinessAccount ? 'Get the gold Business badge' : 'Stand out with a blue badge on your profile';
                 pill.style.display = 'none';
             }
         }
@@ -35810,33 +35857,13 @@ setInterval(() => {
             if (!user) return;
             const isBusiness = e.target.checked;
 
-            // Turning it ON requires Haba Verification first (unless a prior verification
-            // already came back Approved) — send the user through that flow instead of
-            // granting the badge on trust alone.
-            if (isBusiness) {
-                e.target.checked = false; // stays off until verification actually approves
-                try {
-                    const existing = await getDoc(doc(firestoreDb, 'businessVerifications', user.uid));
-                    if (existing.exists() && existing.data().status === 'Approved') {
-                        e.target.checked = true;
-                        // fall through to the normal write-through below
-                    } else {
-                        openHabaVerificationSheet();
-                        return;
-                    }
-                } catch (err) {
-                    openHabaVerificationSheet();
-                    return;
-                }
-            }
-
             // Switching from Business back to Personal has real consequences (loses the gold
             // badge, drops out of business features like publishing ads, and re-locks the
             // username if the one-time change was already used) — confirm before doing it.
             if (!isBusiness) {
                 const confirmed = await showCustomModal(
                     'Switch to Personal Account?',
-                    "You'll lose your gold verified badge and business features (like publishing ads). If you've already used your one-time username change, your username will be locked again. You can switch back to Business anytime.",
+                    "You'll lose your Business label, gold badge and business features (like publishing ads). If you've already used your one-time username change, your username will be locked again. You can switch back to Business anytime.",
                     true
                 );
                 if (!confirmed) {
@@ -35855,7 +35882,7 @@ setInterval(() => {
                 // (the listener hasn't caught up) — isVerifiedUid(user.uid) still correctly
                 // covers every OTHER verification path (paid, streak, follower count),
                 // so OR-ing the two together gives the right answer either way.
-                const stillVerified = isBusiness || isVerifiedUid(user.uid);
+                const stillVerified = isVerifiedUid(user.uid);
                 const usernameLocked = myProfile.usernameChanged && !stillVerified;
                 document.getElementById('username-edit-section').style.display = usernameLocked ? 'none' : 'block';
                 document.getElementById('username-locked-note').style.display = usernameLocked ? 'block' : 'none';
@@ -50283,7 +50310,7 @@ Answer questions about Haba’s features, how to use them, verification, privacy
   - App lock with PIN, end-to-end encrypted DMs with backup PIN / restore
   - Themes, data saver, clear cache, check updates
   - Insights (reach, engagement, audience, views, followers)
-  - Verification: blue verified badge (chats, posts, comments, groups; download videos; pin posts; ranking boost). Business accounts get a gold badge (requires Haba Verification first — identity check via partner Didit; ID masked elsewhere)
+  - Verification: blue verified badge (chats, posts, comments, groups; download videos; pin posts; ranking boost). Business accounts need no verification; their gold badge is bought once-off, like the blue badge
   - Earnings / payouts (banking details, request withdrawal)
   - Invite friends, help & support in settings
   - Content & copyright: users responsible for what they post; South Africa law (Copyright Act, ECT Act Section 77 take-down). Report via post menu or legal@vynix.co.za with required details. Repeat infringement can lead to suspension. POPIA for personal info without consent.
@@ -61560,6 +61587,41 @@ html:root body :is(#feed-posts-container,#my-profile-posts-list,#my-profile-save
 html body .feed-post-ad-card-footer .feed-post-ad-card-footer-info{display:block;min-width:0}
 html body .feed-post-ad-card-footer .feed-post-ad-card-footer-url{font-size:14px;font-weight:600;color:var(--text-secondary);margin:0}
 html body .feed-post-ad-card-footer .feed-post-ad-card-footer-title{display:block;margin-top:3px;font-size:15px;font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+
+<style id="haba-market">
+#market-sheet-overlay .bottom-sheet,#shop-detail-sheet-overlay .bottom-sheet{padding:0!important;background:var(--bg-base)}
+#market-sheet-overlay .notif-sheet-header{background:#0b0b0b;color:#fff;border:0;margin:0;padding:calc(12px + env(safe-area-inset-top)) 18px 6px}
+#market-sheet-overlay .notif-sheet-header :is(h3,svg,button){color:#fff!important}
+#market-sheet-overlay #btn-market-my-shop{stroke:#fff}
+.mk-headline{margin:0;padding:10px 20px 14px;background:#0b0b0b;color:#fff;font-size:26px;line-height:1.2;font-weight:700;max-width:100%}
+#market-sheet-overlay .market-search-wrap{background:#0b0b0b;padding:0 20px 20px;border-radius:0 0 28px 28px}
+#market-sheet-overlay .search-box{background:#232323;border:0;border-radius:999px;color:#aaa;min-height:48px}
+#market-sheet-overlay #market-search-input{color:#fff;background:transparent}
+#market-sheet-overlay .market-my-shop-banner{margin:14px 18px 0;padding:18px;border-radius:20px;background:var(--bg-surface)}
+.mk-chips{display:flex;gap:8px;overflow-x:auto;padding:14px 18px 0;flex:none;scrollbar-width:none}
+.mk-chip{flex:none;border:0;border-radius:999px;padding:10px 18px;background:var(--bg-alt);color:var(--text-primary);font:600 13.5px inherit;font-family:inherit}
+.mk-chip.on{background:var(--text-primary);color:var(--bg-base)}
+.mk-section{padding:16px 20px 10px;font-size:17px;font-weight:700;color:var(--text-primary)}
+#market-sheet-overlay .market-shop-grid{grid-template-columns:1fr;flex:1;min-height:0;overflow-y:auto;align-content:start;padding:0 18px 28px;gap:14px}
+#market-sheet-overlay .market-shop-card{border:0;border-radius:22px;background:var(--bg-surface);box-shadow:0 4px 18px rgba(0,0,0,.08)}
+#market-sheet-overlay .market-shop-cover{height:160px}
+#market-sheet-overlay .market-shop-name{font-size:16px}
+#shop-detail-sheet-overlay .shop-detail-cover{height:250px;margin:10px 14px 0;border-radius:24px}
+#shop-detail-sheet-overlay .shop-detail-header-row{padding-top:14px}
+#shop-detail-sheet-overlay .shop-item-card{border:0;border-radius:20px;background:var(--bg-surface);box-shadow:0 4px 16px rgba(0,0,0,.08);padding:6px}
+#shop-detail-sheet-overlay .shop-item-photo{height:128px;border-radius:15px}
+.mk-item{position:fixed;inset:0;z-index:100050;background:rgba(0,0,0,.5);display:flex;justify-content:center}
+.mk-item-panel{width:100%;max-width:560px;height:100%;display:flex;flex-direction:column;background:var(--bg-base);color:var(--text-primary)}
+.mk-item-photo{height:46%;flex:none;margin:calc(10px + env(safe-area-inset-top)) 12px 0;border-radius:26px;background:var(--bg-alt) center/cover;padding:12px}
+.mk-round{width:42px;height:42px;border:0;border-radius:50%;background:#fff;color:#111;font-size:20px}
+.mk-item-info{flex:1;overflow-y:auto;padding:18px 22px;overflow-wrap:anywhere}
+.mk-item-info small{color:var(--text-secondary)}
+.mk-item-info h3{margin:4px 0 12px;font-size:23px}
+.mk-item-info p{margin:0;line-height:1.55;color:var(--text-secondary);white-space:pre-wrap}
+.mk-item-bar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 20px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--border-color)}
+.mk-item-bar strong{font-size:20px}
+.mk-cta{margin-left:auto;border:0;border-radius:999px;padding:15px 28px;background:var(--text-primary);color:var(--bg-base);font-weight:700;font-family:inherit;font-size:15px}
 </style>
 
 <script id="profile-name-counter">

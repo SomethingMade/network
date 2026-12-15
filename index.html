@@ -15228,8 +15228,16 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
             }
         });
 
-        function showLoading() { document.getElementById("loading-overlay").classList.add("active"); }
-        function hideLoading() { document.getElementById("loading-overlay").classList.remove("active"); }
+        function showLoading() { var el = document.getElementById("loading-overlay"); if (el) el.classList.add("active"); }
+        function hideLoading() {
+            var el = document.getElementById("loading-overlay");
+            if (!el) return;
+            el.classList.remove("active");
+            // Force fully out of the way even if a CSS transition stalls
+            el.style.opacity = "0";
+            el.style.visibility = "hidden";
+            el.style.pointerEvents = "none";
+        }
 
         // Auth progress overlay: spinner + a message describing the current step. If the step
         // drags on, a reassurance line appears so it never looks frozen.
@@ -15263,8 +15271,15 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
         // bump it if slower connections need more cover, or wire it to real data-ready events
         // instead of a flat timer if that becomes worth the extra bookkeeping.
         const PAGE_SHIMMER_MIN_MS = 2000;
-        function showPageShimmer() { document.getElementById("page-shimmer-overlay").classList.add("active"); }
-        function hidePageShimmer() { document.getElementById("page-shimmer-overlay").classList.remove("active"); }
+        function showPageShimmer() { var el = document.getElementById("page-shimmer-overlay"); if (el) el.classList.add("active"); }
+        function hidePageShimmer() {
+            var el = document.getElementById("page-shimmer-overlay");
+            if (!el) return;
+            el.classList.remove("active");
+            el.style.opacity = "0";
+            el.style.visibility = "hidden";
+            el.style.pointerEvents = "none";
+        }
 
         // --- Snackbar-style alerts: queued so rapid notify() calls don't cut each other's
         // animation off mid-flight — each message gets its full slide-in/hold/slide-out cycle
@@ -20184,6 +20199,31 @@ body.dark-theme .haba-logo-img svg circle { fill: #1877F2 !important; }
   color: var(--fb-blue) !important;
 }
 </style>
+
+
+<script id="haba-overlay-failsafe">
+/* If splash/shimmer ever stick, force them off so the app is usable. */
+(function () {
+  function nukeOverlays() {
+    ["loading-overlay", "page-shimmer-overlay", "auth-progress-overlay"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove("active");
+      el.style.opacity = "0";
+      el.style.visibility = "hidden";
+      el.style.pointerEvents = "none";
+    });
+  }
+  // Early escape hatches
+  setTimeout(nukeOverlays, 4000);
+  setTimeout(nukeOverlays, 8000);
+  // Tap/click anywhere after 3s also dismisses (user recovery)
+  var armed = false;
+  setTimeout(function () { armed = true; }, 3000);
+  document.addEventListener("click", function () { if (armed) nukeOverlays(); }, true);
+  document.addEventListener("touchstart", function () { if (armed) nukeOverlays(); }, true);
+})();
+</script>
 
 </body>\n</html>\n',
                 cpp: '#include <iostream>\n\nint main() {\n    std::cout << "Hello, world!" << std::endl;\n    return 0;\n}\n',
@@ -50639,7 +50679,8 @@ setInterval(() => {
                 // the page shimmer underneath keeps showing while the feed loads. The shimmer ends as soon
                 // as the first page of posts is in (never before SHIMMER_MIN_MS, never after SHIMMER_MAX_MS),
                 // so the sequence is: splash → shimmer → content, with no blank frame or double blink.
-                const SPLASH_MS = 0, SHIMMER_MIN_MS = 300, SHIMMER_MAX_MS = 8000;
+                const SPLASH_MS = 0, SHIMMER_MIN_MS = 200, SHIMMER_MAX_MS = 2500;
+                const __shimmerStartedAt = performance.now();
                 const closeSplash = () => {
                     const loadingOverlay = document.getElementById('loading-overlay');
                     const logo = null; // splash removed — nothing to animate out
@@ -50655,10 +50696,10 @@ setInterval(() => {
                         if (logo) logo.classList.remove('splash-exit', 'splash-exit-run');
                         // splash is gone: shimmer is what the person sees until the feed is ready
                         const endShimmerWhenReady = () => {
-                            const shown = performance.now(); // shimmer has been up since first paint
+                            const shown = performance.now() - __shimmerStartedAt;
                             const ready = !user || feedInitialLoadComplete || window.__habaFeedPaintedFromCache;
                             if ((ready && shown >= SHIMMER_MIN_MS) || shown >= SHIMMER_MAX_MS) hidePageShimmer();
-                            else setTimeout(endShimmerWhenReady, 100);
+                            else setTimeout(endShimmerWhenReady, 80);
                         };
                         if (user) endShimmerWhenReady(); else hidePageShimmer();
                     }, logo ? 450 : 0);
@@ -64276,6 +64317,31 @@ body.dark-theme .haba-logo-img svg circle { fill: #1877F2 !important; }
   color: var(--fb-blue) !important;
 }
 </style>
+
+
+<script id="haba-overlay-failsafe">
+/* If splash/shimmer ever stick, force them off so the app is usable. */
+(function () {
+  function nukeOverlays() {
+    ["loading-overlay", "page-shimmer-overlay", "auth-progress-overlay"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove("active");
+      el.style.opacity = "0";
+      el.style.visibility = "hidden";
+      el.style.pointerEvents = "none";
+    });
+  }
+  // Early escape hatches
+  setTimeout(nukeOverlays, 4000);
+  setTimeout(nukeOverlays, 8000);
+  // Tap/click anywhere after 3s also dismisses (user recovery)
+  var armed = false;
+  setTimeout(function () { armed = true; }, 3000);
+  document.addEventListener("click", function () { if (armed) nukeOverlays(); }, true);
+  document.addEventListener("touchstart", function () { if (armed) nukeOverlays(); }, true);
+})();
+</script>
 
 </body>
 </html>

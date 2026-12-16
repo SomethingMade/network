@@ -23475,7 +23475,9 @@ setInterval(() => {
             // nudging scrollTop was walking the page down and burying the story row, which is
             // exactly the "opens scrolled past the top" bug. Once the burst settles, resume
             // normal anchor preservation so reordering doesn't yank the view while reading.
-            if (anchorCard && container && anchorOffsetBefore !== null && !feedInitialBurstActive) {
+            if (container && !window.__feedTouched) {
+                container.scrollTop = 0; // on launch, stay on the first post while ranking settles
+            } else if (anchorCard && container && anchorOffsetBefore !== null && !feedInitialBurstActive) {
                 const anchorOffsetAfter = anchorCard.getBoundingClientRect().top;
                 container.scrollTop += (anchorOffsetAfter - anchorOffsetBefore);
             }
@@ -23726,6 +23728,7 @@ setInterval(() => {
             const list = document.getElementById('feed-posts-list');
             if (!list || list.dataset.ioBound) return;
             list.dataset.ioBound = 'true';
+            ['touchstart', 'wheel', 'mousedown', 'keydown'].forEach(t => document.addEventListener(t, () => { window.__feedTouched = true; }, { passive: true, once: true }));
 
             // Root must be the actual scrolling ancestor (#discover-grid-scroll has
             // overflow-y: auto; #feed-posts-container does not). With the wrong root the sentinel
@@ -61842,6 +61845,12 @@ html:root body:not(#_a):not(#_b) .side-nav .nav-item.active svg{stroke:var(--fb-
 html:root body:not(#_a):not(#_b) .side-nav .nav-item.active svg .icon-fill{fill:var(--fb-blue)!important;stroke:var(--fb-blue)!important}
 html:root body:not(#_a):not(#_b) .side-nav .nav-item.active span{color:var(--fb-blue)!important}
 }
+</style>
+<style id="social-media-fullwidth">
+html:root body:not(#_a):not(#_b):not(#_c) .feed-post-card.feed-post-card.feed-post-card-ig{display:flex!important;flex-direction:column!important;padding-left:0!important;padding-right:0!important}
+html:root body:not(#_a):not(#_b):not(#_c) .feed-post-card.feed-post-card.feed-post-card-ig>.x-media-grid,html:root body:not(#_a):not(#_b):not(#_c) .feed-post-card.feed-post-card.feed-post-card-ig>.feed-post-video-wrap{box-sizing:border-box!important;align-self:stretch!important;width:100%!important;max-width:100%!important;margin:10px 0 0!important;border:0!important;border-radius:0!important}
+html:root body:not(#_a):not(#_b):not(#_c) .feed-post-card.feed-post-card.feed-post-card-ig .x-media-grid[data-count="1"] :is(.x-media-carousel-track,.x-media-grid-item,img),html:root body:not(#_a):not(#_b):not(#_c) .feed-post-card.feed-post-card.feed-post-card-ig>.feed-post-video-wrap video{width:100%!important;max-width:100%!important;margin:0!important;border-radius:0!important}
+#discover-grid-scroll,#discover-grid-scroll *{overflow-anchor:none}
 </style>
 </body>
 </html>

@@ -20779,6 +20779,59 @@ html body #ride-history-sheet-overlay #ride-header-profile-btn{width:40px!import
             return `<span class="feed-post-company-tag" data-uid="${biz.uid}" title="${title}"><span class="feed-post-company-tag-avatar" style="background-image: url('${safe}')"></span></span>`;
         }
 
+        // --- VERIFIED NAME PROTECTION ---
+        // Strict key: ignores case, accents, spacing, punctuation, emoji and common look-alike letters.
+        function looseNameKey(s) {
+            const lookalikes = { 'а':'a','е':'e','о':'o','р':'p','с':'c','х':'x','у':'y','і':'i','ѕ':'s','ј':'j','к':'k','м':'m','т':'t','ο':'o','α':'a','ι':'i','0':'o' };
+            return String(s || '').normalize('NFKD').toLowerCase()
+                .replace(/[^\p{L}\p{N}]/gu, '')
+                .replace(/[аеорсхуіѕјкмтοαι0]/g, (c) => lookalikes[c]);
+        }
+        // Simple key: must match the database rule exactly.
+        function ruleNameKey(s) {
+            return String(s || '').toLowerCase().replace(/[ ._\-#$\[\]\/]/g, '');
+        }
+        async function nameBelongsToVerified(name, myUid, indexOnly) {
+            const loose = looseNameKey(name);
+            if (!loose) return false;
+            if (['haba', 'habaai', 'gozaai'].includes(loose) && !isHabaAIAccount(myUid)) return true;
+            for (const key of new Set([ruleNameKey(name), loose])) {
+                if (!key) continue;
+                const snap = await get(ref(database, `verified_names/${key}`));
+                if (snap.exists()) return snap.val() !== myUid;
+            }
+            if (indexOnly) return false;
+            // Covers verified users who haven't logged in since this update.
+            await loadAllUsersOnce();
+            if (cachedUsers[myUid] && cachedUsers[myUid].paidVerifiedAt) return false;
+            return Object.keys(cachedUsers).some((uid) => {
+                const p = cachedUsers[uid];
+                return uid !== myUid && p && p.paidVerifiedAt && (looseNameKey(p.name) === loose || looseNameKey(p.username) === loose);
+            });
+        }
+        // Returns true (and tells the person why) when the name can't be used.
+        async function rejectProtectedName(name, myUid) {
+            try {
+                if (!(await nameBelongsToVerified(name, myUid))) return false;
+                showCustomModal("Name Protected", "That name belongs to a verified account. Please choose another.");
+            } catch (err) {
+                console.error('Name check failed', err);
+                showCustomModal("Error", "Could not check that name. Please try again.");
+            }
+            return true;
+        }
+        async function claimVerifiedName(uid, ...names) {
+            for (const name of names) {
+                for (const key of new Set([ruleNameKey(name), looseNameKey(name)])) {
+                    if (!key) continue;
+                    try {
+                        const r = ref(database, `verified_names/${key}`);
+                        if (!(await get(r)).exists()) await set(r, uid);
+                    } catch (err) { console.warn('claimVerifiedName', err && err.message); }
+                }
+            }
+        }
+
         function verifiedBadgeFor(uid, isAI) {
             if (isAI || isHabaAIAccount(uid)) return VERIFIED_BADGE_SVG;
             const profile = cachedUsers[uid];
@@ -32913,10 +32966,12 @@ setInterval(() => {
                 document.getElementById('btn-set-name-continue').click();
             }
         });
-        document.getElementById('btn-set-name-continue').addEventListener('click', () => {
+        document.getElementById('btn-set-name-continue').addEventListener('click', async () => {
             if (!setNameResolve) return;
             const name = document.getElementById('auth-name-input').value.trim().slice(0, 24);
             if (!name) return;
+            if (await rejectProtectedName(name, auth.currentUser && auth.currentUser.uid)) return;
+            if (!setNameResolve) return;
             const resolveFn = setNameResolve;
             setNameResolve = null;
             resolveFn(name);
@@ -33022,6 +33077,7 @@ setInterval(() => {
                 if (!/^[a-zA-Z0-9_]{3,20}$/.test(cleaned)) {
                     return showCustomModal("Invalid Username", "Usernames must be 3–20 characters using letters, numbers, or underscores only.");
                 }
+                if (await rejectProtectedName(cleaned, user && user.uid)) return;
                 const btn = document.getElementById('btn-set-profile-continue');
                 btn.disabled = true;
                 btn.textContent = 'Checking...';
@@ -35925,6 +35981,8 @@ setInterval(() => {
             const myProfile = cachedUsers[user.uid] || {};
             if (myProfile.usernameChanged && !isVerifiedUid(user.uid)) return showVerifiedOnlySheet('username');
 
+            if (await rejectProtectedName(cleaned, user.uid)) return;
+
             const lower = cleaned.toLowerCase();
             const btn = document.getElementById('btn-set-username');
             btn.disabled = true;
@@ -35944,7 +36002,8 @@ setInterval(() => {
                 updates[`usernames/${lower}`] = user.uid;
                 await update(ref(database), updates);
 
-                if (oldUsername && oldUsername.toLowerCase() !== lower) {
+                if (isVerifiedUid(user.uid)) await claimVerifiedName(user.uid, oldUsername, cleaned);
+                if (oldUsername && oldUsername.toLowerCase() !== lower && !isVerifiedUid(user.uid)) {
                     await remove(ref(database, `usernames/${oldUsername.toLowerCase()}`));
                 }
 
@@ -38128,6 +38187,12 @@ setInterval(() => {
             saveBtn.style.opacity = '0.7';
             saveBtn.textContent = 'Saving...';
             try {
+                if (newName !== (user.displayName || '') && await rejectProtectedName(newName, user.uid)) {
+                    saveBtn.disabled = false;
+                    saveBtn.style.opacity = '';
+                    saveBtn.textContent = originalLabel;
+                    return;
+                }
                 await updateProfile(user, { displayName: newName, photoURL: finalPhoto });
                 await update(ref(database, 'users/' + user.uid), {
                     name: newName || (user.email ? user.email.split('@')[0] : "User"),
@@ -38140,6 +38205,7 @@ setInterval(() => {
                     email: user.email || "",
                     avatarRing: pendingAvatarRing || null
                 });
+                if (isVerifiedUid(user.uid)) await claimVerifiedName(user.uid, newName);
                 if (cachedUsers[user.uid]) {
                     cachedUsers[user.uid].avatarRing = pendingAvatarRing || null;
                     cachedUsers[user.uid].jobTitle = newJobTitle || null;
@@ -38307,7 +38373,7 @@ setInterval(() => {
             ];
             try {
                 const username = cachedUsers[uid] && cachedUsers[uid].username;
-                if (username) deletions.push(remove(ref(database, 'usernames/' + username)));
+                if (username && !(cachedUsers[uid] && cachedUsers[uid].paidVerifiedAt)) deletions.push(remove(ref(database, 'usernames/' + username.toLowerCase())));
             } catch (e) { /* best effort */ }
             try {
                 const postsSnap = await get(query(ref(database, 'posts'), orderByChild('uid'), equalTo(uid)));
@@ -49752,6 +49818,13 @@ setInterval(() => {
                 // reveal below, so a targeted read of just this one field keeps the check cheap
                 // for every other (unflagged) login.
                 try {
+                    if (navigator.onLine && user.displayName && await habaRace(nameBelongsToVerified(user.displayName, user.uid, true), 1500)) {
+                        const me = await get(ref(database, 'users/' + user.uid + '/paidVerifiedAt'));
+                        if (!me.exists()) await update(ref(database, 'users/' + user.uid), { needsNamePrompt: true });
+                    }
+                } catch (err) { console.warn('verified name check', err && err.message); }
+
+                try {
                     const needsNamePromptSnap = navigator.onLine ? await habaRace(get(ref(database, 'users/' + user.uid + '/needsNamePrompt')), 1500) : null;
                     if (needsNamePromptSnap && needsNamePromptSnap.exists() && needsNamePromptSnap.val()) {
                         // Unlike the signup flows above, this can fire on a plain page load with
@@ -49865,6 +49938,7 @@ setInterval(() => {
                 try {
                     const username = await ensureUsername(user);
                     document.getElementById('display-username').textContent = '@' + username;
+                    if (existingProfileData.paidVerifiedAt) claimVerifiedName(user.uid, user.displayName, username);
                 } catch (err) { console.error('Username assignment failed', err); }
 
                 // Seed a Haba AI entry in the chat list the first time this user logs in, so

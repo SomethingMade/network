@@ -3701,7 +3701,7 @@
                 Haba operates in South Africa. Content on Haba is governed by the Copyright Act 98 of 1978 and the Electronic Communications and Transactions Act 25 of 2002 ("ECT Act"). Section 77 of the ECT Act sets out a formal process — a "take-down notice" — for requesting removal of unlawful content.</p>
 
                 <p><strong>3. How to Report Infringing or Unlawful Content</strong><br>
-                You can report a specific post directly in the app: open the ⋮ menu on the post and select "Report Post." To submit a formal take-down notice under Section 77, you can also write to us directly at <strong><a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="620e0705030e22141b0c0b1a4c010d4c1803">[email&#160;protected]</a></strong> and include:</p>
+                You can report a specific post directly in the app: open the ⋮ menu on the post and select "Report Post." To submit a formal take-down notice under Section 77, you can also write to us directly at <strong><a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="5e323b393f321e2827303726703d3170243f">[email&#160;protected]</a></strong> and include:</p>
                 <ul style="margin:6px 0 6px 18px; padding:0;">
                     <li>Your full name and contact details</li>
                     <li>A description of the content and where it appears in the app</li>
@@ -6042,6 +6042,28 @@
             if (document.readyState === 'complete') later(); else window.addEventListener('load', later, { once: true });
         })();
     </script>
+    <style id="custom-feed-tab-sheet-css">
+        #custom-feed-tab-sheet-overlay{z-index:100017}
+        #custom-feed-tab-sheet-overlay .custom-feed-tab-sheet{padding:12px 24px calc(24px + env(safe-area-inset-bottom,0px))}
+        #custom-feed-tab-sheet-overlay .custom-feed-tab-sheet-title{margin:0 0 8px;font-size:20px;line-height:1.25;font-weight:750}
+        #custom-feed-tab-sheet-overlay .custom-feed-tab-sheet-copy{margin:0 0 16px;color:var(--text-secondary);font-size:14px;line-height:1.45}
+        #custom-feed-tab-sheet-overlay .pill-input{width:100%;box-sizing:border-box;min-height:48px;margin:0 0 16px}
+        #custom-feed-tab-sheet-overlay .custom-feed-tab-sheet-actions{display:flex;gap:8px}
+        #custom-feed-tab-sheet-overlay .custom-feed-tab-sheet-actions .btn-pill{flex:1;min-height:44px}
+    </style>
+    <div id="custom-feed-tab-sheet-overlay" class="bottom-sheet-overlay" aria-hidden="true">
+        <div class="bottom-sheet custom-feed-tab-sheet" role="dialog" aria-modal="true" aria-labelledby="custom-feed-tab-sheet-title" aria-describedby="custom-feed-tab-sheet-copy">
+            <div class="sheet-handle" aria-hidden="true"></div>
+            <h2 class="custom-feed-tab-sheet-title" id="custom-feed-tab-sheet-title">Add a tab</h2>
+            <p class="custom-feed-tab-sheet-copy" id="custom-feed-tab-sheet-copy">Show posts with a word or hashtag, or from one person.</p>
+            <input type="text" class="pill-input" id="custom-feed-tab-sheet-input" maxlength="30" placeholder="#soccer, jobs or @username" aria-label="Word, hashtag, or username" autocomplete="off">
+            <div class="custom-feed-tab-sheet-actions">
+                <button type="button" class="btn-pill btn-outline" id="custom-feed-tab-sheet-cancel">Cancel</button>
+                <button type="button" class="btn-pill btn-primary" id="custom-feed-tab-sheet-add">Add tab</button>
+            </div>
+        </div>
+    </div>
+
     <script type="module" src="./app.js?v=3c278206"></script>
 <script>
 (function fbNavWiring(){
@@ -7861,6 +7883,7 @@ i.addEventListener('input',u);setInterval(u,800);u();})();
   function store(){try{localStorage.setItem(KEY,JSON.stringify(saved));}catch(e){}}
   var add=document.createElement('button');
   add.type='button'; add.className='xh-x-only'; add.setAttribute('aria-label','Add a tab');
+  add.setAttribute('aria-haspopup','dialog'); add.setAttribute('aria-controls','custom-feed-tab-sheet-overlay'); add.setAttribute('aria-expanded','false');
   add.innerHTML='Add'+icon('M12 4v16M4 12h16');
   tabs.appendChild(add);
   function makeTab(term){
@@ -7869,6 +7892,44 @@ i.addEventListener('input',u);setInterval(u,800);u();})();
     tabs.insertBefore(t,add); return t;
   }
   saved.forEach(makeTab);
+  var addSheet=document.getElementById('custom-feed-tab-sheet-overlay');
+  var addInput=document.getElementById('custom-feed-tab-sheet-input');
+  var addSheetCancel=document.getElementById('custom-feed-tab-sheet-cancel');
+  var addSheetConfirm=document.getElementById('custom-feed-tab-sheet-add');
+  var addSheetWasOpen=false;
+  function syncAddSheetState(){
+    var open=addSheet.classList.contains('active');
+    addSheet.setAttribute('aria-hidden',open?'false':'true');
+    add.setAttribute('aria-expanded',open?'true':'false');
+    if(addSheetWasOpen&&!open&&addSheet.contains(document.activeElement)) add.focus();
+    addSheetWasOpen=open;
+  }
+  new MutationObserver(syncAddSheetState).observe(addSheet,{attributes:true,attributeFilter:['class']});
+  function closeAddSheet(){
+    addSheet.classList.remove('active');
+    syncAddSheetState();
+    add.focus();
+  }
+  function addCustomTab(){
+    var term=addInput.value.trim();
+    closeAddSheet();
+    if(!term) return;
+    var i=saved.map(function(s){return s.toLowerCase();}).indexOf(term.toLowerCase()), t;
+    if(i<0){saved.push(term); store(); t=makeTab(term);}
+    else t=tabs.querySelector('[data-feed-subtab="custom:'+CSS.escape(saved[i])+'"]');
+    if(t){t.click(); t.scrollIntoView({inline:'nearest',block:'nearest'});}
+  }
+  add.addEventListener('click',function(){
+    addInput.value='';
+    addSheet.classList.add('active');
+    syncAddSheetState();
+    addInput.focus();
+  });
+  addSheetCancel.addEventListener('click',closeAddSheet);
+  addSheetConfirm.addEventListener('click',addCustomTab);
+  addInput.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();addCustomTab();}});
+  addSheet.addEventListener('click',function(e){if(e.target===addSheet) closeAddSheet();});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&addSheet.classList.contains('active')){e.preventDefault();e.stopImmediatePropagation();closeAddSheet();}},true);
   function dialog(title,hint,okText,withInput,done){
     var o=document.createElement('div'); o.className='modal-overlay active';
     o.innerHTML='<div class="custom-modal"><h3 style="margin:0 0 8px"></h3><p style="margin:0 0 14px;font-size:14px;color:var(--text-secondary)"></p>'+
@@ -7881,15 +7942,7 @@ i.addEventListener('input',u);setInterval(u,800);u();})();
     b[1].onclick=function(){o.remove(); done(input?input.value.trim():'');};
     document.body.appendChild(o); if(input) input.focus();
   }
-  add.addEventListener('click',function(){
-    dialog('Add a tab','Show posts with a word or hashtag, or from one person.','Add tab',true,function(term){
-      if(!term) return;
-      var i=saved.map(function(s){return s.toLowerCase();}).indexOf(term.toLowerCase()), t;
-      if(i<0){saved.push(term); store(); t=makeTab(term);}
-      else t=tabs.querySelector('[data-feed-subtab="custom:'+CSS.escape(saved[i])+'"]');
-      t.click(); t.scrollIntoView({inline:'nearest',block:'nearest'});
-    });
-  });
+
   /* Tapping a custom tab that is already selected offers to remove it. */
   tabs.addEventListener('click',function(e){
     var t=e.target.closest('[data-feed-subtab^="custom:"]');
@@ -8105,6 +8158,6 @@ html:root body :is(#feed-posts-container,#my-profile-posts-list,#my-profile-save
     html:root body :is(#feed-posts-container,#my-profile-posts-list,#my-profile-saved-list,#my-profile-reposts-list,#user-info-reposts-list,#ht-list,#threads-list,#user-info-posts-list,.pg-feed-list,#communities-feed-list) .feed-post-card.feed-post-card-ig:not(#xz1):not(#xz2):not(#xz3):not(#xz4) .feed-post-actions-left>.feed-post-action-btn{transition:none!important;}
 }
 </style>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6d618ef88ff93c6',t:'MTc5Nzg0NzgzMA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6d618ef88ff93c6',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6d62832b82073ec',t:'MTc5Nzg0ODQ1Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6d62832b82073ec',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>

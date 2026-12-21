@@ -1611,3 +1611,153 @@ Greet the user now in one short friendly sentence.`}})),il=!0,Ri("Listening...")
         });
     } catch (e) { /* messaging bridge unavailable */ }
 })();
+
+/* ===== Custom accent colour (appended; pairs with index.html #accent-sheet-overlay) ===== *
+ * Single value in localStorage.messenger_accent_color + RTDB users/{uid}.accentColor:
+ *   'black' | 'green' → the existing class-based presets (AL()),
+ *   '#rrggbb'         → inline CSS vars on <body> overriding every accent token.
+ * Custom colours are clamped for readability (light theme: not brighter than the
+ * white-text contrast budget; dark theme: not darker than the on-dark budget) and
+ * re-clamped when the light/dark theme changes.                                              */
+(() => {
+    const ACCENT_VARS = ["--primary-blue", "--primary-rgb", "--accent-purple", "--accent-rgb",
+        "--nav-active-green", "--nav-active-black", "--fb-blue", "--gradient-brand",
+        "--link-color", "--comment-blue", "--sc-heart", "--msg-out-bg"];
+    const hexRe = /^#[0-9a-f]{6}$/i;
+    const MODES = { black: 1, green: 1 };
+    let current = "black";
+    let appliedDark = null;   // dark-state the current hex was last fitted for (loop guard for the observer below)
+    let unsubProfile = null;
+
+    const hexToRgb = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+    const rgbToHex = (r, g, b) => "#" + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+    function relLum(r, g, b) {
+        const f = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+    }
+    // Keep a custom colour readable: bright enough on dark backgrounds, dark enough
+    // for white text on buttons. Hue/saturation are preserved; only lightness moves.
+    function fitAccent(hex, dark) {
+        if (!hexRe.test(hex)) return null;
+        let [r, g, b] = hexToRgb(hex.toLowerCase());
+        let L = relLum(r, g, b), guard = 0;
+        if (dark) { while (L < 0.22 && guard++ < 80) { r += (255 - r) * 0.08; g += (255 - g) * 0.08; b += (255 - b) * 0.08; L = relLum(r, g, b); } }
+        else { while (L > 0.30 && guard++ < 80 && r + g + b > 0) { r *= 0.90; g *= 0.90; b *= 0.90; L = relLum(r, g, b); } }
+        return rgbToHex(r, g, b);
+    }
+    function mix(hex, target, amount) {
+        const [r, g, b] = hexToRgb(hex);
+        return rgbToHex(r + (target[0] - r) * amount, g + (target[1] - g) * amount, b + (target[2] - b) * amount);
+    }
+    function visualColor(value) {
+        const dark = document.body.classList.contains("dark-theme");
+        if (value === "black") return dark ? "#6E6E73" : "#111111";
+        if (value === "green") return dark ? "#2D7FF0" : "#1763D6";
+        return fitAccent(value, dark) || value;
+    }
+    function applyAccent(value) {
+        const body = document.body;
+        if (MODES[value]) {                       // class-based presets (existing behaviour)
+            ACCENT_VARS.forEach((v) => body.style.removeProperty(v));
+            if (typeof AL === "function") AL(value);
+            current = value; appliedDark = null;
+            return;
+        }
+        if (!hexRe.test(value)) return;
+        const dark = body.classList.contains("dark-theme");
+        appliedDark = dark;
+        const hex = fitAccent(value, dark) || value.toLowerCase();
+        const [r, g, b] = hexToRgb(hex);
+        const purple = mix(hex, [0, 0, 0], 0.25);
+        const [pr, pg, pb] = hexToRgb(purple);
+        const soft = dark ? mix(hex, [255, 255, 255], 0.30) : hex;   // dark theme lightens secondary tokens (matches blue preset)
+        const set = (k, v) => body.style.setProperty(k, v);
+        set("--primary-blue", hex); set("--primary-rgb", r + "," + g + "," + b);
+        set("--accent-purple", purple); set("--accent-rgb", pr + "," + pg + "," + pb);
+        set("--nav-active-green", hex); set("--nav-active-black", soft);
+        set("--fb-blue", soft); set("--link-color", soft); set("--comment-blue", soft); set("--sc-heart", soft);
+        set("--gradient-brand", "linear-gradient(135deg, " + hex + " 0%, " + mix(hex, [0, 0, 0], 0.18) + " 100%)");
+        set("--msg-out-bg", hex);
+        if (body.classList.contains("black-accent")) body.classList.remove("black-accent");
+        current = value;
+    }
+    function renderUI() {
+        const chip = document.getElementById("accent-chip");
+        if (chip) chip.style.background = visualColor(current);
+        const label = document.getElementById("accent-current-label");
+        if (label) label.textContent = current === "black" ? "Black" : current === "green" ? "Blue" : current.toUpperCase();
+        document.querySelectorAll("#accent-grid .wallpaper-swatch[data-color]").forEach((sw) => {
+            sw.classList.toggle("selected", String(sw.dataset.color).toLowerCase() === current.toLowerCase());
+        });
+        const ci = document.getElementById("accent-custom-input");
+        if (ci && hexRe.test(current) && document.activeElement !== ci) ci.value = current;
+    }
+    function persist(value) {
+        try { localStorage.setItem("messenger_accent_color", value); } catch (e) { /* private mode */ }
+        const u = y && y.currentUser;
+        if (u) { try { M(f(p, "users/" + u.uid), { accentColor: value }); } catch (e) { /* offline */ } }
+    }
+
+    // initial apply (localStorage may already hold a custom colour)
+    try { applyAccent(localStorage.getItem("messenger_accent_color") || "black"); } catch (e) { /* noop */ }
+    renderUI();
+
+    // settings row → sheet
+    const sheet = document.getElementById("accent-sheet-overlay");
+    const rowBtn = document.getElementById("accent-settings-row");
+    if (rowBtn && sheet) rowBtn.addEventListener("click", () => { renderUI(); sheet.classList.add("active"); });
+    if (sheet) sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.classList.remove("active"); });
+
+    // preset swatches
+    const grid = document.getElementById("accent-grid");
+    if (grid) grid.addEventListener("click", (e) => {
+        const sw = e.target.closest(".wallpaper-swatch[data-color]");
+        if (!sw) return;
+        const v = String(sw.dataset.color);
+        if (!MODES[v] && !hexRe.test(v)) return;
+        applyAccent(v); persist(v); renderUI();
+        setTimeout(() => { if (sheet) sheet.classList.remove("active"); }, 160);
+    });
+
+    // free-form colour picker: live preview while dragging, persist on commit
+    const ci = document.getElementById("accent-custom-input");
+    if (ci) {
+        ci.addEventListener("input", () => { if (hexRe.test(ci.value)) { applyAccent(ci.value); renderUI(); } });
+        ci.addEventListener("change", () => { if (hexRe.test(ci.value)) { applyAccent(ci.value); persist(ci.value); renderUI(); } });
+    }
+
+    // the existing Black Accent toggle writes localStorage first (registered earlier), so read after it runs
+    const toggle = document.getElementById("setting-black-accent-toggle");
+    if (toggle) toggle.addEventListener("change", () => {
+        let v = "black";
+        try { v = localStorage.getItem("messenger_accent_color") || "black"; } catch (e) { /* noop */ }
+        applyAccent(v); persist(v); renderUI();
+    });
+
+    // account sync: accent follows the user across devices (and live-updates other tabs)
+    try {
+        const un = oh(y, (u) => {
+            if (unsubProfile) { try { unsubProfile(); } catch (e) { /* noop */ } unsubProfile = null; }
+            if (!u) return;
+            unsubProfile = fL(f(p, "users/" + u.uid), (snap) => {
+                const remote = snap.val() && snap.val().accentColor;
+                if (typeof remote === "string" && (MODES[remote] || hexRe.test(remote)) && remote !== current) {
+                    try { localStorage.setItem("messenger_accent_color", remote); } catch (e) { /* noop */ }
+                    applyAccent(remote); renderUI();
+                }
+            });
+        });
+        if (typeof un === "function") { /* kept for the app lifetime */ }
+    } catch (e) { /* sync unavailable */ }
+
+    // re-clamp custom colours when light/dark theme flips (guarded: the callback must
+    // never cause another body-class mutation, or it would loop forever)
+    try {
+        new MutationObserver(() => {
+            if (!hexRe.test(current)) return;
+            if (isDarkNow() === appliedDark) return;
+            applyAccent(current); renderUI();
+        }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    } catch (e) { /* noop */ }
+    function isDarkNow() { return document.body.classList.contains("dark-theme"); }
+})();

@@ -62368,20 +62368,25 @@ html:root body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .feed-comment-item.i
   function queue(){ if(queued) return; queued=true; requestAnimationFrame(draw); }
   function shown(el){ return el.offsetParent!==null; }
   function avatar(el){ return el.querySelector('.x-post-avatar-col .avatar, .avatar, .avatar-circle'); }
-  function line(host,left,top,width,height){
-    if(height<4) return;
+  /* x and top are screen positions: the line is placed, then corrected, so card layout rules can't shift it */
+  function line(host,x,top,width,height){
+    if(height<2) return;
     var l=document.createElement('span'); l.className='x-link'+(width>2?' elbow':'');
-    l.style.cssText='left:'+left+'px;top:'+top+'px;width:'+Math.max(width,2)+'px;height:'+height+'px';
     if(getComputedStyle(host).position==='static') host.style.position='relative';
+    function set(k,v){ l.style.setProperty(k,v,'important'); }
+    set('position','absolute'); set('display','block'); set('margin','0'); set('padding','0'); set('transform','none');
+    set('left','0px'); set('top','0px'); set('width',Math.max(width,2)+'px'); set('height',height+'px');
     host.appendChild(l);
+    var r=l.getBoundingClientRect(); set('left',(x-r.left)+'px'); set('top',(top-r.top)+'px');
   }
-  /* from the bottom of one avatar down to the next one in the thread */
+  /* from the bottom of one avatar to the top of the next one in the thread */
   function join(a,b){
     var av=avatar(a), bv=avatar(b); if(!av||!bv) return;
-    var h=a.getBoundingClientRect(), x=av.getBoundingClientRect(), y=bv.getBoundingClientRect();
-    var cx=x.left+x.width/2-h.left-1, top=x.bottom-h.top+4, indent=y.left-x.left>8;
-    var end=indent?y.top+y.height/2-h.top:y.top-h.top-4;
-    line(a,cx,top,indent?y.left-h.left-cx-4:2,end-top);
+    var s=a.getBoundingClientRect(), t=b.getBoundingClientRect(), x=av.getBoundingClientRect(), y=bv.getBoundingClientRect();
+    var cx=x.left+x.width/2-1, top=x.bottom+4;
+    if(y.left-x.left>8){ line(a,cx,top,y.left-cx-4,y.top+y.height/2-top); return; }
+    line(a,cx,top,2,s.bottom-top);          /* down to the end of this row */
+    line(b,cx,t.top,2,y.top-4-t.top);       /* and on into the next one */
   }
   function draw(){
     queued=false; mo.disconnect();
@@ -62403,8 +62408,11 @@ html:root body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .feed-comment-item.i
       while(n&&n.classList.contains('feed-comment-item')&&!shown(n)) n=n.nextElementSibling;
       if(n&&n.classList.contains('is-reply')) join(c,n);
     });
+    /* redraw when a row changes height, e.g. a photo or video finishes loading */
+    if(ro) document.querySelectorAll('#feed-posts-list>.feed-post-card,#post-comments-sheet-overlay .feed-comment-item').forEach(function(el){ro.observe(el);});
     watch();
   }
+  var ro=window.ResizeObserver?new ResizeObserver(queue):null;
   window.addEventListener('resize',queue);
   document.addEventListener('load',queue,true); /* images change row heights */
   document.addEventListener('transitionend',queue,true);

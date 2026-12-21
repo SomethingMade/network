@@ -21,6 +21,7 @@
     </script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <style>html,body{touch-action:pan-x pan-y}</style>
     <title>Haba.</title>
     <meta name="description" content="Haba is a South African social and messaging app: chat, join communities, go live and share posts. Verified badges, ad credit and coin bundles are available for purchase in rands.">
 
@@ -29,7 +30,7 @@
     <link rel="preconnect" href="https://newstart-64c43-default-rtdb.firebaseio.com" crossorigin>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="modulepreload" href="./app.js?v=0af615dd">
+    <link rel="modulepreload" href="./app.js?v=95b7f0cb">
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js">
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js">
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js">
@@ -6044,7 +6045,7 @@
             if (document.readyState === 'complete') later(); else window.addEventListener('load', later, { once: true });
         })();
     </script>
-    <script type="module" src="./app.js?v=0af615dd"></script>
+    <script type="module" src="./app.js?v=95b7f0cb"></script>
 <script>
 (function fbNavWiring(){
   var $=function(id){return document.getElementById(id)};
@@ -7663,14 +7664,15 @@ syncHint();
         if (e.touches.length === 1) { startX = e.touches[0].clientX; startY = e.touches[0].clientY; }
     }, { passive: true });
 
-    document.addEventListener('touchmove', function (e) {
+    function guard(e) {
         if (e.touches.length !== 1 || !anyOpen() || exempt(e.target)) return;     // pinch etc. untouched
         var overlay = activeOverlayOf(e.target);
         if (!overlay) { e.preventDefault(); return; }                              // finger is outside every open sheet
         var dx = e.touches[0].clientX - startX, dy = e.touches[0].clientY - startY;
         var vertical = Math.abs(dy) >= Math.abs(dx);
         if (!scrollableInside(e.target, overlay, vertical, vertical ? dy : dx)) e.preventDefault();
-    }, { passive: false });
+    }
+    document.querySelectorAll('.bottom-sheet-overlay, .modal-overlay').forEach(function (o) { o.addEventListener('touchmove', guard, { passive: false }); });
 
     document.addEventListener('wheel', function (e) {
         if (e.ctrlKey || !anyOpen() || exempt(e.target)) return;                  // ctrl+wheel = browser zoom
@@ -7831,7 +7833,7 @@ i.addEventListener('input',u);setInterval(u,800);u();})();
     new MutationObserver(() => {
         if (queued) return;
         queued = true;
-        requestAnimationFrame(() => { queued = false; scan(); });
+        setTimeout(() => { queued = false; scan(); }, 250);
     }).observe(document.body, { childList: true, subtree: true });
     scan();
 })();
@@ -7844,7 +7846,7 @@ i.addEventListener('input',u);setInterval(u,800);u();})();
 (function(){
   var sel='.feed-comment-count,.feed-repost-count,.feed-like-count,.feed-view-count',q=false;
   function run(){q=false;document.querySelectorAll(sel).forEach(function(el){var z=el.textContent.trim();el.classList.toggle('x-zero',z===''||z==='0');});}
-  function sched(){if(!q){q=true;requestAnimationFrame(run);}}
+  function sched(){if(!q){q=true;setTimeout(run,250);}}
   function boot(){run();new MutationObserver(sched).observe(document.body,{childList:true,subtree:true,characterData:true});}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();
@@ -7936,7 +7938,7 @@ i.addEventListener('input',u);setInterval(u,800);u();})();
   if(!roots.length||!window.MutationObserver) return;
   var queued=false, mo=new MutationObserver(queue);
   function watch(){ roots.forEach(function(r){ mo.observe(r,{childList:true,subtree:true,attributes:true,attributeFilter:['style','class']}); }); }
-  function queue(){ if(queued) return; queued=true; requestAnimationFrame(draw); }
+  function queue(){ if(queued) return; queued=true; setTimeout(draw,250); }
   function shown(el){ return el.offsetParent!==null; }
   function avatar(el){ return el.querySelector('.x-post-avatar-col .avatar, .avatar, .avatar-circle'); }
   /* x and top are screen positions: the line is placed, then corrected, so card layout rules can't shift it */

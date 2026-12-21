@@ -62354,5 +62354,62 @@ html:root body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tab-search #explore
 html:root body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tab-search :is(.xs-section-title,.sp-section-title,.hx-grid-title){margin:0!important;padding:14px 16px 10px!important;font-size:20px!important;font-weight:800!important;border-top:1px solid var(--border-color)}
 }
 </style>
+<style id="x-thread-lines">
+.x-link{position:absolute;box-sizing:border-box;border-left:2px solid var(--border-color);pointer-events:none;z-index:1}
+.x-link.elbow{border-bottom:2px solid var(--border-color);border-bottom-left-radius:12px}
+html:root body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .feed-comment-item.is-reply.has-next-reply::after{display:none!important}
+</style>
+<script>
+(function xThreadLines(){
+  var roots=[document.getElementById('feed-posts-list'),document.getElementById('post-comments-sheet-overlay')].filter(Boolean);
+  if(!roots.length||!window.MutationObserver) return;
+  var queued=false, mo=new MutationObserver(queue);
+  function watch(){ roots.forEach(function(r){ mo.observe(r,{childList:true,subtree:true,attributes:true,attributeFilter:['style','class']}); }); }
+  function queue(){ if(queued) return; queued=true; requestAnimationFrame(draw); }
+  function shown(el){ return el.offsetParent!==null; }
+  function avatar(el){ return el.querySelector('.x-post-avatar-col .avatar, .avatar, .avatar-circle'); }
+  function line(host,left,top,width,height){
+    if(height<4) return;
+    var l=document.createElement('span'); l.className='x-link'+(width>2?' elbow':'');
+    l.style.cssText='left:'+left+'px;top:'+top+'px;width:'+Math.max(width,2)+'px;height:'+height+'px';
+    if(getComputedStyle(host).position==='static') host.style.position='relative';
+    host.appendChild(l);
+  }
+  /* from the bottom of one avatar down to the next one in the thread */
+  function join(a,b){
+    var av=avatar(a), bv=avatar(b); if(!av||!bv) return;
+    var h=a.getBoundingClientRect(), x=av.getBoundingClientRect(), y=bv.getBoundingClientRect();
+    var cx=x.left+x.width/2-h.left-1, top=x.bottom-h.top+4, indent=y.left-x.left>8;
+    var end=indent?y.top+y.height/2-h.top:y.top-h.top-4;
+    line(a,cx,top,indent?y.left-h.left-cx-4:2,end-top);
+  }
+  function draw(){
+    queued=false; mo.disconnect();
+    roots.forEach(function(r){ r.querySelectorAll('.x-link').forEach(function(l){l.remove();}); });
+    /* feed: back-to-back posts by the same person */
+    var feed=document.getElementById('feed-posts-list');
+    if(feed){
+      var cards=[].filter.call(feed.children,function(c){return c.classList.contains('feed-post-card')&&shown(c);});
+      for(var i=0;i<cards.length-1;i++){
+        var a=cards[i], b=cards[i+1];
+        var ok=function(c){return c.dataset.uid&&c.dataset.isAd!=='1'&&!c.querySelector('.feed-repost-banner');};
+        if(ok(a)&&ok(b)&&a.dataset.uid===b.dataset.uid) join(a,b);
+      }
+    }
+    /* comments: a comment and the replies under it */
+    document.querySelectorAll('#post-comments-sheet-overlay .feed-comment-item').forEach(function(c){
+      if(!shown(c)) return;
+      var n=c.nextElementSibling;
+      while(n&&n.classList.contains('feed-comment-item')&&!shown(n)) n=n.nextElementSibling;
+      if(n&&n.classList.contains('is-reply')) join(c,n);
+    });
+    watch();
+  }
+  window.addEventListener('resize',queue);
+  document.addEventListener('load',queue,true); /* images change row heights */
+  document.addEventListener('transitionend',queue,true);
+  watch(); queue();
+})();
+</script>
 </body>
 </html>

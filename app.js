@@ -1568,3 +1568,46 @@ Greet the user now in one short friendly sentence.`}})),il=!0,Ri("Listening...")
                         <button type="button" class="rr-follow-btn${a?" added":""}" data-uid="${s}"${a?" disabled":""}>${a?"Joined":"Join"}</button>
                     </div>
                 `}).join(""))}function cm(){jD()&&(_D(),GD())}function UM(e){it("tab-search");const t=document.getElementById("search-discover");t&&(t.value=e,t.dispatchEvent(new Event("input",{bubbles:!0})),t.focus(),us(e))}(function(){const t=(r,c,l)=>{const d=document.getElementById(r);d&&d.addEventListener(c,l)},n=(r,c)=>t(r,"keydown",l=>{(l.key==="Enter"||l.key===" ")&&(l.preventDefault(),c())}),o=()=>{it("tab-status");const r=document.getElementById("discover-grid-scroll");r&&r.scrollTo({top:0,behavior:"smooth"})};t("nav-logo-btn","click",o),n("nav-logo-btn",o),n("nav-profile-btn",()=>it("tab-profile"));const s=()=>rC();t("nav-more-btn","click",s),n("nav-more-btn",s),t("nav-post-btn","click",()=>Vf());const i=document.getElementById("desktop-home-composer");if(i){const r={photo:"feed-composer-file",gif:"feed-composer-gif-btn",poll:"feed-composer-poll-btn",location:"feed-composer-location-btn"},c=l=>{Vf();const d=r[l]&&document.getElementById(r[l]);d&&setTimeout(()=>d.click(),80)};i.addEventListener("click",l=>{const d=l.target.closest("[data-dhc-action]");c(d?d.dataset.dhcAction:"text")}),i.addEventListener("keydown",l=>{(l.key==="Enter"||l.key===" ")&&l.target.classList.contains("dhc-input")&&(l.preventDefault(),c("text"))})}t("post-composer-backdrop","click",()=>{const r=document.getElementById("post-composer-close");r&&r.click()});const a=document.getElementById("right-rail");a&&a.addEventListener("click",async r=>{const c=r.target.closest(".rr-follow-btn");if(c){if(c.disabled)return;const u=c.dataset.uid;if(!u||!y.currentUser)return;c.disabled=!0,c.textContent="Following...";try{await _t(u),c.textContent="Following",c.classList.add("added"),g("You followed this person")}catch{c.disabled=!1,c.textContent="Follow",q("Error","Could not follow this person.")}return}const l=r.target.closest(".rr-trend");if(l&&l.dataset.tag){UM("#"+l.dataset.tag);return}const d=r.target.closest(".rr-user");if(d&&d.dataset.uid){pt(d.dataset.uid);return}if(r.target.closest("#rr-trends-more")){it("tab-search");const u=document.querySelector('#explore-tabs-bar [data-explore-tab="trending"]');u&&u.click();return}if(r.target.closest("#rr-follow-more")){it("tab-search");const u=document.querySelector('#explore-tabs-bar [data-explore-tab="people"]');u&&u.click()}}),t("rr-search-input","keydown",r=>{if(r.key!=="Enter")return;const c=r.currentTarget,l=c.value.trim();l&&(c.value="",c.blur(),UM(l))}),new MutationObserver(()=>requestAnimationFrame(cm)).observe(document.body,{attributes:!0,attributeFilter:["class"]}),window.addEventListener("resize",()=>requestAnimationFrame(cm)),setInterval(cm,15e3),setTimeout(cm,1200)})(),document.addEventListener("gesturestart",e=>e.preventDefault()),document.addEventListener("gesturechange",e=>e.preventDefault()),document.addEventListener("gestureend",e=>e.preventDefault());let PM=0;document.addEventListener("touchend",e=>{const t=Date.now();t-PM<=300&&e.preventDefault(),PM=t},{passive:!1}),document.addEventListener("wheel",e=>{e.ctrlKey&&e.preventDefault()},{passive:!1});
+
+/* ===== Notification-click bridge (appended; pairs with firebase-messaging-sw.js) ===== *
+ * The service worker posts:
+ *   {type:'open-chat', uid}          → handled by the existing listener earlier in this file;
+ *   {type:'open-group', groupId}     → handled right below (group chats);
+ *   {type:'notification-reply', ...} → opened + the typed reply is sent (Reply action);
+ *   {type:'notification-pending-get'}→ asked once on sign-in: a click that happened while
+ *     this page was still booting is replayed by the SW (see habaServePendingClick).      */
+(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const openTarget = (uid, groupId) => {
+        try {
+            if (uid) { const t = E[uid] || {}; St(uid, t.name, t.photoURL); return O === uid; }
+            if (groupId) { vo(groupId); return N === groupId; }
+        } catch (e) { /* app not ready / signed out */ }
+        return false;
+    };
+    const sendReply = (text) => {
+        try {
+            const input = document.getElementById("chat-view-input");
+            const send = document.getElementById("chat-view-send");
+            if (!input || !send || !text) return;
+            Xo = null;                                   // never let a reply land in an in-progress message edit
+            input.value = text;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            send.click();                                // same pattern the QR-share flow already uses
+        } catch (e) { /* keep the text in the composer if anything fails */ }
+    };
+    navigator.serviceWorker.addEventListener("message", (e) => {
+        const m = e && e.data;
+        if (!m) return;
+        if (m.type === "open-group") openTarget(m.uid, m.groupId);
+        else if (m.type === "notification-reply") { if (openTarget(m.uid, m.groupId)) sendReply(m.text); }
+    });
+    try {
+        oh(y, (u) => {                                   // fires immediately with the current user on reload
+            if (!u) return;
+            navigator.serviceWorker.ready.then((reg) => {
+                if (reg.active) reg.active.postMessage({ type: "notification-pending-get" });
+            }).catch(() => {});
+        });
+    } catch (e) { /* messaging bridge unavailable */ }
+})();

@@ -25899,6 +25899,12 @@ setInterval(() => {
                 if (feedMediaFilter === 'photos' && !hasImage) return false;
                 if (feedMediaFilter === 'text' && (hasVideo || hasImage)) return false;
             }
+            if (feedActiveSubtab.startsWith('custom:')) {
+                const term = feedActiveSubtab.slice(7).toLowerCase();
+                if (!post) return false;
+                if (term.startsWith('@')) return ((cachedUsers[post.uid] || {}).username || '').toLowerCase() === term.slice(1);
+                return (post.text || '').toLowerCase().includes(term);
+            }
             if (feedActiveSubtab !== 'following') return true;
             if (!post || !post.uid) return false;
             const user = auth.currentUser;
@@ -25911,7 +25917,9 @@ setInterval(() => {
             if (!list) return;
             list.querySelectorAll('.feed-post-card').forEach(card => {
                 const post = cachedPosts[card.dataset.postId];
-                card.style.display = feedCardMatchesSubtab(post) ? '' : 'none';
+                // The card stylesheets use display:flex !important, so hiding has to be !important too.
+                if (feedCardMatchesSubtab(post)) card.style.removeProperty('display');
+                else card.style.setProperty('display', 'none', 'important');
             });
             updateFeedEmptyState();
         }
@@ -26265,6 +26273,12 @@ setInterval(() => {
             if (Object.keys(cachedPosts).length === 0) {
                 if (messageEl) messageEl.textContent = 'No posts yet. Be the first to share something!';
                 emptyState.style.display = 'block';
+                return;
+            }
+            if (feedActiveSubtab.startsWith('custom:')) {
+                const shown = [...document.querySelectorAll('#feed-posts-list .feed-post-card')].some(c => c.style.display !== 'none');
+                if (messageEl) messageEl.textContent = 'No loaded posts match this tab yet.';
+                emptyState.style.display = shown ? 'none' : 'block';
                 return;
             }
             if (feedActiveSubtab === 'following') {
@@ -62191,20 +62205,30 @@ html:root body :is(#feed-posts-container,#my-profile-posts-list,#my-profile-save
 })();
 </script>
 <style id="x-header">
+/* Logo: dips when tapped, then spins while the feed refreshes. */
+html:root body:not(#_a):not(#_b):not(#_c) #tab-status .home-header-wordmark svg{transition:transform .15s ease}
+html:root body:not(#_a):not(#_b):not(#_c) #tab-status .home-header-wordmark:active svg{transform:scale(.82)}
+html:root body:not(#_a):not(#_b):not(#_c) #tab-status .home-header-wordmark.refreshing svg{animation:xLogoSpin .9s cubic-bezier(.5,.1,.3,1) infinite}
+@keyframes xLogoSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){html:root body:not(#_a):not(#_b):not(#_c) #tab-status .home-header-wordmark.refreshing svg{animation:none}}
 @media (max-width:768px){
 html:root body:not(#_a):not(#_b):not(#_c) #tab-status .chat-header-top{display:grid!important;grid-template-columns:1fr auto 1fr!important;grid-template-rows:56px 48px!important;height:104px!important;min-height:104px!important;padding:0!important;gap:0!important;align-items:center}
 html:root body:not(#_a):not(#_b):not(#_c) #tab-status .chat-header-top>.explore-drawer-btn{grid-area:1/1!important;justify-self:start;margin:0 0 0 16px!important;background:none!important}
-html:root body:not(#_a):not(#_b):not(#_c) #tab-status .home-header-wordmark{grid-area:1/2!important;justify-self:center;color:var(--text-primary)!important}
+html:root body:not(#_a):not(#_b):not(#_c) #tab-status .home-header-wordmark{display:flex!important;grid-area:1/2!important;justify-self:center;color:var(--text-primary)!important}
 html:root body:not(#_a):not(#_b):not(#_c) #tab-status .home-header-wordmark .hw-text{display:none!important}
 html:root body:not(#_a):not(#_b):not(#_c) #tab-status .chat-header-top>#feed-subtabs{grid-area:2/1/3/4!important;display:flex!important;align-self:stretch;margin:0!important;padding:0!important;border-bottom:1px solid var(--border-color)!important}
 html:root body:not(#_a):not(#_b):not(#_c) #tab-status #feed-subtabs>button{flex:1 1 0!important;position:relative;display:flex;align-items:center;justify-content:center;gap:8px;padding:0!important;border:0;background:none;font:600 15px system-ui,-apple-system,Roboto,sans-serif!important;color:var(--text-secondary);white-space:nowrap}
 html:root body:not(#_a):not(#_b):not(#_c) #tab-status #feed-subtabs>button.active{color:var(--text-primary);font-weight:800!important}
 html:root body:not(#_a):not(#_b):not(#_c) #tab-status #feed-subtabs .feed-subtab-state-icon{display:none!important}
-html:root body:not(#_a):not(#_b):not(#_c) #tab-status #feed-subtabs>button.active::after{content:''!important;display:block!important;position:absolute;left:8px!important;right:8px!important;width:auto!important;transform:none!important;bottom:-1px!important;height:3px!important;border-radius:3px!important;background:var(--text-primary)!important;opacity:1!important}
+html:root body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) #tab-status #feed-subtabs>button.active::after{content:''!important;display:block!important;position:absolute!important;left:0!important;right:0!important;width:100%!important;transform:none!important;bottom:0!important;height:3px!important;border-radius:0!important;background:#1D9BF0!important;opacity:1!important}
 html:root body:not(#_a):not(#_b):not(#_c) #tab-status #feed-subtabs svg.xh-ico{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 html:root body:not(#_a):not(#_b):not(#_c) #tab-status .chat-header-top>.xh-wrap{grid-area:2/1!important;justify-self:start;align-self:end;width:0;height:0}
 html:root body:not(#_a):not(#_b):not(#_c) #tab-status #xh-all-btn{display:none!important}
 html:root body:not(#_a):not(#_b):not(#_c) #tab-status #xh-all-menu{left:12px;right:auto;top:4px}
+}
+@media (max-width:768px){
+html:root body:not(#_a):not(#_b):not(#_c) #tab-status .chat-header-top>#feed-subtabs{overflow-x:auto!important;min-width:0;scrollbar-width:none}
+html:root body:not(#_a):not(#_b):not(#_c) #tab-status #feed-subtabs>button{flex:1 0 33.333%!important;padding:0 12px!important}
 }
 @media (min-width:769px){.xh-x-only{display:none!important}}
 </style>
@@ -62215,11 +62239,49 @@ html:root body:not(#_a):not(#_b):not(#_c) #tab-status #xh-all-menu{left:12px;rig
   function icon(d){return '<svg class="xh-ico xh-x-only" viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';}
   var forYou=tabs.querySelector('[data-feed-subtab="forYou"]');
   if(forYou) forYou.insertAdjacentHTML('beforeend',icon('M6 9l6 6 6-6'));
+  var KEY='habaCustomTabs', saved=[];
+  try{saved=JSON.parse(localStorage.getItem(KEY))||[];}catch(e){}
+  function store(){try{localStorage.setItem(KEY,JSON.stringify(saved));}catch(e){}}
   var add=document.createElement('button');
-  add.type='button'; add.className='xh-x-only'; add.setAttribute('aria-label','Add story');
+  add.type='button'; add.className='xh-x-only'; add.setAttribute('aria-label','Add a tab');
   add.innerHTML='Add'+icon('M12 4v16M4 12h16');
-  add.addEventListener('click',function(){document.getElementById('story-type-sheet-overlay').classList.add('active');});
   tabs.appendChild(add);
+  function makeTab(term){
+    var t=document.createElement('button');
+    t.type='button'; t.className='feed-subtab-btn xh-x-only'; t.dataset.feedSubtab='custom:'+term; t.textContent=term;
+    tabs.insertBefore(t,add); return t;
+  }
+  saved.forEach(makeTab);
+  function dialog(title,hint,okText,withInput,done){
+    var o=document.createElement('div'); o.className='modal-overlay active';
+    o.innerHTML='<div class="custom-modal"><h3 style="margin:0 0 8px"></h3><p style="margin:0 0 14px;font-size:14px;color:var(--text-secondary)"></p>'+
+      (withInput?'<input class="pill-input" maxlength="30" placeholder="#soccer, jobs or @username" style="width:100%;box-sizing:border-box;margin-bottom:14px">':'')+
+      '<div style="display:flex;gap:8px"><button type="button" class="btn-pill btn-outline" style="flex:1">Cancel</button><button type="button" class="btn-pill btn-primary" style="flex:1"></button></div></div>';
+    o.querySelector('h3').textContent=title; o.querySelector('p').textContent=hint;
+    var input=o.querySelector('input'), b=o.querySelectorAll('button');
+    b[1].textContent=okText;
+    b[0].onclick=function(){o.remove();};
+    b[1].onclick=function(){o.remove(); done(input?input.value.trim():'');};
+    document.body.appendChild(o); if(input) input.focus();
+  }
+  add.addEventListener('click',function(){
+    dialog('Add a tab','Show posts with a word or hashtag, or from one person.','Add tab',true,function(term){
+      if(!term) return;
+      var i=saved.map(function(s){return s.toLowerCase();}).indexOf(term.toLowerCase()), t;
+      if(i<0){saved.push(term); store(); t=makeTab(term);}
+      else t=tabs.querySelector('[data-feed-subtab="custom:'+CSS.escape(saved[i])+'"]');
+      t.click(); t.scrollIntoView({inline:'nearest',block:'nearest'});
+    });
+  });
+  /* Tapping a custom tab that is already selected offers to remove it. */
+  tabs.addEventListener('click',function(e){
+    var t=e.target.closest('[data-feed-subtab^="custom:"]');
+    if(!t||!t.classList.contains('active')) return;
+    var term=t.dataset.feedSubtab.slice(7);
+    dialog('Remove this tab?',term,'Remove',false,function(){
+      saved=saved.filter(function(s){return s!==term;}); store(); forYou.click(); t.remove();
+    });
+  },true);
   /* Tapping "For you" while it is already selected opens the feed filter menu. */
   document.addEventListener('click',function(e){
     if(!mq.matches||!forYou||!forYou.contains(e.target)||!forYou.classList.contains('active')) return;

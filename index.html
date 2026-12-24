@@ -2,6 +2,32 @@
 <html lang="en" data-theme="dark"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Haba</title><meta name="theme-color" content="#000000">
+<script>try{var _th=localStorage.getItem('harbor-theme')||'dark';document.documentElement.dataset.theme=_th;document.querySelector('meta[name="theme-color"]').content=_th==='light'?'#ffffff':'#000000'}catch(e){}</script>
+<script>
+/* Register the offline service worker (sw.js must sit next to index.html). */
+(function(){
+ if(!('serviceWorker' in navigator))return;
+ if(location.protocol!=='https:'&&location.hostname!=='localhost'&&location.hostname!=='127.0.0.1')return;
+ window.addEventListener('load',function(){
+  navigator.serviceWorker.register('sw.js').then(function(reg){
+   reg.addEventListener('updatefound',function(){
+    var worker=reg.installing;
+    if(!worker)return;
+    worker.addEventListener('statechange',function(){
+     if(worker.state==='installed'){
+      window.dispatchEvent(new CustomEvent(
+       navigator.serviceWorker.controller?'haba-sw-update':'haba-sw-ready'));
+     }
+    });
+   });
+   document.addEventListener('visibilitychange',function(){
+    if(!document.hidden)reg.update().catch(function(){});
+   });
+   setInterval(function(){reg.update().catch(function(){})},60*60*1000);
+  }).catch(function(){});
+ });
+})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&display=swap">
@@ -377,7 +403,6 @@ img,video{-webkit-user-drag:none}
 .vp-spin{display:none;position:absolute;top:50%;left:50%;z-index:3;width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:50%;border:3.5px solid rgba(255,255,255,.3);border-top-color:#fff;animation:sp .8s linear infinite;pointer-events:none}
 .vp.loading .vp-spin{display:block}
 .vp.loading .vp-big{opacity:0;pointer-events:none}
-/* double-tap skip indicator */
 .vp-skip{position:absolute;top:0;bottom:0;width:35%;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#fff;font-size:13px;font-weight:700;line-height:normal;text-shadow:0 1px 4px rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .18s ease}
 .vp-skip.left{left:0;background:linear-gradient(90deg,rgba(255,255,255,.20),rgba(255,255,255,0));border-radius:0 999px 999px 0}
 .vp-skip.right{right:0;background:linear-gradient(270deg,rgba(255,255,255,.20),rgba(255,255,255,0));border-radius:999px 0 0 999px}
@@ -388,6 +413,16 @@ img,video{-webkit-user-drag:none}
 .vp:fullscreen{display:flex;align-items:center;background:#000}
 .vp:fullscreen video{height:100%;max-height:100%;object-fit:contain}
 @media(max-width:700px){.vp-time{font-size:11.5px}.vp-btn{width:34px;height:34px}.vp-bar{gap:2px;padding:20px 6px 6px}}
+/* ===== pagination + offline UI ===== */
+#feed-foot{display:flex;align-items:center;justify-content:center;gap:10px;padding:22px 16px 34px;color:var(--sec);font-size:14px;font-weight:600;min-height:76px}
+#feed-foot .spin{width:22px;height:22px;margin:0;border-width:2.5px}
+#feed-foot button{color:var(--accent);font-weight:700;font-size:15px;padding:10px 22px;border:1px solid var(--border);border-radius:999px}
+#feed-foot button:hover{background:var(--hover)}
+#new-posts-pill{position:sticky;top:118px;z-index:40;display:block;margin:10px auto -34px;background:var(--accent);color:#fff;font-size:14px;font-weight:700;padding:9px 18px;border-radius:999px;box-shadow:rgba(0,0,0,.35) 0 8px 24px}
+#new-posts-pill.hidden{display:none}
+#offline-bar{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,220%);z-index:290;background:var(--card);color:var(--text);border:1px solid var(--border);font-size:13.5px;font-weight:600;padding:10px 16px;border-radius:999px;box-shadow:rgba(0,0,0,.35) 0 10px 28px;transition:transform .35s ease;white-space:nowrap;max-width:94vw}
+#offline-bar.show{transform:translate(-50%,0)}
+@media(min-width:701px){#offline-bar{bottom:28px}}
 </style>
 </head><body>
 <!-- ===== Haba splash screen (signup included) ===== -->
@@ -395,14 +430,19 @@ img,video{-webkit-user-drag:none}
 button,input,textarea,select{font-family:inherit}
 #harbor-splash{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 24px calc(28px + env(safe-area-inset-bottom,0px));background:var(--bg);color:var(--text);text-align:center;transition:opacity .5s ease,visibility .5s}
 #harbor-splash.done{opacity:0;visibility:hidden;pointer-events:none}
-#harbor-splash .sp-mark{width:112px;height:112px;animation:spIn .7s cubic-bezier(.2,.85,.3,1.15) both}
-#harbor-splash .sp-mark svg{width:100%;height:100%;display:block;filter:drop-shadow(0 24px 50px rgba(23,69,255,.35))}
-#harbor-splash .sp-word{margin-top:32px;font-family:var(--brand);font-size:25px;letter-spacing:.42em;margin-right:-.42em;animation:spUp .6s ease .25s both}
+#harbor-splash{--sp-logo:#fff} [data-theme=light] #harbor-splash{--sp-logo:var(--accent)}
+#harbor-splash .sp-mark{width:100px;height:100px;color:var(--sp-logo);animation:spIn .7s cubic-bezier(.2,.85,.3,1.15) both}
+#harbor-splash .sp-mark svg{width:100%;height:100%;display:block;filter:drop-shadow(0 18px 42px rgba(255,255,255,.16))}
+[data-theme=light] #harbor-splash .sp-mark svg{filter:drop-shadow(0 18px 42px rgba(23,69,255,.28))}
+#harbor-splash .sp-word{color:var(--sp-logo);margin-top:32px;font-family:var(--brand);font-size:25px;letter-spacing:.42em;margin-right:-.42em;animation:spUp .6s ease .25s both}
 #harbor-splash .sp-sub{margin-top:12px;font-size:16px;font-weight:600;color:var(--sec);animation:spUp .6s ease .4s both}
 #harbor-splash .sp-dots{display:flex;gap:9px;margin-top:40px;height:9px;transition:opacity .3s}
 #harbor-splash .sp-dots i{width:9px;height:9px;border-radius:50%;background:var(--accent);animation:spDot 1.1s ease-in-out infinite}
 #harbor-splash .sp-dots i:nth-child(2){animation-delay:.15s}#harbor-splash .sp-dots i:nth-child(3){animation-delay:.3s}
 #harbor-splash.ready .sp-dots{opacity:0}
+#harbor-splash.stuck .sp-dots{opacity:0}
+#harbor-splash .sp-retry{display:none;width:100%;max-width:320px;margin-top:26px}
+#harbor-splash.stuck .sp-retry{display:block}
 #harbor-splash .sp-actions{width:100%;max-width:320px;margin-top:10px;display:flex;flex-direction:column;gap:14px;opacity:0;transform:translateY(16px);pointer-events:none;transition:opacity .45s ease,transform .45s ease}
 #harbor-splash.ready .sp-actions{opacity:1;transform:none;pointer-events:auto}
 #harbor-splash .sp-btn{width:100%;min-height:50px;border-radius:999px;font-size:16px;font-weight:700;cursor:pointer;border:1px solid transparent}
@@ -418,10 +458,11 @@ button,input,textarea,select{font-family:inherit}
 @media(prefers-reduced-motion:reduce){#harbor-splash *{animation:none!important;transition:none!important}}
 </style>
 <div id="harbor-splash" role="dialog" aria-label="Haba">
-  <div class="sp-mark" aria-hidden="true"><svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"><rect width="200" height="200" rx="45" fill="#FFF"/><path transform="translate(-15.5 -15.7) scale(.445)" d="M130 110C195 93 257 112 299 151C325 176 340 211 341 246L293 202C270 179 242 158 211 155C192 153 174 155 158 161C174 176 187 188 196 198C173 214 153 237 148 267C141 313 172 354 214 365C248 374 280 363 310 348L391 313L428 350L337 353C320 354 309 366 308 383C308 396 312 407 320 420L257 420C195 420 139 388 116 331C91 270 111 209 159 171Z" fill="#1745ff"/></svg></div>
+  <div class="sp-mark" aria-hidden="true"><svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"><path transform="translate(-38.6 -38.9) scale(.534)" d="M130 110C195 93 257 112 299 151C325 176 340 211 341 246L293 202C270 179 242 158 211 155C192 153 174 155 158 161C174 176 187 188 196 198C173 214 153 237 148 267C141 313 172 354 214 365C248 374 280 363 310 348L391 313L428 350L337 353C320 354 309 366 308 383C308 396 312 407 320 420L257 420C195 420 139 388 116 331C91 270 111 209 159 171Z" fill="currentColor"/></svg></div>
   <div class="sp-word">HABA</div>
   <div class="sp-sub">Happening now. Join Haba today.</div>
   <div class="sp-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+  <button type="button" class="sp-btn ghost sp-retry" id="sp-retry">Retry</button>
   <div class="sp-actions">
     <button type="button" class="sp-btn primary" id="sp-signup">Create account</button>
     <button type="button" class="sp-btn ghost" id="sp-signin">Sign in</button>
@@ -440,11 +481,21 @@ button,input,textarea,select{font-family:inherit}
   function check(){
     if(done) return;
     var waited=Date.now()-start;
-    if(visible('app') && !visible('auth')){ if(waited>=MIN) return dismiss(); }
-    else if(visible('auth')){ if(waited>=MIN) return sp.classList.add('ready'); }
-    else if(waited>6000) return dismiss();
+    if(visible('app') && !visible('auth')){ sp.classList.remove('stuck'); if(waited>=MIN) return dismiss(); }
+    else if(visible('auth')){ sp.classList.remove('stuck'); if(waited>=MIN) sp.classList.add('ready'); }
+    else if(waited>6000){
+      sp.classList.add('stuck');
+      var sub=sp.querySelector('.sp-sub');
+      if(sub) sub.textContent=navigator.onLine
+        ? 'Taking longer than usual. Check your connection.'
+        : 'You are offline. Reconnect and retry.';
+    }
     setTimeout(check,120);
   }
+  document.getElementById('sp-retry').onclick=function(){ location.reload(); };
+  window.addEventListener('online',function(){
+    if(sp.classList.contains('stuck')) location.reload();
+  });
   setTimeout(check,120);
   function goAuth(id){ dismiss();
     setTimeout(function(){ var b=document.getElementById(id); if(b) b.click(); },380); }
@@ -471,7 +522,7 @@ const auth=getAuth(app),db=getDatabase(app),storage=getStorage(app);
    profile_photos/ in Storage. No local/demo data. */
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let toastT;function toast(m){const t=$('#toast'),err=/could not|not found|can.t|add a|taken|sorry|failed|error|not connected/i.test(m),was=t.classList.contains('show');
+let toastT;function toast(m){const t=$('#toast'),err=/could not|not found|can.t|add a|taken|sorry|failed|error|not connected|offline/i.test(m),was=t.classList.contains('show');
  t.className=(err?'err ':'')+(was?'show':'');
  t.innerHTML=`<span class="t-ic"><svg viewBox="0 0 24 24">${err?'<path d="M12 6v8M12 17.5h.01"/>':'<path d="m5 12.5 4.5 4.5L19 7.5"/>'}</svg></span><span class="t-msg">${esc(m)}</span><span class="t-bar"></span>`;
  if(!was)requestAnimationFrame(()=>t.classList.add('show'));
@@ -553,8 +604,11 @@ function linkify(text){return esc(text).replace(/(https?:\/\/[^\s<]+)/g,'<a href
  .replace(/(^|\s)#([\p{L}\p{N}_]+)/gu,'$1<a href="#" class="tag" data-tag="$2">#$2</a>')
  .replace(/(^|\s)@([a-zA-Z0-9_]{2,20})/g,'$1<a href="#" class="tag" data-mention="$2">@$2</a>')}
 async function loadUser(uid){if(!uid)return null;if(users[uid])return users[uid];
- try{const s=await get(ref(db,`users/${uid}`));users[uid]=s.exists()?s.val():{name:'Haba user'};return users[uid]}
- catch{return users[uid]={name:'Haba user'}}}
+ try{const s=await withTimeout(get(ref(db,`users/${uid}`)),5000);
+  users[uid]=s.exists()?s.val():{name:'Haba user'};return users[uid]}
+ catch{try{const c=await idbGet('users',uid);
+   if(c){const{uid:_u,...rest}=c;return users[uid]=rest}}catch{}
+  return {name:'Haba user'}}}
 async function loadUsers(uids){await Promise.all([...new Set(uids)].map(loadUser))}
 /* ---------- modal / menu ---------- */
 function modal(html){$('#modal-root').innerHTML=`<div class="overlay"><div class="dialog">${html}</div></div>`;
@@ -693,8 +747,10 @@ function acctMenu(e){const r=e.currentTarget.getBoundingClientRect();
   {label:'Log out '+handle(myProfile),icon:'logout',fn:logout}])}
 function toggleTheme(){const d=document.documentElement;
  d.dataset.theme=d.dataset.theme==='dark'?'light':'dark';
- localStorage.setItem('harbor-theme',d.dataset.theme)}
+ localStorage.setItem('harbor-theme',d.dataset.theme);
+ const mc=document.querySelector('meta[name="theme-color"]');if(mc)mc.content=d.dataset.theme==='light'?'#ffffff':'#000000'}
 async function logout(){
+ await idbClearAll().catch(()=>{});
  try{await signOut(auth)}catch{toast('Could not log out')}}
 /* ---------- right rail ---------- */
 async function renderRight(){const r=$('#right');if(!r)return;
@@ -791,7 +847,7 @@ async function createPost(text,file,replyTo){
    upd[`posts/${k}`]={...meInfo(),text,imageUrl:url&&!video?url:null,imageUrls:url&&!video?[url]:null,videoUrl:video?url:null,visibility:'everyone',timestamp:Date.now(),likeCount:0,commentCount:0}}
   await update(ref(db),upd);if(replyTo)delete comments[replyTo];toast('Your post was sent.');return true}
  catch(e){console.error(e);toast('Could not post. Check your Haba database/storage rules.');return false}}
-/* ---------- custom video player ---------- */
+/* ---------- custom video player: focus autoplay + double-tap skip ---------- */
 function fmtDur(s){s=Math.max(0,Math.floor(s||0));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
  return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')}
 function videoHtml(url){return `<div class="vp paused" data-vp>
@@ -807,8 +863,37 @@ function videoHtml(url){return `<div class="vp paused" data-vp>
   <button class="vp-btn" data-vmute aria-label="Mute or unmute">${ic('vol')}</button>
   <button class="vp-btn" data-vfull aria-label="Fullscreen">${ic('expand')}</button>
  </div></div>`}
+/* autoplay only the most-focused video, stop it when it leaves focus */
+let soundPref=false,focusObs=null,preloadObs=null;
+const focusRatios=new Map();
+async function autoplayVideo(vp,v){
+ v.muted=!(soundPref||vp.closest('.big'));
+ try{await v.play()}catch{if(!v.muted){v.muted=true;try{await v.play()}catch{}}}}
+function updateFocusPlay(){if(document.hidden)return;
+ let best=null,bestRatio=0;
+ focusRatios.forEach((ratio,vp)=>{if(!vp.isConnected){focusRatios.delete(vp);return}
+  if(ratio>bestRatio){bestRatio=ratio;best=vp}});
+ document.querySelectorAll('[data-vp]').forEach(vp=>{const v=vp.querySelector('video');if(!v)return;
+  const ratio=focusRatios.get(vp)||0;
+  if((vp!==best||ratio<0.5)&&!v.paused&&!vp.dataset.manual)v.pause()});
+ if(best&&bestRatio>=0.65&&!best.dataset.userPaused){
+  const v=best.querySelector('video');
+  if(v&&v.paused&&!v.ended)autoplayVideo(best,v)}}
+function ensureVideoObservers(){if(focusObs)return;
+ focusObs=new IntersectionObserver(entries=>{
+  entries.forEach(e=>{focusRatios.set(e.target,e.intersectionRatio);
+   if(e.intersectionRatio<0.2){delete e.target.dataset.userPaused;delete e.target.dataset.manual}});
+  updateFocusPlay()},{threshold:[0,0.25,0.5,0.65,0.85,1]});
+ preloadObs=new IntersectionObserver(entries=>{
+  entries.forEach(e=>{if(!e.isIntersecting)return;
+   const v=e.target.querySelector('video');
+   if(v&&v.preload!=='auto'){v.preload='auto';if(v.readyState<2)v.load()}
+   preloadObs.unobserve(e.target)})},{rootMargin:'700px 0px'});
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)document.querySelectorAll('[data-vp] video').forEach(v=>v.pause());
+  else updateFocusPlay()})}
 function bindVideos(root=document){root.querySelectorAll('[data-vp]:not([data-bound])').forEach(vp=>{
- vp.dataset.bound='1';
+ vp.dataset.bound='1';ensureVideoObservers();focusObs.observe(vp);preloadObs.observe(vp);
  const v=vp.querySelector('video'),seek=vp.querySelector('[data-vseek]'),fill=vp.querySelector('.vp-fill'),
   buf=vp.querySelector('.vp-buf'),knob=vp.querySelector('.vp-knob'),time=vp.querySelector('.vp-time'),
   playBtns=vp.querySelectorAll('[data-vtoggle]'),muteBtn=vp.querySelector('[data-vmute]'),
@@ -825,9 +910,10 @@ function bindVideos(root=document){root.querySelectorAll('[data-vp]:not([data-bo
   playBtns.forEach(b=>b.innerHTML=ic(v.paused||v.ended?'play':'pause'));
   muteBtn.innerHTML=ic(v.muted||v.volume===0?'mute':'vol');paint();showUI()};
  const toggle=()=>{if(v.paused||v.ended){if(v.ended)v.currentTime=0;
+   vp.dataset.manual='1';delete vp.dataset.userPaused;
    document.querySelectorAll('[data-vp] video').forEach(o=>{if(o!==v)o.pause()});
-   v.play().catch(()=>{})}else v.pause()};
- /* double-tap left/right: skip 10s, keep tapping to add 10s each time */
+   v.play().catch(()=>{})}
+  else{vp.dataset.userPaused='1';delete vp.dataset.manual;v.pause()}};
  const showSkip=(side,acc)=>{const el=skipEls[side];
   el.querySelector('span').textContent=acc+' seconds';
   el.classList.remove('show');void el.offsetWidth;el.classList.add('show');
@@ -844,14 +930,13 @@ function bindVideos(root=document){root.querySelectorAll('[data-vp]:not([data-bo
    clearTimeout(tapT);tapT=null;lastTap={time:now,side};skip(side);return}
   lastTap={time:now,side};
   if(side==='center'){clearTimeout(tapT);tapT=null;toggle();showUI();return}
-  /* single side tap: wait a moment in case it is a double tap */
   clearTimeout(tapT);
   tapT=setTimeout(()=>{tapT=null;lastTap={time:0,side:null};toggle();showUI()},300)};
  playBtns.forEach(b=>b.onclick=e=>{e.stopPropagation();toggle()});
  v.onclick=handleTap;
  vp.addEventListener('pointermove',showUI);
  vp.addEventListener('touchstart',showUI,{passive:true});
- muteBtn.onclick=e=>{e.stopPropagation();v.muted=!v.muted;sync()};
+ muteBtn.onclick=e=>{e.stopPropagation();v.muted=!v.muted;soundPref=!v.muted;sync()};
  vp.querySelector('[data-vfull]').onclick=e=>{e.stopPropagation();
   if(document.fullscreenElement)document.exitFullscreen();
   else if(vp.requestFullscreen)vp.requestFullscreen().catch(()=>{});
@@ -877,6 +962,7 @@ function bindVideos(root=document){root.querySelectorAll('[data-vp]:not([data-bo
  ['play','pause','ended','volumechange','seeked'].forEach(ev=>v.addEventListener(ev,sync));
  v.addEventListener('waiting',()=>vp.classList.add('loading'));
  ['canplay','playing','pause','error'].forEach(ev=>v.addEventListener(ev,()=>vp.classList.remove('loading')));
+ v.addEventListener('canplay',()=>updateFocusPlay());
  sync()})}
 /* ---------- post rendering ---------- */
 function bigPostHtml(p){const u=users[p.uid]||{},d=new Date(p.createdAt);
@@ -948,8 +1034,14 @@ async function postAction(act,id,btn){const p=posts.find(x=>x.id===id);if(!p)ret
   toast(on?'Added to your Bookmarks':'Removed from your Bookmarks');
   try{await set(ref(db,on?`saved_posts/${me.uid}/${id}/default`:`saved_posts/${me.uid}/${id}`),on?true:null)}catch{}}}
 function refreshPost(id){const p=posts.find(x=>x.id===id);if(!p)return;
- $$(`[data-post="${id}"]`).forEach(el=>{const wrap=document.createElement('div');wrap.innerHTML=postHtml(p,{big:view==='thread'&&threadId===id});
-  const fresh=wrap.querySelector('.post');el.replaceWith(fresh);bindPosts(fresh.parentNode||document)})}
+ $$(`[data-post="${id}"]`).forEach(el=>{const oldV=el.querySelector('video');
+  const st=oldV?{t:oldV.currentTime,paused:oldV.paused,muted:oldV.muted}:null;
+  const wrap=document.createElement('div');wrap.innerHTML=postHtml(p,{big:view==='thread'&&threadId===id});
+  const fresh=wrap.querySelector('.post');el.replaceWith(fresh);bindPosts(fresh.parentNode||document);
+  if(st){const nv=fresh.querySelector('video');if(nv){nv.muted=st.muted;
+   const seek=()=>{try{nv.currentTime=st.t}catch{}};
+   if(nv.readyState>=1)seek();else nv.addEventListener('loadedmetadata',seek,{once:true});
+   if(!st.paused)nv.play().catch(()=>{})}}})}
 async function toggleFollow(uid){if(isMe(uid))return;const on=!follows.has(uid);
  on?follows.add(uid):follows.delete(uid);whoCache=null;
  if(followersOf[uid]!=null)followersOf[uid]+=on?1:-1;
@@ -975,9 +1067,9 @@ const fetchedThreads=new Set();
 let replySort='Relevant',showQuotes=false;
 async function loadPostsByIds(ids){const missing=[...new Set(ids)].filter(id=>id&&!posts.some(p=>p.id===id));
  if(!missing.length)return;
- const snaps=await Promise.all(missing.map(id=>get(ref(db,`posts/${id}`)).catch(()=>null)));
- snaps.forEach((s,i)=>{if(s&&s.exists())posts.push(norm(missing[i],s.val()))});
- posts.sort((a,b)=>b.createdAt-a.createdAt);
+ const snaps=await Promise.all(missing.map(id=>withTimeout(get(ref(db,`posts/${id}`)),8000).catch(()=>null)));
+ snaps.forEach((s,i)=>{if(s&&s.exists())extraPosts.push(norm(missing[i],s.val()))});
+ rebuildPosts();
  await loadUsers(posts.map(p=>p.uid))}
 function renderView(){const v=$('#view');if(!v)return;
  ({home:vHome,explore:vExplore,notifications:vNotifs,messages:vMessages,bookmarks:vBookmarks,profile:vProfile,thread:vThread}[view]||vHome)(v)}
@@ -1035,17 +1127,19 @@ function vHome(v){v.innerHTML=`<div class="chead"><div class="tabs">
  <button class="tab-plus" id="tab-plus" aria-label="More timelines">${ic('plus')}</button></div></div>
  ${spacesHtml()}
  ${composerHtml('home')}
- <div id="feed">${feedPosts().length?feedPosts().map(p=>postHtml(p)).join(''):
+ <button id="new-posts-pill" class="hidden">↑ New posts</button>
+ <div id="feed">${feedPosts().length?feedPosts().slice(0,feedShown).map(p=>postHtml(p)).join(''):
   `<div class="empty"><h2>${homeTab==='following'?'Welcome to Haba!':'Nothing here yet'}</h2>
-   <p>${homeTab==='following'?'This is the best place to see what’s happening in your world. Find some people to follow now.':'When people post, their posts will show up here. Be the first to post.'}</p></div>`}</div>`;
- v.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{homeTab=b.dataset.tab;renderView()});
+   <p>${homeTab==='following'?'This is the best place to see what’s happening in your world. Find some people to follow now.':'When people post, their posts will show up here. Be the first to post.'}</p></div>`}<div id="feed-foot"></div></div>`;
+ v.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{homeTab=b.dataset.tab;feedShown=PAGE_SIZE;renderView()});
+ const pill=v.querySelector('#new-posts-pill');if(pill)pill.onclick=()=>{renderView();window.scrollTo({top:0,behavior:'smooth'})};
  const tp=v.querySelector('#tab-plus');if(tp)tp.onclick=e=>{const r=e.currentTarget.getBoundingClientRect();
   menu(r.left-180,r.bottom+6,[
    {label:'Start a Space',icon:'bell',fn:startSpace},
    {label:'Create a list',icon:'bmk',fn:createList},
    {label:'Create post',icon:'feather',fn:()=>composeDialog()}])};
  v.querySelectorAll('[data-space]').forEach(b=>b.onclick=()=>openSpace(b.dataset.space));
- bindComposer('home');bindPosts(v)}
+ bindComposer('home');bindPosts(v);bindFeedFoot()}
 async function vExplore(v){v.innerHTML=`<div class="chead"><div style="padding:6px 16px">
  <div class="search" style="margin:0">${ic('search')}<input id="x-search" placeholder="Search" value="${esc(exploreQ)}"></div></div></div>
  <div id="x-body"><div class="spin"></div></div>`;
@@ -1277,18 +1371,155 @@ function computeTrends(){const map={};
 async function refreshMyStates(){
  liked=new Set(posts.filter(p=>p.reactions&&p.reactions[me.uid]).map(p=>p.id));
  reposted=new Set(posts.filter(p=>p.reposts&&p.reposts[me.uid]).map(p=>p.id));}
+/* ---------- pagination + offline db (IndexedDB) ---------- */
+const PAGE_SIZE=20,PAGE_RAW=30;
+let livePosts=[],liveShares=[],olderPosts=[],olderShares=[],extraPosts=[];
+let feedShown=PAGE_SIZE,pageCursor=null,feedExhausted=false,loadingOlder=false,firstLive=true,pendingTopId=null,feedObs=null;
+function rebuildPosts(){const map=new Map();
+ [...olderPosts,...extraPosts,...livePosts].forEach(p=>map.set(p.id,p));
+ posts=[...map.values()].sort((a,b)=>b.createdAt-a.createdAt);
+ const sm=new Map();
+ [...olderShares,...liveShares].forEach(r=>sm.set(r.id||(r.uid+'_'+r.repostOf+'_'+r.timestamp),r));
+ shares=[...sm.values()]}
+function updateFeedFoot(){const foot=$('#feed-foot');if(!foot)return;
+ if(loadingOlder)foot.innerHTML='<div class="spin"></div><span>Loading older posts</span>';
+ else if(feedExhausted&&feedShown>=feedPosts().length)foot.innerHTML='<span>You’re all caught up</span>';
+ else foot.innerHTML='<button type="button">Load more</button>'}
+function appendFeedSlice(from){const feed=$('#feed');if(!feed)return;
+ const domIds=[...feed.querySelectorAll('.post[data-post]')].map(el=>el.dataset.post);
+ const existing=new Set(domIds),list=feedPosts();
+ const lastIdx=domIds.length?list.findIndex(p=>p.id===domIds[domIds.length-1]):-1;
+ const want=Math.max(0,feedShown-existing.size);
+ const slice=list.slice(lastIdx+1).filter(p=>!existing.has(p.id)).slice(0,want);
+ if(slice.length){const html=slice.map(p=>postHtml(p)).join(''),foot=$('#feed-foot');
+  if(foot)foot.insertAdjacentHTML('beforebegin',html);else feed.insertAdjacentHTML('beforeend',html);
+  bindPosts(feed)}
+ updateFeedFoot()}
+async function loadOlderPage(){if(loadingOlder||feedExhausted||!pageCursor)return false;
+ loadingOlder=true;updateFeedFoot();
+ try{const snap=await withTimeout(get(query(ref(db,'posts'),orderByChild('timestamp'),
+    endAt(pageCursor.ts,pageCursor.key),limitToLast(PAGE_RAW+1))),10000);
+  const raw=[];snap.forEach(c=>raw.push({key:c.key,r:c.val()}));
+  if(raw.length<=PAGE_RAW)feedExhausted=true;
+  const page=raw.filter(x=>x.key!==pageCursor.key);
+  if(!page.length){feedExhausted=true;return false}
+  pageCursor={ts:page[0].r.timestamp||0,key:page[0].key};
+  const known=new Set(posts.map(p=>p.id));
+  page.forEach(({key,r})=>{if(isShare(r))olderShares.push({id:key,...r});
+   else if(!known.has(key))olderPosts.push(norm(key,r))});
+  rebuildPosts();
+  await loadPostsByIds(olderShares.map(r=>r.repostOf));
+  await loadUsers([...olderPosts,...olderShares].map(p=>p.uid));
+  refreshMyStates();computeTrends();cacheOfflineSoon();
+  return true}
+ catch{toast('Could not load older posts');return false}
+ finally{loadingOlder=false;updateFeedFoot()}}
+async function loadMoreFeed(){if(!$('#feed')||loadingOlder)return;
+ const before=feedShown;
+ if(feedShown<feedPosts().length){feedShown+=PAGE_SIZE;appendFeedSlice(before);return}
+ let guard=0;
+ while(feedShown>=feedPosts().length&&!feedExhausted&&guard++<3){
+  if(!await loadOlderPage())break}
+ if(feedShown<feedPosts().length){feedShown+=PAGE_SIZE;appendFeedSlice(before)}
+ updateFeedFoot()}
+function bindFeedFoot(){const foot=$('#feed-foot');if(!foot)return;
+ updateFeedFoot();foot.onclick=()=>loadMoreFeed();
+ if(feedObs)feedObs.disconnect();
+ feedObs=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting))loadMoreFeed()},
+  {rootMargin:'800px 0px'});
+ feedObs.observe(foot)}
+/* IndexedDB: posts, users and app state survive reloads and work offline */
+let idbP=null,cacheT=null;
+function withTimeout(p,ms){return Promise.race([p,
+ new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))])}
+function idb(){if(idbP)return idbP;
+ idbP=new Promise((res,rej)=>{if(!window.indexedDB)return rej(new Error('no idb'));
+  const r=indexedDB.open('haba-offline',1);
+  r.onupgradeneeded=()=>{const d=r.result;
+   d.createObjectStore('posts',{keyPath:'id'});
+   d.createObjectStore('users',{keyPath:'uid'});
+   d.createObjectStore('kv',{keyPath:'k'})};
+  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+ return idbP}
+async function idbReq(store,mode,make){const d=await idb();
+ return new Promise((res,rej)=>{const tx=d.transaction(store,mode);let req;
+  try{req=make(tx.objectStore(store))}catch(e){rej(e);return}
+  tx.oncomplete=()=>res(req&&req.result);
+  tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error)})}
+const idbGetAll=store=>idbReq(store,'readonly',os=>os.getAll());
+const idbGet=(store,key)=>idbReq(store,'readonly',os=>os.get(key));
+async function idbReplaceAll(store,items){const d=await idb();
+ return new Promise((res,rej)=>{const tx=d.transaction(store,'readwrite'),os=tx.objectStore(store);
+  os.clear();items.forEach(it=>os.put(it));
+  tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}
+async function idbClearAll(){for(const s of['posts','users','kv'])
+ await idbReq(s,'readwrite',os=>os.clear()).catch(()=>{})}
+function cacheOfflineSoon(){clearTimeout(cacheT);cacheT=setTimeout(cacheOffline,800)}
+async function cacheOffline(){if(!me)return;try{
+  await idbReplaceAll('posts',posts.slice(0,300));
+  await idbReplaceAll('users',Object.entries(users)
+   .filter(([,u])=>u&&(u.username||(u.name&&u.name!=='Haba user')))
+   .map(([uid,u])=>({uid,...u})));
+  await idbReq('kv','readwrite',os=>os.put({k:'state',uid:me.uid,
+   shares:shares.slice(-200),follows:[...follows],bookmarks:[...bookmarks],
+   notifs:notifs.slice(0,50),myProfile,pageCursor,feedExhausted,savedAt:Date.now()}));
+ }catch{}}
+async function loadOfflineCache(uid){try{
+  const state=await withTimeout(idbGet('kv','state'),3000).catch(()=>null);
+  if(!state||state.uid!==uid){if(state&&state.uid!==uid)await idbClearAll();return false}
+  const[cachedPosts,cachedUsers]=await Promise.all([idbGetAll('posts'),idbGetAll('users')]);
+  olderPosts=(cachedPosts||[]).sort((a,b)=>b.createdAt-a.createdAt);
+  olderShares=state.shares||[];
+  (cachedUsers||[]).forEach(u=>{const{uid:uUid,...rest}=u;users[uUid]=rest});
+  if(state.myProfile)myProfile=state.myProfile;
+  follows=new Set(state.follows||[]);bookmarks=new Set(state.bookmarks||[]);
+  notifs=state.notifs||[];
+  pageCursor=state.pageCursor||null;feedExhausted=!!state.feedExhausted;
+  rebuildPosts();refreshMyStates();computeTrends();
+  return olderPosts.length>0}
+ catch{return false}}
+function setOfflineBar(){let bar=$('#offline-bar');
+ if(!bar){bar=document.createElement('div');bar.id='offline-bar';
+  bar.textContent='You’re offline. Showing saved posts.';
+  document.body.appendChild(bar)}
+ bar.classList.toggle('show',!navigator.onLine)}
+window.addEventListener('offline',()=>{setOfflineBar();toast('You’re offline. Showing saved posts.')});
+window.addEventListener('online',()=>{setOfflineBar();toast('Back online');cacheOfflineSoon()});
 function startListeners(){unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];
- unsubs.push(onValue(query(ref(db,'posts'),orderByChild('timestamp'),limitToLast(200)),async s=>{
-  posts=[];shares=[];s.forEach(c=>{const r=c.val();isShare(r)?shares.push(r):posts.push(norm(c.key,r))});
-  await loadPostsByIds(shares.map(r=>r.repostOf));posts.sort((a,b)=>b.createdAt-a.createdAt);
-  await loadUsers([...posts,...shares].map(p=>p.uid));refreshMyStates();computeTrends();
-  if(!$('#app').classList.contains('hidden')&&!['TEXTAREA','INPUT'].includes(document.activeElement.tagName)){renderView();renderRight()}}));
+ unsubs.push(onValue(query(ref(db,'posts'),orderByChild('timestamp'),limitToLast(PAGE_RAW)),async s=>{
+  const raw=[];s.forEach(c=>raw.push({key:c.key,r:c.val()}));
+  livePosts=[];liveShares=[];
+  raw.forEach(({key,r})=>isShare(r)?liveShares.push({id:key,...r}):livePosts.push(norm(key,r)));
+  if(firstLive){firstLive=false;
+   if(raw.length&&pageCursor&&pageCursor.ts<(raw[0].r.timestamp||0)){
+    const newestOlder=olderPosts.length?Math.max(...olderPosts.map(p=>p.createdAt)):0;
+    if(newestOlder<(raw[0].r.timestamp||0)){olderPosts=[];olderShares=[];
+     pageCursor={ts:raw[0].r.timestamp||0,key:raw[0].key};feedExhausted=raw.length<PAGE_RAW}}
+   if(!pageCursor&&raw.length){pageCursor={ts:raw[0].r.timestamp||0,key:raw[0].key};
+    if(raw.length<PAGE_RAW)feedExhausted=true}}
+  if(livePosts.length){const minLive=Math.min(...livePosts.map(p=>p.createdAt)),
+    liveIds=new Set(livePosts.map(p=>p.id));
+   olderPosts=olderPosts.filter(p=>p.createdAt<=minLive||liveIds.has(p.id));
+   olderShares=olderShares.filter(r=>(r.timestamp||0)<=minLive||liveShares.some(x=>x.id===r.id))}
+  rebuildPosts();
+  await loadPostsByIds(shares.map(r=>r.repostOf));
+  await loadUsers([...posts,...shares].map(p=>p.uid));
+  refreshMyStates();computeTrends();cacheOfflineSoon();
+  const topId=(feedPosts()[0]||{}).id;
+  if(!$('#app').classList.contains('hidden')&&!['TEXTAREA','INPUT'].includes(document.activeElement.tagName)){
+   const anyPlaying=[...document.querySelectorAll('[data-vp] video')].some(v=>!v.paused&&!v.ended);
+   const defer=anyPlaying||(view==='home'&&window.scrollY>600);
+   renderRight();
+   if(!defer)renderView();
+   else if(view==='home'&&topId&&pendingTopId&&topId!==pendingTopId){
+    const pill=$('#new-posts-pill');if(pill)pill.classList.remove('hidden')}}
+  pendingTopId=topId}));
  unsubs.push(onValue(ref(db,`blocks/${me.uid}`),s=>{blocked=s.val()||{}}));
  unsubs.push(onValue(ref(db,`contacts/${me.uid}`),s=>{follows=new Set();
   if(s.exists())s.forEach(c=>follows.add(c.key));whoCache=null;
   if(!$('#app').classList.contains('hidden'))renderView()}));
  unsubs.push(onValue(ref(db,`saved_posts/${me.uid}`),s=>{bookmarks=new Set();
-  if(s.exists())s.forEach(c=>bookmarks.add(c.key))}));
+  if(s.exists())s.forEach(c=>bookmarks.add(c.key));cacheOfflineSoon()}));
  unsubs.push(onValue(query(ref(db,`notifications/${me.uid}`),limitToLast(50)),async s=>{
   notifs=[];s.forEach(c=>notifs.push({id:c.key,...c.val(),createdAt:c.val().timestamp}));
   notifs.sort((a,b)=>b.createdAt-a.createdAt);
@@ -1312,16 +1543,22 @@ const inInput=e=>e.target.closest&&e.target.closest('input,textarea,select,[cont
 document.addEventListener('contextmenu',e=>{if(!inInput(e))e.preventDefault()});
 document.addEventListener('selectstart',e=>{if(!inInput(e))e.preventDefault()});
 document.addEventListener('dragstart',e=>{if(!inInput(e))e.preventDefault()});
+window.addEventListener('haba-sw-ready',()=>toast('Haba is ready to work offline.'));
+window.addEventListener('haba-sw-update',()=>toast('Update ready. Reload to get the latest Haba.'));
 onAuthStateChanged(auth,async user=>{
  if(!user){me=null;unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];showAuth();return}
- me=user;await ensureProfile(user,'email');
- users[user.uid]=null;delete users[user.uid];
- myProfile=await loadUser(user.uid)||{};
+ me=user;
+ const hadCache=await loadOfflineCache(user.uid);
  if(!myProfile.name)myProfile.name=user.displayName||'Haba user';
  if(!myProfile.photoURL&&user.photoURL)myProfile.photoURL=user.photoURL;
  users[user.uid]=myProfile;
- view='home';shell();startListeners();
- if(!myProfile.username)setupUsername();
+ view='home';shell();startListeners();setOfflineBar();
+ (async()=>{await withTimeout(ensureProfile(user,'email'),6000).catch(()=>{});
+  delete users[user.uid];
+  const fresh=await loadUser(user.uid);
+  if(fresh&&fresh.name){myProfile={...myProfile,...fresh};users[user.uid]=myProfile;
+   cacheOfflineSoon();if(!hadCache&&view==='home')shell()}
+  if(!myProfile.username&&navigator.onLine)setupUsername()})();
  const m=location.hash.match(/#post\/(.+)/);if(m)setTimeout(()=>openThread(m[1]),600)});
 
 </script></body></html>

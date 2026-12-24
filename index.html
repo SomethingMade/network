@@ -153,8 +153,18 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}a{colo
 #menu button{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;font-size:15px;font-weight:700;text-align:left}
 #menu button:hover{background:var(--hover)}#menu button.danger{color:var(--red)}
 #menu .ic{width:20px;height:20px}
-#toast{position:fixed;bottom:32px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--accent);color:#fff;padding:14px 20px;border-radius:8px;font-size:15px;z-index:200;transition:.3s;max-width:92vw;text-align:center;box-shadow:0 4px 20px rgba(0,0,0,.3)}
-#toast.show{transform:translateX(-50%)}
+/* top custom alert (replaces bottom toast) */
+#toast{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translate(-50%,-170%);opacity:0;pointer-events:none;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(16px) saturate(160%);-webkit-backdrop-filter:blur(16px) saturate(160%);color:var(--text);border:1px solid var(--border);padding:12px 16px 15px;border-radius:16px;font-size:15px;font-weight:600;line-height:20px;z-index:300;width:max-content;max-width:min(92vw,440px);box-shadow:rgba(0,0,0,.35) 0 12px 32px;display:flex;align-items:center;gap:10px;transition:transform .38s cubic-bezier(.2,.9,.25,1.12),opacity .25s ease;overflow:hidden;cursor:pointer}
+[data-theme=light] #toast{background:rgba(255,255,255,.92);box-shadow:rgba(101,119,134,.28) 0 12px 32px}
+#toast.show{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+#toast .t-ic{width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+#toast .t-ic svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+#toast.err .t-ic{background:var(--red)}
+#toast .t-msg{min-width:0}
+#toast .t-bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--accent);transform-origin:left;animation:tbar 3s linear forwards}
+#toast.err .t-bar{background:var(--red)}
+@keyframes tbar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){#toast{transition:opacity .2s ease}}
 #mtop,#mnav,#fab{display:none}
 @media(max-width:1265px){#side{width:88px;align-items:center;padding:0}#side .navitem span.lbl,#acct .mid,#acct .chev{display:none}
 #btn-post{width:52px;height:52px;border-radius:50%;padding:0}#btn-post span{display:none}#acct{width:auto}}
@@ -333,7 +343,7 @@ button:active{transform:scale(.97)}
  #fab .ic{width:26px;height:26px;stroke-width:2}
  #fab:active{transform:scale(.94)}
  .search input,.dmbar input,.rpill input{font-size:16px}
- #toast{bottom:calc(72px + env(safe-area-inset-bottom))}
+ #toast{top:calc(10px + env(safe-area-inset-top));max-width:calc(100vw - 24px)}
  .post{padding:12px 16px}
  .actions{max-width:none}
 }
@@ -403,7 +413,7 @@ button,input,textarea,select{font-family:inherit}
 </script>
 <div id="auth" class="hidden"></div>
 <div id="app" class="hidden"></div>
-<div id="modal-root"></div><div id="toast"></div>
+<div id="modal-root"></div><div id="toast" role="status" aria-live="polite"></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import {getAuth,onAuthStateChanged,signOut,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,FacebookAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult} from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -420,7 +430,12 @@ const auth=getAuth(app),db=getDatabase(app),storage=getStorage(app);
    profile_photos/ in Storage. No local/demo data. */
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),3200)}
+let toastT;function toast(m){const t=$('#toast'),err=/could not|not found|can.t|add a|taken|sorry|failed|error|not connected/i.test(m),was=t.classList.contains('show');
+ t.className=(err?'err ':'')+(was?'show':'');
+ t.innerHTML=`<span class="t-ic"><svg viewBox="0 0 24 24">${err?'<path d="M12 6v8M12 17.5h.01"/>':'<path d="m5 12.5 4.5 4.5L19 7.5"/>'}</svg></span><span class="t-msg">${esc(m)}</span><span class="t-bar"></span>`;
+ if(!was)requestAnimationFrame(()=>t.classList.add('show'));
+ t.onclick=()=>{clearTimeout(toastT);t.classList.remove('show')};
+ clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),3000)}
 const fmtN=n=>{n=+n||0;if(n<1000)return ''+n;if(n<1e6)return (n/1e3).toFixed(n<1e4?1:0).replace(/\.0$/,'')+'K';return (n/1e6).toFixed(1).replace(/\.0$/,'')+'M'};
 const fmtT=t=>{const d=new Date(t),s=(Date.now()-t)/1e3;if(s<60)return Math.max(1,s|0)+'s';if(s<3600)return (s/60|0)+'m';if(s<86400)return (s/3600|0)+'h';
  return d.toLocaleDateString([],{month:'short',day:'numeric'})+(d.getFullYear()!==new Date().getFullYear()?' '+d.getFullYear():'')};

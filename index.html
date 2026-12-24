@@ -28,6 +28,24 @@
  });
 })();
 </script>
+<script>
+/* Real connectivity check. navigator.onLine only reflects the browser's
+   network interface and is often false while the network works (VPNs,
+   WebViews, captive portals, slow startup). A HEAD request to sw.js skips
+   the service worker (it only handles GET) and bypasses the HTTP cache, so
+   any response proves the network is reachable. */
+window.habaProbeOnline=function(){
+ return new Promise(function(resolve){
+  var done=false,t=setTimeout(function(){finish(false)},2500);
+  function finish(ok){if(done)return;done=true;clearTimeout(t);resolve(!!ok)}
+  try{
+   fetch('sw.js?probe='+Date.now(),{method:'HEAD',cache:'no-store'})
+    .then(function(){finish(true)})
+    .catch(function(){finish(false)});
+  }catch(e){finish(false)}
+ });
+};
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&display=swap">
@@ -473,11 +491,24 @@ button,input,textarea,select{font-family:inherit}
 <script>
 (function(){
   var sp=document.getElementById('harbor-splash'); if(!sp) return;
-  var start=Date.now(), done=false, MIN=1500;
+  var start=Date.now(), done=false, MIN=1500, lastProbe=0, probing=false;
   function dismiss(){ if(done) return; done=true; sp.classList.add('done');
     setTimeout(function(){ sp.remove(); },600); }
   function visible(id){ var el=document.getElementById(id);
     return !!el && !el.classList.contains('hidden'); }
+  function stuckMessage(){
+    var sub=sp.querySelector('.sp-sub');
+    if(done||!sub||!sp.classList.contains('stuck')||probing||Date.now()-lastProbe<5000)return;
+    probing=true;lastProbe=Date.now();
+    (window.habaProbeOnline?window.habaProbeOnline():Promise.resolve(navigator.onLine))
+      .then(function(ok){
+        probing=false;
+        if(done||!sp.classList.contains('stuck'))return;
+        sub.textContent=ok
+          ? 'Taking longer than usual. Check your connection.'
+          : 'You are offline. Reconnect and retry.';
+      });
+  }
   function check(){
     if(done) return;
     var waited=Date.now()-start;
@@ -485,10 +516,7 @@ button,input,textarea,select{font-family:inherit}
     else if(visible('auth')){ sp.classList.remove('stuck'); if(waited>=MIN) sp.classList.add('ready'); }
     else if(waited>6000){
       sp.classList.add('stuck');
-      var sub=sp.querySelector('.sp-sub');
-      if(sub) sub.textContent=navigator.onLine
-        ? 'Taking longer than usual. Check your connection.'
-        : 'You are offline. Reconnect and retry.';
+      stuckMessage();
     }
     setTimeout(check,120);
   }
@@ -496,6 +524,7 @@ button,input,textarea,select{font-family:inherit}
   window.addEventListener('online',function(){
     if(sp.classList.contains('stuck')) location.reload();
   });
+  window.addEventListener('offline',stuckMessage);
   setTimeout(check,120);
   function goAuth(id){ dismiss();
     setTimeout(function(){ var b=document.getElementById(id); if(b) b.click(); },380); }
@@ -1478,13 +1507,44 @@ async function loadOfflineCache(uid){try{
   rebuildPosts();refreshMyStates();computeTrends();
   return olderPosts.length>0}
  catch{return false}}
-function setOfflineBar(){let bar=$('#offline-bar');
+/* ---------- connection status ----------
+   navigator.onLine alone causes false "You're offline" reports (VPNs,
+   WebViews, captive portals, slow startup). Only show the offline banner
+   when both the live Firebase connection and a real network probe fail,
+   and re-check periodically so recovery does not depend on browser events. */
+let fbConnected=null,offlineShown=false,connT=null,connPoll=null,connBusy=false;
+function setOfflineBar(show){let bar=$('#offline-bar');
  if(!bar){bar=document.createElement('div');bar.id='offline-bar';
   bar.textContent='You’re offline. Showing saved posts.';
   document.body.appendChild(bar)}
- bar.classList.toggle('show',!navigator.onLine)}
-window.addEventListener('offline',()=>{setOfflineBar();toast('You’re offline. Showing saved posts.')});
-window.addEventListener('online',()=>{setOfflineBar();toast('Back online');cacheOfflineSoon()});
+ bar.classList.toggle('show',!!show)}
+async function verifyConnection(){
+ if(connBusy)return;
+ connBusy=true;
+ try{
+  let offline=false;
+  if(fbConnected!==true&&(!navigator.onLine||fbConnected===false)){
+   const reachable=await (window.habaProbeOnline?window.habaProbeOnline():Promise.resolve(navigator.onLine));
+   offline=!reachable&&fbConnected!==true;
+  }
+  const wasOffline=offlineShown;
+  offlineShown=offline;
+  setOfflineBar(offline);
+  if(offline&&!wasOffline)toast('You’re offline. Showing saved posts.');
+  if(!offline&&wasOffline)toast('Back online');
+  if(offline){if(!connPoll)connPoll=setInterval(()=>scheduleConnCheck(0),15000)}
+  else{if(connPoll){clearInterval(connPoll);connPoll=null}cacheOfflineSoon()}
+ }finally{connBusy=false}
+}
+function scheduleConnCheck(delay){clearTimeout(connT);connT=setTimeout(verifyConnection,delay)}
+onValue(ref(db,'.info/connected'),s=>{
+ fbConnected=s.val()===true;
+ /* Let Firebase reconnect briefly before announcing an outage. */
+ scheduleConnCheck(fbConnected?0:2500);
+});
+window.addEventListener('offline',()=>scheduleConnCheck(1500));
+window.addEventListener('online',()=>scheduleConnCheck(0));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)scheduleConnCheck(500)});
 function startListeners(){unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];
  unsubs.push(onValue(query(ref(db,'posts'),orderByChild('timestamp'),limitToLast(PAGE_RAW)),async s=>{
   const raw=[];s.forEach(c=>raw.push({key:c.key,r:c.val()}));
@@ -1552,13 +1612,13 @@ onAuthStateChanged(auth,async user=>{
  if(!myProfile.name)myProfile.name=user.displayName||'Haba user';
  if(!myProfile.photoURL&&user.photoURL)myProfile.photoURL=user.photoURL;
  users[user.uid]=myProfile;
- view='home';shell();startListeners();setOfflineBar();
+ view='home';shell();startListeners();scheduleConnCheck(0);
  (async()=>{await withTimeout(ensureProfile(user,'email'),6000).catch(()=>{});
   delete users[user.uid];
   const fresh=await loadUser(user.uid);
   if(fresh&&fresh.name){myProfile={...myProfile,...fresh};users[user.uid]=myProfile;
    cacheOfflineSoon();if(!hadCache&&view==='home')shell()}
-  if(!myProfile.username&&navigator.onLine)setupUsername()})();
+  if(!myProfile.username&&fbConnected!==false)setupUsername()})();
  const m=location.hash.match(/#post\/(.+)/);if(m)setTimeout(()=>openThread(m[1]),600)});
 
 </script></body></html>

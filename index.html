@@ -213,7 +213,23 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}a{colo
  .pmedia{border-radius:16px}
 }
 </style>
-</head><body>
+<style id="post-view">
+.post.big{display:block;padding:12px 16px 0;cursor:default}
+.big .bhead{display:flex;align-items:center;gap:10px}.big .who{flex:1;min-width:0;line-height:20px}.big .nm{font-weight:800}.big .hd{color:var(--sec)}
+.big .more{background:none;border:0;color:var(--sec);width:34px;height:34px}
+.big .ptext{font-size:17px;line-height:24px;margin-top:12px}
+.big .pmedia{margin-top:12px;border-radius:16px;overflow:hidden}.big .pmedia img,.big .pmedia video{display:block;width:100%;max-height:75vh;object-fit:cover}
+.big .bmeta{color:var(--sec);padding:14px 0}.big .bmeta b{color:var(--text)}
+.big .actions{display:flex;justify-content:space-between;max-width:none;margin:0;padding:8px 0;border-bottom:1px solid var(--border)}
+.rsort{display:flex;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--border)}.rsort button{background:none;border:0;color:var(--sec);font-weight:700;font-size:15px;display:flex;align-items:center;gap:4px}.rsort .ic{width:16px;height:16px}
+.rbar{position:sticky;bottom:0;margin-top:auto;padding:8px 12px;background:var(--bg)}
+.rpill{display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:999px;padding:6px 12px 6px 8px}
+.rpill input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--text);font-size:16px}
+.rpill button{background:none;border:0;color:var(--sec);padding:4px;display:flex}.rpill #r-send{color:var(--accent);font-weight:700}.rpill .hidden{display:none}
+#view:has(.rbar){display:flex;flex-direction:column;min-height:100dvh}
+#app:has(.rbar) #fab{display:none}
+@media(max-width:700px){.rbar{bottom:calc(53px + env(safe-area-inset-bottom,0px))}#view:has(.rbar){min-height:calc(100dvh - 53px)}}
+</style></head><body>
 <!-- ===== Haba splash screen (signup included) ===== -->
 <style id="harbor-splash-css">
 button,input,textarea,select{font-family:inherit}
@@ -316,6 +332,7 @@ dots:'<circle cx="5" cy="12" r=".7" fill="currentColor"/><circle cx="12" cy="12"
 feather:'<path d="M20 4c-6 0-12 5-13.5 12.5L5 21l4.5-1.5C17 18 20 12 20 4Z"/><path d="M5 19C8 14 12 10 17 7"/>',
 plus:'<path d="M12 5v14M5 12h14"/>',
 chev:'<path d="m6 9 6 6 6-6"/>',
+expand:'<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>',
 x:'<path d="M6 6l12 12M18 6 6 18"/>',
 reply:'<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5Z"/>',
 repost:'<path d="M17 2.5 21 6.5l-4 4"/><path d="M3 12.5v-1a5 5 0 0 1 5-5h13"/><path d="m7 21.5-4-4 4-4"/><path d="M21 11.5v1a5 5 0 0 1-5 5H3"/>',
@@ -598,7 +615,15 @@ async function createPost(text,file,replyTo){
   await update(ref(db),upd);if(replyTo)delete comments[replyTo];toast('Your post was sent.');return true}
  catch(e){console.error(e);toast('Could not post. Check your Haba database/storage rules.');return false}}
 /* ---------- post rendering ---------- */
-function postHtml(p,opts={}){const u=users[p.uid]||{};
+function bigPostHtml(p){const u=users[p.uid]||{},d=new Date(p.createdAt);
+ const act=(a,i,n,on)=>`<button class="act ${a} ${on?'on':''}" data-act="${a}" data-id="${p.id}"><i>${ic(i,on&&(i==='heart'||i==='bmk'))}</i><span>${n?fmtN(n):''}</span></button>`;
+ return `<article class="post big" data-post="${p.id}">
+ <div class="bhead">${avHtml(u,40,p.uid)}<div class="who" data-profile="${p.uid}"><div><span class="nm">${esc(uname(u))}</span>${badge(u)}</div><span class="hd">${esc(handle(u))}</span></div><button class="more" data-more="${p.id}">${ic('dots')}</button></div>
+ ${p.text?`<div class="ptext">${linkify(p.text)}</div>`:''}
+ ${p.mediaURL?`<div class="pmedia">${p.mediaType==='video'?`<video src="${esc(p.mediaURL)}" controls playsinline></video>`:`<img src="${esc(p.mediaURL)}" alt="">`}</div>`:''}
+ <div class="bmeta">${d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})} · ${d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'2-digit'})} · <b>${fmtN(p.viewCount)||0}</b> Views</div>
+ <div class="actions">${act('reply','reply',p.replyCount)}${act('repost','repost',p.repostCount,reposted.has(p.id))}${act('like','heart',p.likeCount,liked.has(p.id))}${act('bmk','bmk',0,bookmarks.has(p.id))}${act('share','share',0)}</div></article>`}
+function postHtml(p,opts={}){if(opts.big)return bigPostHtml(p);const u=users[p.uid]||{};
  const parent=p.replyTo?posts.find(x=>x.id===p.replyTo):null;
  return `${p.repostedBy?`<div class="reposted">${ic('repost')} ${esc(uname(users[p.repostedBy]||{}))} reposted</div>`:''}
  <article class="post" data-post="${p.id}">${avHtml(u,40,p.uid)}
@@ -625,7 +650,7 @@ function postHtml(p,opts={}){const u=users[p.uid]||{};
 function bindPosts(root){root.querySelectorAll('[data-profile]').forEach(el=>el.onclick=e=>{e.stopPropagation();openProfile(el.dataset.profile)});
  root.querySelectorAll('[data-tag]').forEach(el=>el.onclick=e=>{e.preventDefault();e.stopPropagation();exploreQ='#'+el.dataset.tag;view='explore';shell()});
  root.querySelectorAll('[data-mention]').forEach(el=>el.onclick=async e=>{e.preventDefault();e.stopPropagation();openByUsername(el.dataset.mention)});
- root.querySelectorAll('.post').forEach(el=>el.onclick=e=>{if(e.target.closest('button,a,video'))return;openThread(el.dataset.post)});
+ root.querySelectorAll('.post:not(.big)[data-post]').forEach(el=>el.onclick=e=>{if(e.target.closest('button,a,video'))return;openThread(el.dataset.post)});
  root.querySelectorAll('[data-act]').forEach(b=>b.onclick=e=>{e.stopPropagation();postAction(b.dataset.act,b.dataset.id,b)});
  root.querySelectorAll('[data-more]').forEach(b=>b.onclick=e=>{e.stopPropagation();postMenu(b.dataset.more,b)})}
 function postMenu(id,btn){const p=posts.find(x=>x.id===id);if(!p)return;const r=btn.getBoundingClientRect();
@@ -675,7 +700,7 @@ async function openByUsername(name){name=name.toLowerCase();
  if(hit)return openProfile(hit[0]);
  try{const s=await get(ref(db,`usernames/${name}`));
   if(s.exists()){await loadUser(s.val());openProfile(s.val())}else toast('Account not found')}catch{toast('Account not found')}}
-function openThread(id,focus){threadId=id;view='thread';shell();window.scrollTo(0,0);
+function openThread(id,focus){showQuotes=false;threadId=id;view='thread';shell();window.scrollTo(0,0);
  if(!viewed.has(id)){viewed.add(id);
   update(ref(db),{[`posts/${id}/impressionCount`]:increment(1)}).catch(()=>{})}
  if(focus)setTimeout(()=>{const t=$('#c-reply');if(t)t.focus()},80)}
@@ -683,6 +708,7 @@ function openThread(id,focus){threadId=id;view='thread';shell();window.scrollTo(
 
 /* ---------- views ---------- */
 const fetchedThreads=new Set();
+let replySort='Relevant',showQuotes=false;
 async function loadPostsByIds(ids){const missing=[...new Set(ids)].filter(id=>id&&!posts.some(p=>p.id===id));
  if(!missing.length)return;
  const snaps=await Promise.all(missing.map(id=>get(ref(db,`posts/${id}`)).catch(()=>null)));
@@ -849,10 +875,16 @@ function vThread(v){const p=posts.find(x=>x.id===threadId);
   <div class="empty"><h2>This post doesn’t exist</h2><p>It may have been deleted.</p></div>`;return}
  v.innerHTML=`<div class="chead"><div class="hbar"><button class="iconbtn" id="t-back">${ic('back')}</button><h1>Post</h1></div></div>
  ${postHtml(p,{big:true})}
- ${composerHtml('reply','Post your reply',true)}
- <div>${(comments[p.id]||[]).filter(c=>!blocked[c.uid]).map(c=>`<article class="post">${avHtml(users[c.uid]||c,40,c.uid)}<div class="main"><div class="phead"><span class="nm" data-profile="${c.uid}">${esc(c.name||uname(users[c.uid]||{}))}</span><span class="dotsep">·</span><span class="hd">${fmtT(c.timestamp)}</span></div>${c.text?`<div class="ptext">${linkify(c.text)}</div>`:''}${c.gifUrl?`<div class="pmedia"><img src="${esc(c.gifUrl)}" alt=""></div>`:''}</div></article>`).join('')}</div>`;
+ <div class="rsort"><button id="t-sort">${replySort} ${ic('chev')}</button><button id="t-quotes">${showQuotes?'View replies':'View quotes'} ›</button></div>
+ <div>${showQuotes?(posts.filter(q=>q.repostOf===p.id&&canSee(q)).map(q=>postHtml(q)).join('')||'<div class="empty"><p>No quotes yet.</p></div>'):[...(comments[p.id]||[])].sort((a,b)=>replySort==='Latest'?b.timestamp-a.timestamp:Object.keys(b.reactions||{}).length-Object.keys(a.reactions||{}).length).filter(c=>!blocked[c.uid]).map(c=>`<article class="post">${avHtml(users[c.uid]||c,40,c.uid)}<div class="main"><div class="phead"><span class="nm" data-profile="${c.uid}">${esc(c.name||uname(users[c.uid]||{}))}</span><span class="dotsep">·</span><span class="hd">${fmtT(c.timestamp)}</span></div>${c.text?`<div class="ptext">${linkify(c.text)}</div>`:''}${c.gifUrl?`<div class="pmedia"><img src="${esc(c.gifUrl)}" alt=""></div>`:''}</div></article>`).join('')}</div>
+ <div class="rbar"><div class="rpill">${avHtml(myProfile,32)}<input id="c-reply" placeholder="Post your reply" autocomplete="off"><button id="r-img" aria-label="Add photo">${ic('img')}</button><button id="r-big" aria-label="Expand">${ic('expand')}</button><button id="r-send" class="hidden">Reply</button></div></div>`;
  $('#t-back').onclick=appBack;
- bindComposer('reply',{replyTo:p.id,onDone:()=>renderView()});
+ const inp=$('#c-reply'),send=$('#r-send');
+ inp.oninput=()=>send.classList.toggle('hidden',!inp.value.trim());
+ send.onclick=async()=>{send.disabled=true;if(await createPost(inp.value.trim(),null,p.id)){inp.value='';inp.blur();renderView()}send.disabled=false};
+ $('#r-img').onclick=$('#r-big').onclick=()=>composeDialog(p.id);
+ $('#t-sort').onclick=()=>{replySort=replySort==='Relevant'?'Latest':'Relevant';renderView()};
+ $('#t-quotes').onclick=()=>{showQuotes=!showQuotes;renderView()};
  bindPosts(v)}
 /* ---------- messages ---------- */
 function vMessages(v){if(dmUid)return vDmChat(v);

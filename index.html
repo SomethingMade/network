@@ -390,7 +390,7 @@ function showAuth(){$('#app').classList.add('hidden');const a=$('#auth');a.class
  $('#a-signup').onclick=()=>authDialog('signup');$('#a-signin').onclick=()=>authDialog('signin');
  $('#a-fb').onclick=fbLogin}
 function authDialog(mode){const su=mode==='signup';
- const ov=modal(`<div class="dhead"><button class="iconbtn" id="d-x">✕</button><div class="logo">${logoSvg}</div><span style="width:36px"></span></div>
+ const ov=modal(`<div class="dhead"><button class="iconbtn" id="d-x">${ic('x')}</button><div class="logo">${logoSvg}</div><span style="width:36px"></span></div>
  <div class="dbody"><h2>${su?'Create your account':'Sign in to Haba'}</h2>
  ${su?`<div class="field"><label>Name</label><input id="f-name" maxlength="50" autocomplete="name"></div>
  <div class="field"><label>Username</label><input id="f-user" maxlength="15" autocomplete="username" placeholder="yourhandle"></div>`:''}
@@ -442,6 +442,27 @@ getRedirectResult(auth).then(r=>{if(r&&r.user)ensureProfile(r.user,'facebook')})
 /* ---------- app shell ---------- */
 const NAV=[['home','Home','home'],['explore','Explore','search'],['notifications','Notifications','bell'],['messages','Messages','mail'],['bookmarks','Bookmarks','bmk'],['profile','Profile','user']];
 function unreadNotifs(){return notifs.filter(n=>!n.read).length}
+/* ---------- device back button ---------- */
+const HOME={view:'home',profileUid:null,threadId:null,dmUid:null};
+let navStack=[],navCur=HOME,navDepth=0,navSkip=false;
+const navSnap=()=>({view,profileUid:view==='profile'?profileUid:null,threadId:view==='thread'?threadId:null,dmUid:view==='messages'?dmUid:null});
+const navSame=(a,b)=>a&&b&&JSON.stringify(a)===JSON.stringify(b);
+function navSync(){const signedIn=!$('#app').classList.contains('hidden'),s=signedIn?navSnap():HOME;
+ if(!navSame(s,navCur)){if(s.view==='home')navStack=[];else if(navSame(navStack[navStack.length-1],s))navStack.pop();else navStack.push(navCur);navCur=s}
+ if(navSkip)return;
+ const want=navStack.length+($('.overlay')?1:0)+($('#menu')?1:0);
+ while(navDepth<want)history.pushState({d:++navDepth},'');
+ if(want<navDepth){navSkip=true;const n=want-navDepth;navDepth=want;history.go(n)}}
+window.addEventListener('popstate',()=>{
+ if(navSkip){navSkip=false;navSync();return}
+ navDepth=Math.max(0,navDepth-1);
+ if($('#menu'))closeMenu();else if($('.overlay'))closeModal();
+ else if(navStack.length){const s=navStack.pop();if(dmUnsub){dmUnsub();dmUnsub=null}
+  view=s.view;profileUid=s.profileUid;threadId=s.threadId;dmUid=s.dmUid;navCur=s;shell();if(dmUid)openDm(dmUid)}
+ navSync()});
+const appBack=()=>navDepth?history.back():go('home');
+window.appBack=appBack;
+new MutationObserver(navSync).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
 function shell(){$('#auth').classList.add('hidden');const a=$('#app');a.classList.remove('hidden');
  a.innerHTML=`
  <header id="side">
@@ -511,7 +532,7 @@ async function whoToFollow(){if(whoCache)return whoCache;
 /* ---------- composer ---------- */
 function composerHtml(id,ph,reply){return `<div class="composer ${id==='home'?'homecomp':''}">${avHtml(myProfile,40)}
  <div class="main"><textarea id="c-${id}" rows="1" placeholder="${ph||'What is happening?!'}"></textarea>
- <div class="cprev hidden" id="cp-${id}"><img alt=""><button data-clear="${id}">✕</button></div>
+ <div class="cprev hidden" id="cp-${id}"><img alt=""><button data-clear="${id}">${ic('x')}</button></div>
  <div class="cbar">
   <button class="tool" data-attach="${id}" title="Media">${ic('img')}</button>
   <button class="tool" data-soon title="GIF">${ic('gif')}</button>
@@ -547,7 +568,7 @@ function bindComposer(id,opts={}){const ta=$('#c-'+id);if(!ta)return;
   if(ok){ta.value='';compState[id].file=null;const p=$('#cp-'+id);if(p)p.classList.add('hidden');
    if(opts.onDone)opts.onDone();else if(view==='home')renderView()}
   btn.textContent=opts.replyTo?'Reply':'Post';upd()}}
-function composeDialog(replyTo){const ov=modal(`<div class="dhead"><button class="iconbtn" id="d-x">✕</button></div>
+function composeDialog(replyTo){const ov=modal(`<div class="dhead"><button class="iconbtn" id="d-x">${ic('x')}</button></div>
  <div style="padding:0 4px 8px">${composerHtml('dlg',replyTo?'Post your reply':'What is happening?!',!!replyTo)}</div>`);
  ov.querySelector('#d-x').onclick=closeModal;
  bindComposer('dlg',{replyTo,onDone:()=>{closeModal();if(view==='thread')renderView();else if(view==='home')renderView()}});
@@ -824,13 +845,13 @@ async function vProfile(v){const uid=profileUid||me.uid;
 function vThread(v){const p=posts.find(x=>x.id===threadId);
  if(p&&!comments[p.id]){comments[p.id]=[];get(ref(db,`postComments/${p.id}`)).then(async s=>{const l=[];s.forEach(c=>{l.push({id:c.key,...c.val()})});
   await loadUsers(l.map(c=>c.uid));comments[p.id]=l.sort((a,b)=>a.timestamp-b.timestamp);if(view==='thread'&&threadId===p.id&&l.length)renderView()}).catch(()=>{})}
- if(!p){loadPostsByIds([threadId]).then(()=>{if(view==='thread'&&posts.some(x=>x.id===threadId))renderView()});v.innerHTML=`<div class="chead"><div class="hbar"><button class="iconbtn" onclick="history.back()">${ic('back')}</button><h1>Post</h1></div></div>
+ if(!p){loadPostsByIds([threadId]).then(()=>{if(view==='thread'&&posts.some(x=>x.id===threadId))renderView()});v.innerHTML=`<div class="chead"><div class="hbar"><button class="iconbtn" onclick="appBack()">${ic('back')}</button><h1>Post</h1></div></div>
   <div class="empty"><h2>This post doesn’t exist</h2><p>It may have been deleted.</p></div>`;return}
  v.innerHTML=`<div class="chead"><div class="hbar"><button class="iconbtn" id="t-back">${ic('back')}</button><h1>Post</h1></div></div>
  ${postHtml(p,{big:true})}
  ${composerHtml('reply','Post your reply',true)}
  <div>${(comments[p.id]||[]).filter(c=>!blocked[c.uid]).map(c=>`<article class="post">${avHtml(users[c.uid]||c,40,c.uid)}<div class="main"><div class="phead"><span class="nm" data-profile="${c.uid}">${esc(c.name||uname(users[c.uid]||{}))}</span><span class="dotsep">·</span><span class="hd">${fmtT(c.timestamp)}</span></div>${c.text?`<div class="ptext">${linkify(c.text)}</div>`:''}${c.gifUrl?`<div class="pmedia"><img src="${esc(c.gifUrl)}" alt=""></div>`:''}</div></article>`).join('')}</div>`;
- $('#t-back').onclick=()=>go('home');
+ $('#t-back').onclick=appBack;
  bindComposer('reply',{replyTo:p.id,onDone:()=>renderView()});
  bindPosts(v)}
 /* ---------- messages ---------- */
@@ -848,7 +869,7 @@ function vMessages(v){if(dmUid)return vDmChat(v);
  const nw=()=>newMessageDialog();
  const b1=$('#dm-new');if(b1)b1.onclick=nw;const b2=$('#dm-write');if(b2)b2.onclick=nw;
  v.querySelectorAll('[data-dm]').forEach(el=>el.onclick=()=>openDm(el.dataset.dm))}
-function newMessageDialog(){const ov=modal(`<div class="dhead"><button class="iconbtn" id="d-x">✕</button>
+function newMessageDialog(){const ov=modal(`<div class="dhead"><button class="iconbtn" id="d-x">${ic('x')}</button>
  <h2 style="font-size:20px;margin:0 0 0 20px">New message</h2></div>
  <div style="padding:8px 16px 24px"><div class="search" style="margin:0 0 8px">${ic('search')}
  <input id="nm-q" placeholder="Search people"></div><div id="nm-list"></div></div>`);
@@ -882,7 +903,7 @@ function vDmChat(v){const u=users[dmUid]||{};
  <h2 style="font-size:20px;margin-top:12px">${esc(uname(u))}</h2><p>${esc(handle(u))}</p></div>`}</div>
  <div class="dmbar"><input id="dm-in" placeholder="Start a new message" autocomplete="off">
  <button class="iconbtn" id="dm-send" style="color:var(--accent)">${ic('send')}</button></div>`;
- $('#dm-back').onclick=()=>{dmUid=null;if(dmUnsub){dmUnsub();dmUnsub=null}renderView()};
+ $('#dm-back').onclick=appBack;
  bindPosts(v);
  const inp=$('#dm-in'),send=async()=>{const text=inp.value.trim();if(!text)return;inp.value='';
   try{const tid=dmThreadId(me.uid,dmUid),mk=push(ref(db,`harbor_dms/${tid}/messages`)).key,now=Date.now();
@@ -897,7 +918,7 @@ function vDmChat(v){const u=users[dmUid]||{};
 
 /* ---------- edit profile / username setup ---------- */
 function editProfile(){let photoFile=null,coverFile=null;
- const ov=modal(`<div class="dhead"><button class="iconbtn" id="d-x">✕</button>
+ const ov=modal(`<div class="dhead"><button class="iconbtn" id="d-x">${ic('x')}</button>
  <h2 style="font-size:20px;margin:0 0 0 20px;flex:1">Edit profile</h2>
  <button class="btn white" id="ep-save" style="min-height:32px">Save</button></div>
  <div class="cover" id="ep-cover" style="height:150px;cursor:pointer;${myProfile.coverURL?`background-image:url('${esc(myProfile.coverURL)}')`:''}"></div>

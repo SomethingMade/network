@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Haba</title>
+<style>
+:root{--bg:#fff;--ink:#000;--mu:#777;--line:#e5e5e5;--soft:#f0f0f0}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0a0a0a;--ink:#f5f5f7;--mu:#8e8e93;--line:#262628;--soft:#1c1c1e}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,"Segoe UI",Arial,sans-serif}
+main{max-width:640px;margin:auto;padding-bottom:40px}
+header{position:sticky;top:0;background:var(--bg);display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+button,input,textarea{font:inherit;color:inherit}button{background:none;border:0;cursor:pointer;padding:4px}
+input,textarea{width:100%;background:var(--soft);border:0;border-radius:12px;padding:12px;margin:4px 0}
+.pill{background:var(--ink);color:var(--bg);border-radius:99px;padding:8px 20px;font-weight:600}
+.row{display:flex;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.av{width:40px;height:40px;border-radius:50%;background:var(--soft) center/cover;flex:none;display:grid;place-items:center}
+.mid{flex:1;min-width:0}.mu{color:var(--mu)}.tx{white-space:pre-wrap;overflow-wrap:anywhere;margin:2px 0 8px}
+.pad{padding:16px}.center{text-align:center}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<form id="auth" class="pad" hidden>
+  <h1>haba</h1><p class="mu">Sign in with your Haba Messenger account.</p>
+  <input id="email" type="email" placeholder="Email" required>
+  <input id="pass" type="password" placeholder="Password" required>
+  <button class="pill">Sign in</button><p id="err"></p>
+</form>
+<div id="app" hidden>
+  <header><button id="home"><b>haba</b></button><span><button id="mine">Profile</button> <button id="out">Sign out</button></span></header>
+  <section id="head"></section>
+  <form id="compose" class="pad"><textarea id="body" maxlength="500" rows="2" placeholder="What's new?" required></textarea><button class="pill">Post</button></form>
+  <p id="msg" class="center mu"></p>
+  <section id="list"></section>
+</div>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
+import { getDatabase, ref, onValue, get, push, set, remove, query, limitToLast, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
+
+const app = initializeApp({
+  apiKey:"AIzaSyBQSPwpVbGrdCuOoyitAeWQHIeipj2MgIY", authDomain:"newstart-64c43.firebaseapp.com",
+  databaseURL:"https://newstart-64c43-default-rtdb.firebaseio.com", projectId:"newstart-64c43",
+  storageBucket:"newstart-64c43.firebasestorage.app", messagingSenderId:"941619830061",
+  appId:"1:941619830061:web:de9e0f791eb8f6eacf87a4"
+});
+const auth = getAuth(app), db = getDatabase(app);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let me, view = {type:'home'}, stop, posts = [];
+const users = {}, loading = {};
+
+// Profiles come straight from users/{uid}, the same record Messenger edits.
+function profile(uid){
+  return loading[uid] ||= new Promise(done => onValue(ref(db,`users/${uid}`), s => {
+    users[uid] = s.val() || {}; done(); paint();
+  }, () => done()));
+}
+const nameOf = uid => users[uid]?.name || users[uid]?.username || 'Haba user';
+const avatar = uid => {
+  const url = users[uid]?.photoURL;
+  return url ? `<div class="av" style="background-image:url('${esc(encodeURI(url).replace(/'/g,'%27').replace(/%25/g,'%'))}')"></div>`
+             : `<div class="av">${esc(nameOf(uid)[0].toUpperCase())}</div>`;
+};
+const ago = t => { const s = (Date.now()-t)/1000; return s<60?'now':s<3600?~~(s/60)+'m':s<86400?~~(s/3600)+'h':~~(s/86400)+'d'; };
+const fail = e => $('msg').textContent = e.code === 'PERMISSION_DENIED' ? 'Blocked by database rules. Add the threads rules.' : e.message;
+
+const card = (p, path) => `<article class="row">${avatar(p.uid)}<div class="mid">
+  <button data-a="user" data-u="${esc(p.uid)}"><b>${esc(users[p.uid]?.username || nameOf(p.uid))}</b></button> <span class="mu">${ago(p.createdAt)}</span>
+  <div class="tx">${esc(p.body)}</div>
+  <button data-a="like" data-p="${path}">${p.likes?.[me.uid]?'♥':'♡'} ${Object.keys(p.likes||{}).length||''}</button>
+  ${path.startsWith('threads/')?`<button data-a="open" data-id="${p.id}">Reply</button>`:''}
+  ${p.uid===me.uid?`<button data-a="del" data-p="${path}">Delete</button>`:''}</div></article>`;
+
+let parent = null;
+function paint(){
+  if (!me) return;
+  const u = users[view.uid] || {};
+  $('head').innerHTML = view.type==='user' ? `<div class="row"><div class="mid"><h2>${esc(nameOf(view.uid))}</h2><div class="mu">@${esc(u.username)}</div><div class="tx">${esc(u.bio)}</div>${view.uid===me.uid?'<div class="mu">Edit your profile in Haba Messenger.</div>':''}</div>${avatar(view.uid)}</div>`
+    : view.type==='thread' && parent ? card(parent, `threads/${parent.id}`) : '';
+  const shown = view.type==='user' ? posts.filter(p => p.uid===view.uid) : posts;
+  $('list').innerHTML = shown.map(p => card(p, view.type==='thread'?`threadReplies/${view.id}/${p.id}`:`threads/${p.id}`)).join('') || '<p class="center mu">Nothing here yet.</p>';
+}
+
+function go(next){
+  view = next; stop?.(); parent = null; posts = []; $('msg').textContent = '';
+  $('compose').hidden = view.type==='user';
+  $('body').placeholder = view.type==='thread' ? 'Write a reply…' : "What's new?";
+  const path = view.type==='thread' ? `threadReplies/${view.id}` : 'threads';
+  const a = onValue(query(ref(db,path), limitToLast(100)), s => {
+    posts = [];
+    s.forEach(c => { const p = {...c.val(), id:c.key}; if (p.uid) { posts.push(p); profile(p.uid); } });
+    if (view.type!=='thread') posts.reverse();
+    paint();
+  }, fail);
+  const b = view.type==='thread' ? onValue(ref(db,`threads/${view.id}`), s => {
+    parent = s.val()?.uid ? {...s.val(), id:s.key} : null;
+    if (parent) profile(parent.uid);
+    paint();
+  }, fail) : null;
+  stop = () => { a(); b?.(); };
+  if (view.uid) profile(view.uid);
+  paint();
+}
+
+$('list').onclick = $('head').onclick = async e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const {a, p, u, id} = b.dataset;
+  try {
+    if (a==='user') go({type:'user', uid:u});
+    if (a==='open') go({type:'thread', id});
+    if (a==='like') { const r = ref(db,`${p}/likes/${me.uid}`); (await get(r)).exists() ? await remove(r) : await set(r,true); }
+    if (a==='del' && confirm('Delete this post?')) await remove(ref(db,p));
+  } catch (x) { fail(x); }
+};
+$('compose').onsubmit = async e => {
+  e.preventDefault();
+  const text = $('body').value.trim(); if (!text) return;
+  const btn = e.submitter; btn.disabled = true;
+  try {
+    const path = view.type==='thread' ? `threadReplies/${view.id}` : 'threads';
+    await set(push(ref(db,path)), {uid:me.uid, body:text, createdAt:serverTimestamp()});
+    $('body').value = '';
+  } catch (x) { fail(x); }
+  btn.disabled = false;
+};
+$('auth').onsubmit = async e => {
+  e.preventDefault(); $('err').textContent = '';
+  try { await signInWithEmailAndPassword(auth, $('email').value, $('pass').value); }
+  catch { $('err').textContent = 'Couldn’t sign in. Check your details.'; }
+};
+$('home').onclick = () => go({type:'home'});
+$('mine').onclick = () => go({type:'user', uid:me.uid});
+$('out').onclick = () => signOut(auth).then(() => location.reload());
+onAuthStateChanged(auth, user => {
+  me = user; $('auth').hidden = !!user; $('app').hidden = !user;
+  if (user) { profile(user.uid); go({type:'home'}); }
+});
+</script>
+</body>
+</html>

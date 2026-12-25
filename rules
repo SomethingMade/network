@@ -1,0 +1,1140 @@
+{
+  "rules": {
+    "$node": {
+      ".read": "$node.beginsWith('lmis_') && auth != null",
+      ".write": "$node.beginsWith('lmis_') && auth != null"
+    },
+    "blocks": {
+      "$uid": {
+        "$target": {
+          ".read": "auth != null && auth.uid === $target"
+        },
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "bookmark_collections": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "business_site_slugs": {
+      ".read": false,
+      ".write": false
+    },
+    "business_sites": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
+    "call_invites": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null"
+      }
+    },
+    "call_log": {
+      "$uid": {
+        "$id": {
+          ".write": "auth != null"
+        },
+        ".indexOn": [
+          "timestamp"
+        ],
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "calls": {
+      "$callId": {
+        ".read": "auth != null && (data.child('callerUid').val() === auth.uid || data.child('calleeUid').val() === auth.uid)",
+        ".write": "auth != null && ((!data.exists() && newData.child('callerUid').val() === auth.uid) || data.child('callerUid').val() === auth.uid || data.child('calleeUid').val() === auth.uid)"
+      }
+    },
+    "channelFollowers": {
+      "$pid": {
+        "$uid": {
+          ".validate": "root.child('channels').child($pid).exists() && (root.child('channels').child($pid).child('verifiedOnly').val() !== true || root.child('users').child(auth.uid).child('paidVerifiedAt').exists() || root.child('users').child(auth.uid).child('isBusinessAccount').val() === true)",
+          ".write": "auth != null && auth.uid === $uid"
+        },
+        ".read": "auth != null",
+        ".write": "auth != null && root.child('channels').child($pid).child('ownerUid').val() === auth.uid"
+      }
+    },
+    "channelPostReactions": {
+      "$pid": {
+        "$postId": {
+          "$ruid": {
+            ".write": "auth != null && auth.uid === $ruid"
+          }
+        },
+        ".read": "auth != null"
+      }
+    },
+    "channelPosts": {
+      "$pid": {
+        ".indexOn": [
+          "createdAt"
+        ],
+        ".read": "auth != null && (root.child('channels').child($pid).child('verifiedOnly').val() !== true || root.child('channels').child($pid).child('ownerUid').val() === auth.uid || root.child('users').child(auth.uid).child('paidVerifiedAt').exists() || root.child('users').child(auth.uid).child('isBusinessAccount').val() === true)",
+        ".write": "auth != null && root.child('channels').child($pid).child('ownerUid').val() === auth.uid"
+      },
+      ".read": "false"
+    },
+    "channels": {
+      "$pid": {
+        ".write": "auth != null && (data.exists() ? data.child('ownerUid').val() === auth.uid : newData.child('ownerUid').val() === auth.uid)",
+        "followerCount": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && (data.exists() ? (newData.val() === data.val() || newData.val() === data.val() + 1 || newData.val() === data.val() - 1) : newData.val() === 0)",
+          ".write": "auth != null && root.child('channels').child($pid).child('ownerUid').exists()"
+        },
+        "ownerUid": {
+          ".validate": "!data.exists() || newData.val() === data.val()"
+        },
+        "verifiedOnly": {
+          ".validate": "newData.isBoolean()"
+        }
+      },
+      ".indexOn": [
+        "createdAt"
+      ],
+      ".read": "auth != null"
+    },
+    "comment_views": {
+      "$postId": {
+        "$commentId": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          },
+          ".read": "auth != null"
+        }
+      }
+    },
+    "communities": {
+      "$gid": {
+        ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() === auth.uid) || data.child('ownerUid').val() === auth.uid)",
+        "members": {
+          "$muid": {
+            ".write": "auth != null && auth.uid === $muid && (!newData.exists() || root.child('communities').child($gid).child('isPublic').val() !== false || root.child('group_invites').child(auth.uid).child($gid).exists())"
+          }
+        }
+      },
+      ".read": "auth != null"
+    },
+    "communityPostComments": {
+      "$msgId": {
+        "$cid": {
+          ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || data.child('uid').val() === auth.uid)",
+          "reactions": {
+            "$ruid": {
+              ".write": "auth != null && auth.uid === $ruid"
+            }
+          }
+        },
+        ".read": "auth != null"
+      }
+    },
+    "communityPostEngagement": {
+      "$msgId": {
+        ".read": "auth != null",
+        "commentCount": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= (data.exists() ? data.val() : 0) + 1",
+          ".write": "auth != null"
+        },
+        "impressionCount": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= (data.exists() ? data.val() : 0) + 1",
+          ".write": "auth != null"
+        },
+        "likeCount": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= (data.exists() ? data.val() : 0) + 1",
+          ".write": "auth != null"
+        },
+        "likes": {
+          "$ruid": {
+            ".write": "auth != null && auth.uid === $ruid"
+          }
+        },
+        "repostCount": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= (data.exists() ? data.val() : 0) + 1",
+          ".write": "auth != null"
+        },
+        "reposts": {
+          "$ruid": {
+            ".write": "auth != null && auth.uid === $ruid"
+          }
+        }
+      }
+    },
+    "communityPostViews": {
+      "$msgId": {
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid"
+        },
+        ".read": "auth != null"
+      }
+    },
+    "community_posts": {
+      "$gid": {
+        "$pid": {
+          ".write": "auth != null && (root.child('communities').child($gid).child('members').child(auth.uid).exists() || root.child('private_communities').child($gid).child('members').child(auth.uid).exists()) && ((!data.exists() && newData.child('senderUid').val() === auth.uid) || data.child('senderUid').val() === auth.uid)"
+        },
+        ".indexOn": [
+          "createdAt"
+        ],
+        ".read": "auth != null && (root.child('communities').child($gid).child('isPublic').val() === true || root.child('communities').child($gid).child('members').child(auth.uid).exists() || root.child('private_communities').child($gid).child('members').child(auth.uid).exists())",
+        ".write": "auth != null && (root.child('communities').child($gid).child('ownerUid').val() === auth.uid || root.child('private_communities').child($gid).child('ownerUid').val() === auth.uid)"
+      }
+    },
+    "contacts": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('users').child($uid).child('profileLocked').val() !== true || root.child('followers').child($uid).child(auth.uid).exists())",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "creatorEarnings": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "creatorSubscriptions": {
+      "$uid": {
+        ".read": "auth != null",
+        ".validate": "newData.hasChildren(['enabled','priceCents']) && (newData.child('priceCents').val() === 499 || newData.child('priceCents').val() === 1999 || newData.child('priceCents').val() === 4999 || newData.child('priceCents').val() === 9999)",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "deliveryReceipts": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth.uid === $uid"
+      }
+    },
+    "dm_threads": {
+      "$threadId": {
+        ".read": "auth != null && ($threadId.beginsWith(auth.uid + '_') || $threadId.endsWith('_' + auth.uid))",
+        ".write": "auth != null && ($threadId.beginsWith(auth.uid + '_') || $threadId.endsWith('_' + auth.uid))",
+        "messages": {
+          ".indexOn": [
+            "createdAt"
+          ]
+        }
+      }
+    },
+    "driver_profiles": {
+      "$driverId": {
+        ".write": "auth != null && auth.uid === $driverId"
+      },
+      ".read": "auth != null"
+    },
+    "drivers": {
+      "$driverId": {
+        ".write": "auth != null && auth.uid === $driverId"
+      },
+      ".read": "auth != null"
+    },
+    "followEvents": {
+      "$target": {
+        "$ev": {
+          ".write": "auth != null && !data.exists()"
+        },
+        ".read": "auth != null && auth.uid === $target",
+        ".write": "auth != null && auth.uid === $target"
+      }
+    },
+    "followRequests": {
+      "$target": {
+        "$requester": {
+          ".read": "auth.uid === $target || auth.uid === $requester",
+          ".write": "auth.uid === $target || auth.uid === $requester"
+        }
+      }
+    },
+    "followers": {
+      "$target": {
+        "$follower": {
+          ".write": "auth != null && (auth.uid === $follower || auth.uid === $target)"
+        },
+        ".read": "auth != null"
+      }
+    },
+    "groupMembers": {
+      "$gid": {
+        "$muid": {
+          ".validate": "newData.val() === 'member' || newData.val() === 'admin'",
+          ".write": "auth != null && auth.uid === $muid && ((!newData.exists()) || (!data.exists() && newData.val() === 'member' && root.child('groups').child($gid).child('isPublic').val() === true))"
+        },
+        ".read": "auth != null && (root.child('groupMembers').child($gid).child(auth.uid).exists() || root.child('groups').child($gid).child('ownerUid').val() === auth.uid)",
+        ".write": "auth != null && (root.child('groups').child($gid).child('ownerUid').val() === auth.uid || newData.parent().parent().child('groups').child($gid).child('ownerUid').val() === auth.uid)"
+      }
+    },
+    "groupMessages": {
+      "$gid": {
+        "$mid": {
+          ".validate": "newData.hasChildren(['text', 'authorUid', 'createdAt']) && newData.child('text').isString() && newData.child('text').val().length <= 2000",
+          ".write": "auth != null && !data.exists() && root.child('groupMembers').child($gid).child(auth.uid).exists() && newData.child('authorUid').val() === auth.uid"
+        },
+        ".read": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists()",
+        ".write": "auth != null && root.child('groups').child($gid).child('ownerUid').val() === auth.uid"
+      }
+    },
+    "group_calls": {
+      "$gid": {
+        ".read": "auth != null && (root.child('communities').child($gid).child('members').child(auth.uid).exists() || root.child('private_communities').child($gid).child('members').child(auth.uid).exists())",
+        ".write": "auth != null && (root.child('communities').child($gid).child('members').child(auth.uid).exists() || root.child('private_communities').child($gid).child('members').child(auth.uid).exists())"
+      }
+    },
+    "group_invites": {
+      "$uid": {
+        "$gid": {
+          ".write": "auth != null && ((auth.uid === $uid && !newData.exists()) || root.child('private_communities').child($gid).child('members').child(auth.uid).exists() || root.child('communities').child($gid).child('members').child(auth.uid).exists())"
+        },
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "group_threads": {
+      "$gid": {
+        ".read": "auth != null && (root.child('communities').child($gid).child('members').child(auth.uid).exists() || root.child('communities').child($gid).child('isPublic').val() === true || root.child('private_communities').child($gid).child('members').child(auth.uid).exists())",
+        ".write": "auth != null && (root.child('communities').child($gid).child('members').child(auth.uid).exists() || root.child('communities').child($gid).child('ownerUid').val() === auth.uid || root.child('private_communities').child($gid).child('members').child(auth.uid).exists() || root.child('private_communities').child($gid).child('ownerUid').val() === auth.uid)",
+        "messages": {
+          ".indexOn": [
+            "createdAt"
+          ]
+        }
+      }
+    },
+    "groups": {
+      "$gid": {
+        ".write": "auth != null && (data.exists() ? data.child('ownerUid').val() === auth.uid : newData.child('ownerUid').val() === auth.uid)",
+        "lastAt": {
+          ".validate": "newData.val() === now",
+          ".write": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists()"
+        },
+        "lastBy": {
+          ".validate": "newData.val() === '' || newData.val() === auth.uid",
+          ".write": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists()"
+        },
+        "lastText": {
+          ".validate": "newData.isString() && newData.val().length <= 80",
+          ".write": "auth != null && root.child('groupMembers').child($gid).child(auth.uid).exists()"
+        },
+        "memberCount": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= (data.exists() ? data.val() : 0) + 100",
+          ".write": "auth != null && root.child('groups').child($gid).child('ownerUid').exists()"
+        },
+        "ownerUid": {
+          ".validate": "!data.exists() || newData.val() === data.val()"
+        }
+      },
+      ".indexOn": [
+        "createdAt"
+      ],
+      ".read": "auth != null"
+    },
+    "haba_dm_threads": {
+      "$threadId": {
+        ".read": "auth != null && ($threadId.beginsWith(auth.uid + '_') || $threadId.endsWith('_' + auth.uid))",
+        ".write": "auth != null && ($threadId.beginsWith(auth.uid + '_') || $threadId.endsWith('_' + auth.uid))",
+        "messages": {
+          ".indexOn": [
+            "createdAt"
+          ]
+        }
+      }
+    },
+    "haba_fcm_tokens": {
+      "$uid": {
+        "$tokenHash": {
+          ".validate": "!newData.exists() || (newData.hasChildren(['token','updatedAt']) && newData.child('token').isString() && newData.child('updatedAt').isNumber())",
+          ".write": "auth != null && auth.uid === $uid"
+        },
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "haba_group_members": {
+      "$gid": {
+        "$muid": {
+          ".validate": "newData.val() === 'member' || newData.val() === 'admin'",
+          ".write": "auth != null && auth.uid === $muid && ((!newData.exists()) || (!data.exists() && newData.val() === 'member' && root.child('haba_groups').child($gid).child('isPublic').val() === true))"
+        },
+        ".read": "auth != null && (root.child('haba_group_members').child($gid).child(auth.uid).exists() || root.child('haba_groups').child($gid).child('ownerUid').val() === auth.uid)",
+        ".write": "auth != null && (root.child('haba_groups').child($gid).child('ownerUid').val() === auth.uid || newData.parent().parent().child('haba_groups').child($gid).child('ownerUid').val() === auth.uid)"
+      }
+    },
+    "haba_group_messages": {
+      "$gid": {
+        "$mid": {
+          ".validate": "newData.child('authorUid').isString() && newData.child('createdAt').exists() && ((newData.child('deleted').val() === true && !newData.child('text').exists()) || (newData.child('text').isString() && newData.child('text').val().length <= 2000))",
+          ".write": "auth != null && root.child('haba_group_members').child($gid).child(auth.uid).exists() && ((!data.exists() && newData.child('authorUid').val() === auth.uid && newData.child('text').isString()) || (data.child('authorUid').val() === auth.uid && newData.child('authorUid').val() === auth.uid && newData.child('deleted').val() === true && !newData.child('text').exists()))",
+          "rsvps": {
+            "$attendeeUid": {
+              ".validate": "!newData.exists() || newData.val() === 'yes' || newData.val() === 'maybe' || newData.val() === 'no'",
+              ".write": "auth != null && auth.uid === $attendeeUid && root.child('haba_group_members').child($gid).child(auth.uid).exists() && data.parent().parent().child('event').exists()"
+            }
+          },
+          "votes": {
+            "$voterUid": {
+              ".validate": "!newData.exists() || (newData.isNumber() && ((newData.val() === 0 && data.parent().parent().child('poll').child('options').child('0').exists()) || (newData.val() === 1 && data.parent().parent().child('poll').child('options').child('1').exists()) || (newData.val() === 2 && data.parent().parent().child('poll').child('options').child('2').exists()) || (newData.val() === 3 && data.parent().parent().child('poll').child('options').child('3').exists())))",
+              ".write": "auth != null && auth.uid === $voterUid && root.child('haba_group_members').child($gid).child(auth.uid).exists() && data.parent().parent().child('poll').exists()"
+            }
+          }
+        },
+        ".read": "auth != null && root.child('haba_group_members').child($gid).child(auth.uid).exists()",
+        ".write": "auth != null && root.child('haba_groups').child($gid).child('ownerUid').val() === auth.uid"
+      }
+    },
+    "haba_groups": {
+      "$gid": {
+        ".write": "auth != null && (data.exists() ? data.child('ownerUid').val() === auth.uid : newData.child('ownerUid').val() === auth.uid)",
+        "lastAt": {
+          ".validate": "newData.val() === now",
+          ".write": "auth != null && root.child('haba_group_members').child($gid).child(auth.uid).exists()"
+        },
+        "lastBy": {
+          ".validate": "newData.val() === '' || newData.val() === auth.uid",
+          ".write": "auth != null && root.child('haba_group_members').child($gid).child(auth.uid).exists()"
+        },
+        "lastMessageId": {
+          ".validate": "newData.isString()",
+          ".write": "auth != null && root.child('haba_group_members').child($gid).child(auth.uid).exists()"
+        },
+        "lastText": {
+          ".validate": "newData.isString() && newData.val().length <= 80",
+          ".write": "auth != null && root.child('haba_group_members').child($gid).child(auth.uid).exists()"
+        },
+        "memberCount": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= (data.exists() ? data.val() : 0) + 100",
+          ".write": "auth != null && root.child('haba_groups').child($gid).child('ownerUid').exists()"
+        },
+        "ownerUid": {
+          ".validate": "!data.exists() || newData.val() === data.val()"
+        },
+        "voiceCall": {
+          ".write": "auth != null && (root.child('haba_group_members').child($gid).child(auth.uid).exists() || root.child('haba_groups').child($gid).child('ownerUid').val() === auth.uid)"
+        }
+      },
+      ".indexOn": [
+        "createdAt"
+      ],
+      ".read": "auth != null"
+    },
+    "haba_user_chats": {
+      "$uid": {
+        "$other": {
+          ".write": "auth != null && auth.uid === $uid",
+          "clearedAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "expiresAt": {
+            ".validate": "newData.isNumber()",
+            ".write": "auth != null && auth.uid === $other"
+          },
+          "hidden": {
+            ".validate": "newData.isBoolean()",
+            ".write": "auth != null && auth.uid === $uid"
+          },
+          "keepSender": {
+            ".validate": "newData.isString()",
+            ".write": "auth != null && auth.uid === $other"
+          },
+          "keepText": {
+            ".validate": "newData.isString()",
+            ".write": "auth != null && auth.uid === $other"
+          },
+          "keepTs": {
+            ".validate": "newData.isNumber()",
+            ".write": "auth != null && auth.uid === $other"
+          },
+          "lastMessageId": {
+            ".validate": "newData.isString()",
+            ".write": "auth != null && auth.uid === $other"
+          },
+          "mutedUntil": {
+            ".validate": "!newData.exists() || newData.isNumber()",
+            ".write": "auth != null && auth.uid === $uid"
+          },
+          "pinned": {
+            ".validate": "newData.isNumber()"
+          },
+          "senderUid": {
+            ".validate": "newData.isString()",
+            ".write": "auth != null && auth.uid === $other"
+          },
+          "text": {
+            ".validate": "newData.isString()",
+            ".write": "auth != null && auth.uid === $other"
+          },
+          "timestamp": {
+            ".validate": "newData.isNumber()",
+            ".write": "auth != null && auth.uid === $other"
+          },
+          "unreadCount": {
+            ".validate": "newData.isNumber()",
+            ".write": "auth != null && auth.uid === $other"
+          },
+          "voiceCall": {
+            ".write": "auth != null && (auth.uid === $uid || auth.uid === $other)"
+          }
+        },
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "haba_user_groups": {
+      "$uid": {
+        "$gid": {
+          ".write": "auth != null && ((auth.uid === $uid && (!newData.exists() || newData.parent().parent().parent().child('haba_group_members').child($gid).child(auth.uid).exists())) || root.child('haba_groups').child($gid).child('ownerUid').val() === auth.uid || newData.parent().parent().parent().child('haba_groups').child($gid).child('ownerUid').val() === auth.uid)"
+        },
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "hidden_messages": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "ide_cloudlab": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "ide_config": {
+      "$uid": {
+        ".read": "auth.uid === $uid",
+        ".write": "auth.uid === $uid"
+      }
+    },
+    "ide_prefs": {
+      "$uid": {
+        ".read": "auth.uid === $uid",
+        ".write": "auth.uid === $uid"
+      }
+    },
+    "ide_projects": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "ide_releases": {
+      "$slug": {
+        ".read": false,
+        ".validate": "$slug.matches(/^[a-z0-9]{6,24}$/)",
+        ".write": "auth != null && (!data.exists() || data.child('uid').val() === auth.uid) && (!newData.exists() || newData.child('uid').val() === auth.uid)"
+      }
+    },
+    "ide_usage": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
+    "jobApplications": {
+      "$jobId": {
+        "$aid": {
+          ".write": "auth != null"
+        },
+        ".read": "auth != null && root.child('jobs').child($jobId).child('uid').val() === auth.uid"
+      }
+    },
+    "jobs": {
+      "$jobId": {
+        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || data.child('uid').val() === auth.uid)"
+      },
+      ".read": "auth != null"
+    },
+    "lives": {
+      "$liveId": {
+        ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || data.child('hostUid').val() === auth.uid)",
+        "chat": {
+          "$m": {
+            ".write": "auth != null && !data.exists()"
+          }
+        },
+        "gifts": {
+          "$g": {
+            ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid"
+          }
+        },
+        "guestRequests": {
+          "$r": {
+            ".write": "auth != null && auth.uid === $r"
+          }
+        },
+        "participants": {
+          "$p": {
+            ".write": "auth != null && auth.uid === $p"
+          }
+        },
+        "viewers": {
+          "$v": {
+            ".write": "auth != null && auth.uid === $v"
+          }
+        }
+      },
+      ".indexOn": [
+        "status"
+      ],
+      ".read": "auth != null"
+    },
+    "newsComments": {
+      "$articleId": {
+        "$cid": {
+          ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || data.child('uid').val() === auth.uid)",
+          "reactions": {
+            "$ruid": {
+              ".write": "auth != null && auth.uid === $ruid"
+            }
+          }
+        },
+        ".read": "auth != null"
+      }
+    },
+    "newsEngagement": {
+      "$articleId": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      }
+    },
+    "newsViews": {
+      "$articleId": {
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid"
+        },
+        ".read": "auth != null"
+      }
+    },
+    "not_interested": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "notifications": {
+      "$uid": {
+        "$nid": {
+          ".write": "auth != null && ((!data.exists() && newData.exists()) || $nid.contains(auth.uid))"
+        },
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "pageFollowers": {
+      "$pid": {
+        "$uid": {
+          ".validate": "root.child('pages').child($pid).exists()",
+          ".write": "auth != null && auth.uid === $uid"
+        },
+        ".read": "auth != null",
+        ".write": "auth != null && root.child('pages').child($pid).child('ownerUid').val() === auth.uid"
+      }
+    },
+    "pagePosts": {
+      "$pid": {
+        ".indexOn": [
+          "createdAt"
+        ],
+        ".write": "auth != null && root.child('pages').child($pid).child('ownerUid').val() === auth.uid"
+      },
+      ".read": "auth != null"
+    },
+    "pages": {
+      "$pid": {
+        ".write": "auth != null && (data.exists() ? data.child('ownerUid').val() === auth.uid : newData.child('ownerUid').val() === auth.uid)",
+        "followerCount": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && (data.exists() ? (newData.val() === data.val() || newData.val() === data.val() + 1 || newData.val() === data.val() - 1) : newData.val() === 0)",
+          ".write": "auth != null && root.child('pages').child($pid).child('ownerUid').exists()"
+        },
+        "ownerUid": {
+          ".validate": "!data.exists() || newData.val() === data.val()"
+        }
+      },
+      ".indexOn": [
+        "createdAt"
+      ],
+      ".read": "auth != null"
+    },
+    "phones": {
+      "$num": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.phone_number != null && $num === auth.token.phone_number.replace('+','') && (newData.val() === auth.uid || newData.val() === null)"
+      }
+    },
+    "postComments": {
+      "$postId": {
+        "$commentId": {
+          ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || data.child('uid').val() === auth.uid || root.child('posts').child($postId).child('uid').val() === auth.uid)",
+          "reactions": {
+            "$ruid": {
+              ".write": "auth != null && auth.uid === $ruid"
+            }
+          },
+          "reposts": {
+            "$ruid": {
+              ".write": "auth != null && auth.uid === $ruid"
+            }
+          }
+        },
+        ".read": "auth != null",
+        ".write": "auth != null && (root.child('posts').child($postId).child('uid').val() === auth.uid || !root.child('posts').child($postId).exists())"
+      }
+    },
+    "post_views": {
+      "$postId": {
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid"
+        },
+        ".read": "auth != null"
+      }
+    },
+    "posts": {
+      "$postId": {
+        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || (data.exists() && data.child('uid').val() === auth.uid))",
+        "commentCount": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= (data.exists() ? data.val() : 0) + 1",
+          ".write": "auth != null"
+        },
+        "impressionCount": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= (data.exists() ? data.val() : 0) + 1",
+          ".write": "auth != null"
+        },
+        "likeCount": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= (data.exists() ? data.val() : 0) + 1",
+          ".write": "auth != null"
+        },
+        "poll": {
+          "votes": {
+            "$ruid": {
+              ".write": "auth != null && auth.uid === $ruid && !data.exists()"
+            }
+          }
+        },
+        "reactions": {
+          "$ruid": {
+            ".write": "auth != null && auth.uid === $ruid"
+          }
+        },
+        "repostCount": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= (data.exists() ? data.val() : 0) + 1",
+          ".write": "auth != null"
+        },
+        "reposts": {
+          "$ruid": {
+            ".write": "auth != null && auth.uid === $ruid"
+          }
+        },
+        "shareCount": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= (data.exists() ? data.val() : 0) + 1",
+          ".write": "auth != null"
+        },
+        "uid": {
+          ".validate": "!data.exists() || newData.val() === data.val()"
+        },
+        "viewCount": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= (data.exists() ? data.val() : 0) + 1",
+          ".write": "auth != null"
+        },
+        "visibility": {
+          ".validate": "!newData.exists() || newData.val() === 'everyone' || newData.val() === 'followers'"
+        }
+      },
+      ".indexOn": [
+        "timestamp",
+        "uid"
+      ],
+      ".read": "auth != null"
+    },
+    "private_communities": {
+      "$gid": {
+        ".read": "auth != null && (data.child('ownerUid').val() === auth.uid || data.child('members').child(auth.uid).exists() || root.child('group_invites').child(auth.uid).child($gid).exists())",
+        ".validate": "newData.child('isPublic').val() === false",
+        ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() === auth.uid) || data.child('ownerUid').val() === auth.uid)",
+        "members": {
+          "$muid": {
+            ".write": "auth != null && auth.uid === $muid && (!newData.exists() || root.child('group_invites').child(auth.uid).child($gid).exists())"
+          }
+        }
+      }
+    },
+    "reports": {
+      "$rid": {
+        ".write": "auth != null && (!data.exists() || root.child('support_agents').child(auth.uid).child('active').val() === true)"
+      },
+      ".read": "auth != null && root.child('support_agents').child(auth.uid).child('active').val() === true"
+    },
+    "ride_pins": {
+      "$id": {
+        ".read": "auth != null && data.child('riderUid').val() === auth.uid",
+        ".write": "auth != null && ((!data.exists() && newData.child('riderUid').val() === auth.uid) || data.child('riderUid').val() === auth.uid)"
+      }
+    },
+    "ride_requests": {
+      "$id": {
+        ".write": "auth != null && (data.exists() || newData.child('riderUid').val() === auth.uid)"
+      },
+      ".indexOn": [
+        "riderUid"
+      ],
+      ".read": "auth != null"
+    },
+    "saved_posts": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "sentFollowRequests": {
+      "$requester": {
+        "$target": {
+          ".write": "auth.uid === $requester || auth.uid === $target"
+        },
+        ".read": "auth.uid === $requester"
+      }
+    },
+    "sharedNewsCache": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    },
+    "shops": {
+      "$shopId": {
+        ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid) || data.child('uid').val() === auth.uid)"
+      },
+      ".indexOn": [
+        "uid"
+      ],
+      ".read": "auth != null"
+    },
+    "stories": {
+      "$uid": {
+        "$sk": {
+          ".write": "auth != null && !newData.exists() && data.child('createdAt').val() < now - 86400000",
+          "likes": {
+            "$l": {
+              ".write": "auth != null && auth.uid === $l"
+            }
+          },
+          "views": {
+            "$v": {
+              ".write": "auth != null && auth.uid === $v"
+            }
+          }
+        },
+        ".read": "auth != null && ($uid === auth.uid || !root.child('users').child($uid).child('privacy').child('status').exists() || root.child('users').child($uid).child('privacy').child('status').val() === 'everyone' || (root.child('users').child($uid).child('privacy').child('status').val() === 'contacts' && (root.child('contacts').child($uid).child(auth.uid).val() === true || root.child('users').child($uid).child('privacyAllow').child('status').child(auth.uid).val() === true)))",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "story_authors": {
+      "$uid": {
+        ".validate": "newData.isNumber()",
+        ".write": "auth != null && auth.uid === $uid"
+      },
+      ".indexOn": ".value",
+      ".read": "auth != null"
+    },
+    "subscriptionCheckouts": {
+      ".read": false,
+      ".write": false
+    },
+    "subscriptions": {
+      "$creator": {
+        "$subscriber": {
+          ".read": "auth != null"
+        },
+        ".read": "auth != null && auth.uid === $creator"
+      }
+    },
+    "support_agents": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && root.child('support_agents').child(auth.uid).child('active').val() === true && root.child('support_agents').child(auth.uid).child('role').val() === 'admin'"
+      },
+      ".read": "auth != null && root.child('support_agents').child(auth.uid).child('active').val() === true"
+    },
+    "support_canned": {
+      ".read": "auth != null && root.child('support_agents').child(auth.uid).child('active').val() === true",
+      ".write": "auth != null && root.child('support_agents').child(auth.uid).child('active').val() === true"
+    },
+    "support_messages": {
+      "$tid": {
+        "$mid": {
+          ".validate": "newData.child('text').isString() && newData.child('text').val().length <= 2000 && (root.child('support_agents').child(auth.uid).child('active').val() === true || (newData.child('sender').val() === 'user' && newData.child('senderUid').val() === auth.uid))",
+          ".write": "auth != null && (root.child('support_agents').child(auth.uid).child('active').val() === true || (!data.exists() && (root.child('support_tickets').child($tid).child('uid').val() === auth.uid || newData.parent().parent().parent().child('support_tickets').child($tid).child('uid').val() === auth.uid)))"
+        },
+        ".read": "auth != null && (root.child('support_agents').child(auth.uid).child('active').val() === true || root.child('support_tickets').child($tid).child('uid').val() === auth.uid)"
+      }
+    },
+    "support_notes": {
+      "$tid": {
+        ".read": "auth != null && root.child('support_agents').child(auth.uid).child('active').val() === true",
+        ".write": "auth != null && root.child('support_agents').child(auth.uid).child('active').val() === true"
+      }
+    },
+    "support_tickets": {
+      "$tid": {
+        ".read": "auth != null && data.child('uid').val() === auth.uid",
+        ".validate": "newData.hasChildren(['uid', 'status'])",
+        ".write": "auth != null && (root.child('support_agents').child(auth.uid).child('active').val() === true || (!data.exists() && newData.child('uid').val() === auth.uid))",
+        "lastMessage": {
+          ".write": "auth != null && data.parent().child('uid').val() === auth.uid"
+        },
+        "lastSender": {
+          ".validate": "newData.val() === 'user' || (newData.val() === 'agent' && root.child('support_agents').child(auth.uid).child('active').val() === true)",
+          ".write": "auth != null && data.parent().child('uid').val() === auth.uid"
+        },
+        "rating": {
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5",
+          ".write": "auth != null && data.parent().child('uid').val() === auth.uid"
+        },
+        "resolvedAt": {
+          ".write": "auth != null && data.parent().child('uid').val() === auth.uid"
+        },
+        "status": {
+          ".validate": "newData.val() === 'open' || (root.child('support_agents').child(auth.uid).child('active').val() === true && (newData.val() === 'pending' || newData.val() === 'resolved'))",
+          ".write": "auth != null && data.parent().child('uid').val() === auth.uid"
+        },
+        "unreadForAgent": {
+          ".write": "auth != null && data.parent().child('uid').val() === auth.uid"
+        },
+        "unreadForUser": {
+          ".write": "auth != null && data.parent().child('uid').val() === auth.uid"
+        },
+        "updatedAt": {
+          ".write": "auth != null && data.parent().child('uid').val() === auth.uid"
+        }
+      },
+      ".indexOn": [
+        "updatedAt",
+        "uid"
+      ],
+      ".read": "auth != null && root.child('support_agents').child(auth.uid).child('active').val() === true"
+    },
+    "support_user_tickets": {
+      "$uid": {
+        "$tid": {
+          ".write": "auth != null && (auth.uid === $uid || root.child('support_agents').child(auth.uid).child('active').val() === true)"
+        },
+        ".read": "auth != null && (auth.uid === $uid || root.child('support_agents').child(auth.uid).child('active').val() === true)"
+      }
+    },
+    "survey_responses": {
+      "$sid": {
+        "$rid": {
+          ".validate": "newData.hasChildren(['answers','submittedAt'])",
+          ".write": "!data.exists()"
+        },
+        ".read": true
+      }
+    },
+    "userChannels": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "userFollowedChannels": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "userFollowedPages": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "userGroups": {
+      "$uid": {
+        "$gid": {
+          ".write": "auth != null && ((auth.uid === $uid && (!newData.exists() || newData.parent().parent().parent().child('groupMembers').child($gid).child(auth.uid).exists())) || root.child('groups').child($gid).child('ownerUid').val() === auth.uid || newData.parent().parent().parent().child('groups').child($gid).child('ownerUid').val() === auth.uid)"
+        },
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "userPages": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "userReplies": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "user_chats": {
+      "$uid": {
+        "$other": {
+          ".write": "auth != null && auth.uid === $uid",
+          "clearedAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "hidden": {
+            ".validate": "newData.isBoolean()"
+          },
+          "pinned": {
+            ".validate": "newData.isNumber()"
+          },
+          "senderUid": {
+            ".validate": "newData.isString()",
+            ".write": "auth != null && auth.uid === $other"
+          },
+          "text": {
+            ".validate": "newData.isString()",
+            ".write": "auth != null && auth.uid === $other"
+          },
+          "timestamp": {
+            ".validate": "newData.isNumber()",
+            ".write": "auth != null && auth.uid === $other"
+          },
+          "unreadCount": {
+            ".validate": "newData.isNumber()",
+            ".write": "auth != null && auth.uid === $other"
+          }
+        },
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "user_group_chats": {
+      "$uid": {
+        "$gid": {
+          ".write": "auth != null && (auth.uid === $uid || root.child('communities').child($gid).child('members').child(auth.uid).exists() || root.child('private_communities').child($gid).child('members').child(auth.uid).exists())"
+        },
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "user_private_communities": {
+      "$uid": {
+        "$gid": {
+          ".write": "auth != null && ((auth.uid === $uid && (!newData.exists() || root.child('private_communities').child($gid).child('members').child(auth.uid).exists())) || root.child('private_communities').child($gid).child('ownerUid').val() === auth.uid)"
+        },
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "usernames": {
+      "$name": {
+        ".validate": "newData.isString()",
+        ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && (!newData.exists() || newData.val() === auth.uid)))"
+      },
+      ".read": "auth != null"
+    },
+    "users": {
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        "followersCount": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= (data.exists() ? data.val() : 0) + 1",
+          ".write": "auth != null"
+        },
+        "likesReceived": {
+          ".validate": "newData.isNumber() && newData.val() >= 0",
+          ".write": "auth != null"
+        },
+        "name": {
+          ".validate": "newData.val() === data.val() || !root.child('verified_names/' + newData.val().toLowerCase().replace(' ', '').replace('.', '').replace('_', '').replace('-', '').replace('#', '').replace('$', '').replace('[', '').replace(']', '').replace('/', '')).exists() || root.child('verified_names/' + newData.val().toLowerCase().replace(' ', '').replace('.', '').replace('_', '').replace('-', '').replace('#', '').replace('$', '').replace('[', '').replace(']', '').replace('/', '')).val() === $uid"
+        },
+        "paidVerifiedAt": {
+          ".validate": "newData.val() === data.val()"
+        },
+        "trialBadgeActivatedAt": {
+          ".validate": "!data.exists() && newData.val() === now"
+        }
+      },
+      ".indexOn": [
+        "isBusinessAccount"
+      ],
+      ".read": "auth != null"
+    },
+    "verified_names": {
+      "$key": {
+        ".write": "auth != null && newData.val() === auth.uid && (!data.exists() || data.val() === auth.uid) && root.child('users/' + auth.uid + '/paidVerifiedAt').exists()"
+      },
+      ".read": "auth != null"
+    },
+    "vz_channels": {
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        "subs": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= (data.exists() ? data.val() : 0) + 1 && newData.val() >= (data.exists() ? data.val() : 0) - 1",
+          ".write": "auth != null"
+        }
+      },
+      ".read": true
+    },
+    "vz_comments": {
+      "$vid": {
+        "$cid": {
+          ".validate": "newData.hasChildren(['uid','name','text','ts']) && newData.child('text').isString() && newData.child('text').val().length <= 1000",
+          ".write": "auth != null && (data.exists() ? (data.child('uid').val() === auth.uid || root.child('vz_videos').child($vid).child('uid').val() === auth.uid) : newData.child('uid').val() === auth.uid)"
+        },
+        ".indexOn": [
+          "ts"
+        ],
+        ".read": true,
+        ".write": "auth != null && root.child('vz_videos').child($vid).child('uid').val() === auth.uid"
+      }
+    },
+    "vz_likes": {
+      "$vid": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid"
+        }
+      }
+    },
+    "vz_mysubs": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "vz_subs": {
+      "$ch": {
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid"
+        }
+      }
+    },
+    "vz_videos": {
+      "$vid": {
+        ".write": "auth != null && (data.exists() ? data.child('uid').val() === auth.uid : newData.child('uid').val() === auth.uid)",
+        "commentsCount": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= (data.exists() ? data.val() : 0) + 1 && newData.val() >= (data.exists() ? data.val() : 0) - 1",
+          ".write": "auth != null"
+        },
+        "likes": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= (data.exists() ? data.val() : 0) + 1 && newData.val() >= (data.exists() ? data.val() : 0) - 1",
+          ".write": "auth != null"
+        },
+        "views": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= (data.exists() ? data.val() : 0) + 1 && newData.val() >= (data.exists() ? data.val() : 0) - 1",
+          ".write": "auth != null"
+        }
+      },
+      ".indexOn": [
+        "createdAt",
+        "uid"
+      ],
+      ".read": true
+    },
+    "vz_views": {
+      "$vid": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid && !data.exists()"
+        }
+      }
+    },
+    "withdrawal_requests": {
+      "$rid": {
+        ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid"
+      },
+      ".indexOn": [
+        "uid"
+      ],
+      ".read": "auth != null && (auth.token.admin === true || (query.orderByChild === 'uid' && query.equalTo === auth.uid))"
+    }
+  }
+}

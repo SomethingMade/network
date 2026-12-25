@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Haba — Next</title>
+<meta name="theme-color" content="#000000">
+<meta name="description" content="Haba, an offline-first social network.">
+<script>try{var t=localStorage.getItem('haba-next-theme')||'dark';document.documentElement.dataset.theme=t;document.querySelector('meta[name="theme-color"]').content=t==='light'?'#ffffff':'#000000'}catch(e){}</script>
+<script>
+/* Register the service worker so the shell works offline. */
+(function(){
+ if(!('serviceWorker' in navigator))return;
+ if(location.protocol!=='https:'&&location.hostname!=='localhost'&&location.hostname!=='127.0.0.1')return;
+ window.addEventListener('load',function(){
+  navigator.serviceWorker.register('sw.js').then(function(reg){
+   reg.addEventListener('updatefound',function(){
+    var w=reg.installing;if(!w)return;
+    w.addEventListener('statechange',function(){
+     if(w.state==='installed')window.dispatchEvent(new CustomEvent(
+      navigator.serviceWorker.controller?'haba-update':'haba-ready'));
+    });
+   });
+   document.addEventListener('visibilitychange',function(){if(!document.hidden)reg.update().catch(function(){})});
+  }).catch(function(){});
+ });
+})();
+/* Live probe that bypasses the service worker (it only handles GET). */
+window.habaProbe=function(){
+ return new Promise(function(resolve){
+  var done=false,t=setTimeout(function(){finish(false)},4000);
+  function finish(ok){if(done)return;done=true;clearTimeout(t);resolve(!!ok)}
+  try{fetch('sw.js?probe='+Date.now(),{method:'HEAD',cache:'no-store'}).then(function(){finish(true)},function(){finish(false)})}
+  catch(e){finish(false)}
+ });
+};
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&display=swap">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Crect width='200' height='200' rx='45' fill='%231745ff'/%3E%3Cpath transform='translate(-15.5 -15.7) scale(.445)' d='M130 110C195 93 257 112 299 151C325 176 340 211 341 246L293 202C270 179 242 158 211 155C192 153 174 155 158 161C174 176 187 188 196 198C173 214 153 237 148 267C141 313 172 354 214 365C248 374 280 363 310 348L391 313L428 350L337 353C320 354 309 366 308 383C308 396 312 407 320 420L257 420C195 420 139 388 116 331C91 270 111 209 159 171Z' fill='%23fff'/%3E%3C/svg%3E">
+</head>
+<body>
+<div id="splash" role="status" aria-label="Loading Haba">
+  <div class="splash-mark" aria-hidden="true">
+    <svg viewBox="0 0 200 200"><path transform="translate(-38.6 -38.9) scale(.534)" d="M130 110C195 93 257 112 299 151C325 176 340 211 341 246L293 202C270 179 242 158 211 155C192 153 174 155 158 161C174 176 187 188 196 198C173 214 153 237 148 267C141 313 172 354 214 365C248 374 280 363 310 348L391 313L428 350L337 353C320 354 309 366 308 383C308 396 312 407 320 420L257 420C195 420 139 388 116 331C91 270 111 209 159 171Z" fill="currentColor"/></svg>
+  </div>
+  <div class="splash-word">HABA</div>
+  <div class="splash-sub">A better place to be yourself.</div>
+  <div class="splash-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+  <button id="splash-retry" class="btn ghost" type="button">Retry</button>
+</div>
+
+<div id="auth" class="hidden"></div>
+<div id="app" class="hidden"></div>
+<div id="offline-bar" role="status" aria-live="polite">You’re offline — showing saved posts. New posts will send when you reconnect.</div>
+<div id="sync-bar" role="status" aria-live="polite"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="modal-root"></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

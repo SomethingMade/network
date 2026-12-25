@@ -230,6 +230,50 @@ img.av{padding:0}
  .bottomnav [data-nav="feed"].active svg path:nth-child(-n+2){fill:currentColor}
  .bottomnav [data-nav="feed"].active svg path:nth-child(3){stroke:var(--bg)}
 }
+/* Timeline redesign */
+:root{--accent:#6253c7;--line:#eff3f4}
+html[data-theme="dark"]{--accent:#8b7cf6;--primary:#8b7cf6;--on-primary:#fff;--border:#2f3336;--muted:#71767b;--alt:#16181c;--input:#202327;--text:#e7e9ea}
+.btn{background:var(--accent);color:#fff}.btn.ghost{background:transparent;color:var(--text)}.btn.danger{background:var(--danger)}
+.post{gap:10px;padding:12px 16px 6px}
+.post:hover{background:color-mix(in srgb,var(--text) 3%,transparent)}
+.av-wrap{width:40px;height:40px}
+.post-head{gap:4px}
+.post-head .un{display:inline;font-size:15px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.post-head .nm{font-size:15px;flex:none;max-width:55%}.post-head .tm{white-space:nowrap;font-size:15px}
+.post-text{font-size:15px;line-height:1.35}
+.post-media{border-radius:16px}
+.actions{justify-content:space-between;max-width:425px;gap:0;margin:6px 0 0 -8px}
+.act{color:var(--muted);font-size:13px;background:none}
+.act svg{width:18.5px;height:18.5px}
+.act[data-act$="reply"]:hover,.act[data-act="share"]:hover{color:var(--accent)}
+.act.liked{color:var(--heart)}.act.reposted{color:var(--repost)}.act.saved{color:var(--accent)}
+.tabs button{border:0;padding:0;height:52px;font-size:15px}
+.tabs button.active{font-weight:800}
+.tabs button.active::after{content:"";display:block;width:56px;height:4px;border-radius:4px;background:var(--accent);margin:12px auto -16px}
+.view-title{font-size:20px}
+.compose-box .who{display:none}
+#inlineCompose textarea{font-size:20px;padding:8px 0}
+.compose-row select{background:none;color:var(--accent);padding-left:0}
+.aside{display:none}
+.sidebar .nav-btn{font-size:20px;color:var(--text);width:max-content;padding:12px 18px 12px 12px}
+.sidebar .nav-btn svg{width:26px;height:26px}
+.compose-side{width:90%;padding:16px;font-size:17px}
+@media(min-width:1150px){
+ #appView{grid-template-columns:260px minmax(0,600px) 320px}
+ .aside{display:block;padding:8px 24px;position:sticky;top:0;height:100dvh}
+ .aside .nav-btn{background:var(--input);font-size:15px;color:var(--muted);padding:11px 18px}
+ .aside .nav-btn svg{width:18px;height:18px}
+}
+@media(max-width:900px){
+ .topbar{height:53px;padding:0 12px}
+ .topbar #topMe{width:34px;height:34px}.topbar #topMe .av-wrap{width:32px;height:32px}
+ .view-head{top:53px}
+ .compose-box{display:none}
+ .bottomnav{border-top:1px solid var(--border);padding-top:0}
+ .bottomnav .nav-btn{height:52px;color:var(--text)}
+ .bottomnav #bottomCompose{position:fixed;right:16px;bottom:calc(70px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:50%;background:var(--accent);color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+ body:has(.reply-bar) #bottomCompose{display:none}
+}
 </style>
 </head>
 <body>
@@ -299,15 +343,16 @@ img.av{padding:0}
   <button class="own-mini" data-nav="profile" id="ownMini"></button>
  </aside>
  <main>
-  <div class="topbar"><button class="icon-btn" data-nav="settings" id="topMenu" aria-label="Settings"></button><span class="logo-slot"></span><button class="icon-btn" data-nav="search" id="topSearch" aria-label="Search"></button></div>
+  <div class="topbar"><button class="icon-btn" data-nav="profile" id="topMe" aria-label="Your profile"></button><span class="logo-slot"></span><button class="icon-btn" data-nav="settings" id="topSet" aria-label="Settings"></button></div>
   <div id="view"></div>
  </main>
+ <div class="aside"><button class="nav-btn" data-nav="search"></button></div>
  <nav class="bottomnav">
   <button class="nav-btn" data-nav="feed"></button>
-  <button class="nav-btn" data-nav="saved"></button>
-  <button class="nav-btn" data-act="compose-open" id="bottomCompose"></button>
+  <button class="nav-btn" data-nav="search"></button>
   <button class="nav-btn" data-nav="activity"></button>
-  <button class="nav-btn" data-nav="profile"></button>
+  <button class="nav-btn" data-nav="saved"></button>
+  <button class="nav-btn" data-act="compose-open" id="bottomCompose" aria-label="New post"></button>
  </nav>
 </section>
 
@@ -373,8 +418,7 @@ $$(".logo-slot").forEach(el => el.innerHTML = logoSvg);
 const NAV = { feed:["home","Home"], search:["search","Search"], activity:["heart","Activity"], saved:["bookmark","Saved"], profile:["user","Profile"], settings:["settings","Settings"] };
 $$("[data-nav]").forEach(b => { const n = NAV[b.dataset.nav]; if (n) b.innerHTML = icon(n[0]) + `<span class="lbl">${n[1]}</span>` + (b.dataset.nav==="activity" ? '<span class="notif-badge hidden">0</span>' : ""); });
 $("#bottomCompose").innerHTML = icon("plus") + '<span class="lbl">Post</span>';
-$("#topMenu").innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h10"/></svg>';
-$("#topSearch").innerHTML = icon("search");
+$("#topSet").innerHTML = icon("settings");
 
 function applyTheme(t){ document.documentElement.dataset.theme = t; localStorage.setItem("hs-theme", t);
   document.querySelector('meta[name="theme-color"]').content = t === "dark" ? "#000000" : "#ffffff";
@@ -476,11 +520,11 @@ function postHtml(p){ const prof = authorProfile(p); const liked = !!(p.reaction
       : `<img src="${esc(u)}" alt="" loading="lazy" data-stop="1">`).join("")}</div>`:""}
     ${pollHtml(p)}
     <div class="actions">
-     <button class="act ${liked?"liked":""}" data-act="like" data-id="${p.id}">${icon("heart")}<span>${fmt(countOf(p,"likeCount","reactions"))}</span></button>
      <button class="act" data-act="reply" data-id="${p.id}">${icon("comment")}<span>${fmt(countOf(p,"commentCount",""))}</span></button>
      <button class="act ${reposted?"reposted":""}" data-act="repost" data-id="${p.id}">${icon("repost")}<span>${fmt(countOf(p,"repostCount","reposts"))}</span></button>
-     <button class="act" data-act="share" data-id="${p.id}">${icon("share")}</button>
+     <button class="act ${liked?"liked":""}" data-act="like" data-id="${p.id}">${icon("heart")}<span>${fmt(countOf(p,"likeCount","reactions"))}</span></button>
      <button class="act ${saved?"saved":""}" data-act="save" data-id="${p.id}">${icon("bookmark")}</button>
+     <button class="act" data-act="share" data-id="${p.id}">${icon("share")}</button>
     </div>
    </div></article>`; }
 function refreshCards(id){ markPostCachesStale(); const p = S.posts.get(id); if (!p) return;
@@ -1303,6 +1347,7 @@ getRedirectResult(auth).then(async r => { if (r && r.user)
 
 /* Session */
 function renderOwnMini(){ const p = S.myProfile;
+  $("#topMe").innerHTML = avatarHtml(S.me.uid, p);
   $("#ownMini").innerHTML = `${avatarHtml(S.me.uid, p)}<span style="min-width:0"><div class="nm">${esc(p.name||"Haba user")}</div>
    <div class="un">${p.username ? "@"+esc(p.username) : "Set username"}</div></span>`; }
 async function setupUser(user){ S.me = user;

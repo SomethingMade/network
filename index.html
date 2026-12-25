@@ -393,7 +393,7 @@ const app = initializeApp({
 const auth = getAuth(app), db = getDatabase(app), storage = getStorage(app);
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
-const S = { me:null, myProfile:{}, view:"feed", feedTab:"foryou", feedPosts:[], feedIndex:0, feedRendered:new Set(), feedLastDay:null, feedObserver:null, feedLoading:false,
+const S = { me:null, myProfile:{}, view:"feed", feedTab:"foryou", feedPosts:[], feedIndex:0, feedRendered:new Set(), feedLastDay:null, feedObserver:null, feedLoading:false, feedError:"", feedLoadedTab:"", feedFetchedCount:0,
   users:new Map(), posts:new Map(), comments:new Map(), following:new Set(), blocked:new Set(), saved:new Set(), hidden:new Set(),
   contacts:[], storyAuthors:new Set(), followState:new Map(), blockedBy:new Map(), notifications:[], profileUid:null, profileTab:"posts",
   threadId:null, threadOff:null, unsubs:[], searchQ:"", epFile:null, confirmResolve:null, pendingSignup:null, pendingCred:null,
@@ -484,8 +484,12 @@ function mediaUrls(p){ const out = []; const add = u => { if (typeof u === "stri
   ["imageUrl","imageURL","photoURL","mediaUrl","mediaURL","videoUrl","videoURL","image","video"].forEach(k => { if (k !== "photoURL" || p.mediaUrl || p.imageUrl) add(p[k]); });
   if (p.photoURL && (p.type === "photo" || p.type === "image")) add(p.photoURL);
   return out.slice(0,4); }
-function normPost(id, p){ p = p || {}; const post = { ...p, id, uid:p.uid||p.authorUid||p.userId||"",
-  text:p.text||p.caption||p.content||p.body||"", ts:p.timestamp||p.createdAt||0 }; S.posts.set(id, post); return post; }
+function normPost(id, p){ p = (p && typeof p === "object") ? p : {};
+  let ts = Number(p.timestamp || p.createdAt || 0) || 0;
+  if (ts > 0 && ts < 100000000000) ts *= 1000;
+  const post = { ...p, id, uid:p.uid||p.authorUid||p.userId||"",
+    text:p.text||p.caption||p.content||p.body||"", ts, tsRaw:(p.timestamp ?? null) };
+  S.posts.set(id, post); return post; }
 function normComment(id, postId, c){ c = c || {}; const cm = { ...c, id, postId, uid:c.uid||c.authorUid||"",
   text:c.text||c.content||c.body||"", ts:c.timestamp||c.createdAt||0 }; S.comments.set(id, cm); return cm; }
 const countOf = (p, field, obj) => typeof p[field] === "number" ? p[field] : Object.keys(p[obj]||{}).length;
@@ -499,15 +503,19 @@ async function isBlockedBy(uid){ if (S.blockedBy.has(uid)) return S.blockedBy.ge
 async function filterPosts(list, mode){
   const authors = [...new Set(list.map(p => p.uid).filter(Boolean))];
   const info = new Map();
-  await Promise.all(authors.map(async uid => {
-    const prof = await loadUser(uid);
-    const following = uid === S.me.uid ? true : await isFollowing(uid);
-    const blockedBy = uid === S.me.uid ? false : await isBlockedBy(uid);
-    info.set(uid, { prof, following, blockedBy });
-  }));
+  for (let i = 0; i < authors.length; i += 20){
+    await Promise.all(authors.slice(i, i + 20).map(async uid => {
+      let prof = {}, following = uid === S.me.uid, blockedBy = false;
+      try { prof = await loadUser(uid) || {}; } catch(e){}
+      try { if (uid !== S.me.uid) following = await isFollowing(uid); } catch(e){}
+      try { if (uid !== S.me.uid) blockedBy = await isBlockedBy(uid); } catch(e){}
+      info.set(uid, { prof, following, blockedBy });
+    }));
+  }
   return list.filter(p => {
     if (!p.uid || S.hidden.has(p.id) || S.blocked.has(p.uid)) return false;
-    const a = info.get(p.uid); if (!a || a.blockedBy) return false;
+    const a = info.get(p.uid) || { prof:{}, following:false, blockedBy:false };
+    if (a.blockedBy) return false;
     if (mode === "following" && p.uid !== S.me.uid && !a.following) return false;
     if (p.visibility === "followers" && p.uid !== S.me.uid && !a.following) return false;
     if (a.prof.profileLocked === true && p.uid !== S.me.uid && !a.following) return false;
@@ -631,19 +639,62 @@ function sortFeedPosts(list){
     || b.ts - a.ts
     || String(b.id).localeCompare(String(a.id)));
 }
+async function fetchAllPosts(){
+  const PAGE = 30;
+  const all = [], seen = new Set();
+  let cursor = null, lastError = null;
+  for (let page = 0; page < 500; page++){
+    const parts = [orderByChild("timestamp")];
+    if (cursor) parts.push(endAt(cursor.ts, cursor.id));
+    parts.push(limitToLast(PAGE));
+    let snap;
+    try { snap = await get(query(ref(db, "posts"), ...parts)); }
+    catch(e){ lastError = e; break; }
+    const raw = [];
+    snap.forEach(ch => raw.push(normPost(ch.key, ch.val())));
+    let added = 0;
+    for (const post of raw){
+      if (!seen.has(post.id)){ seen.add(post.id); all.push(post); added++; }
+    }
+    if (raw.length < PAGE) break;
+    const oldest = raw[0];
+    const next = { ts: oldest.tsRaw, id: oldest.id };
+    if (cursor && cursor.id === next.id && cursor.ts === next.ts) break;
+    cursor = next;
+    if (!added) break;
+  }
+  if (!all.length && lastError) throw lastError;
+  if (lastError) toast("Some older posts could not load. " + nice(lastError));
+  return all;
+}
 async function loadFeed(){ if (S.feedLoading) return; S.feedLoading = true;
+  const previous = S.feedLoadedTab === S.feedTab ? S.feedPosts : [];
   try {
-    const snap = await get(query(ref(db, "posts"), orderByChild("timestamp")));
-    const all = []; snap.forEach(ch => all.push(normPost(ch.key, ch.val())));
+    const all = await fetchAllPosts();
+    S.feedFetchedCount = all.length;
     const filtered = await filterPosts(all, S.feedTab);
     S.feedPosts = sortFeedPosts(filtered);
-  } catch(e){ toast(nice(e)); S.feedPosts = []; }
+    S.feedLoadedTab = S.feedTab;
+    S.feedError = "";
+  } catch(e){
+    S.feedError = nice(e);
+    S.feedPosts = previous;
+    toast(S.feedError);
+  }
   S.feedLoading = false; renderFeedList(); }
 function renderFeedList(){ const el = $("#feedList"); if (!el) return;
   S.feedIndex = 0; S.feedRendered = new Set(); S.feedLastDay = null;
   if (!S.feedPosts.length){
-    el.innerHTML = emptyBox(S.feedTab==="following" ? "No posts from people you follow yet" : "Nothing here yet",
-      S.feedTab==="following" ? "Follow people and their posts will land here." : "Posts from Haba will appear here. Write the first one above.");
+    if (S.feedError){
+      el.innerHTML = emptyBox("Could not load posts", S.feedError)
+        + '<div style="text-align:center;padding:4px 16px 24px"><button class="btn" data-act="feed-retry">Retry</button></div>';
+    } else if (S.feedFetchedCount > 0){
+      el.innerHTML = emptyBox("Posts found, but none can show here",
+        S.feedFetchedCount + " posts were fetched, but they are private, followers-only, blocked, hidden, or from accounts you do not follow in this tab.");
+    } else {
+      el.innerHTML = emptyBox(S.feedTab==="following" ? "No posts from people you follow yet" : "Nothing here yet",
+        S.feedTab==="following" ? "Follow people and their posts will land here." : "Posts from Haba will appear here. Write the first one above.");
+    }
     updateFeedSentinel(); return;
   }
   el.innerHTML = ""; appendFeedBatch(); }
@@ -1023,6 +1074,7 @@ document.addEventListener("click", async e => {
     case "feed-tab": S.feedTab = el.dataset.tab; renderFeed(); break;
     case "feed-refresh": renderFeed(); break;
     case "feed-more": appendFeedBatch(); break;
+    case "feed-retry": showView("feed"); break;
     case "back-feed": showView("feed"); break;
     case "profile": e.stopPropagation(); S.profileTab = "posts"; showView("profile", uid); break;
     case "profile-tab": S.profileTab = el.dataset.tab;

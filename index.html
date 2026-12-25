@@ -287,6 +287,10 @@ main{max-width:640px;margin:0 auto;border-left:1px solid var(--border);border-ri
  .view-head{top:58px}
  .reply-bar{bottom:66px}
 }
+
+.day-head{position:sticky;top:58px;z-index:5;padding:16px 16px 6px;font-size:13px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(10px)}
+.feed-sentinel,.feed-end{text-align:center;color:var(--muted);padding:22px 16px;font-size:14px}
+#feedList .post{position:relative}
 </style>
 </head>
 <body>
@@ -389,7 +393,7 @@ const app = initializeApp({
 const auth = getAuth(app), db = getDatabase(app), storage = getStorage(app);
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
-const S = { me:null, myProfile:{}, view:"feed", feedTab:"foryou", feedPosts:[], feedCursor:null, feedHasMore:false, feedLoading:false,
+const S = { me:null, myProfile:{}, view:"feed", feedTab:"foryou", feedPosts:[], feedIndex:0, feedRendered:new Set(), feedLastDay:null, feedObserver:null, feedLoading:false,
   users:new Map(), posts:new Map(), comments:new Map(), following:new Set(), blocked:new Set(), saved:new Set(), hidden:new Set(),
   contacts:[], storyAuthors:new Set(), followState:new Map(), blockedBy:new Map(), notifications:[], profileUid:null, profileTab:"posts",
   threadId:null, threadOff:null, unsubs:[], searchQ:"", epFile:null, confirmResolve:null, pendingSignup:null, pendingCred:null,
@@ -492,16 +496,24 @@ async function isFollowing(uid){ if (!uid || uid === S.me.uid) return true; if (
 async function isBlockedBy(uid){ if (S.blockedBy.has(uid)) return S.blockedBy.get(uid);
   let v = false; try { const s = await get(ref(db, `blocks/${uid}/${S.me.uid}`)); v = s.exists() && s.val() === true; } catch(e){}
   S.blockedBy.set(uid, v); return v; }
-async function filterPosts(list, mode){ const out = [];
-  for (const p of list){ if (!p.uid || S.hidden.has(p.id) || S.blocked.has(p.uid)) continue;
-    const prof = await loadUser(p.uid);
-    if (p.uid !== S.me.uid && await isBlockedBy(p.uid)) continue;
-    const following = await isFollowing(p.uid);
-    if (mode === "following" && p.uid !== S.me.uid && !following) continue;
-    if (p.visibility === "followers" && p.uid !== S.me.uid && !following) continue;
-    if (prof.profileLocked === true && p.uid !== S.me.uid && !following) continue;
-    out.push(p); }
-  return out; }
+async function filterPosts(list, mode){
+  const authors = [...new Set(list.map(p => p.uid).filter(Boolean))];
+  const info = new Map();
+  await Promise.all(authors.map(async uid => {
+    const prof = await loadUser(uid);
+    const following = uid === S.me.uid ? true : await isFollowing(uid);
+    const blockedBy = uid === S.me.uid ? false : await isBlockedBy(uid);
+    info.set(uid, { prof, following, blockedBy });
+  }));
+  return list.filter(p => {
+    if (!p.uid || S.hidden.has(p.id) || S.blocked.has(p.uid)) return false;
+    const a = info.get(p.uid); if (!a || a.blockedBy) return false;
+    if (mode === "following" && p.uid !== S.me.uid && !a.following) return false;
+    if (p.visibility === "followers" && p.uid !== S.me.uid && !a.following) return false;
+    if (a.prof.profileLocked === true && p.uid !== S.me.uid && !a.following) return false;
+    return true;
+  });
+}
 async function notify(targetUid, type, postId, text){ if (!targetUid || targetUid === S.me.uid) return;
   const id = Date.now() + "_" + S.me.uid + "_" + Math.random().toString(36).slice(2,8);
   try { await set(ref(db, `notifications/${targetUid}/${id}`), { type, fromUid:S.me.uid, postId:postId||"", text:(text||"").slice(0,140), timestamp:Date.now(), read:false }); } catch(e){} }
@@ -520,7 +532,7 @@ function pollHtml(p){ const poll = p.poll; if (!poll) return "";
 function postHtml(p){ const prof = authorProfile(p); const liked = !!(p.reactions && p.reactions[S.me.uid]);
   const reposted = !!(p.reposts && p.reposts[S.me.uid]); const saved = S.saved.has(p.id); const media = mediaUrls(p);
   const showPlus = p.uid !== S.me.uid && !S.following.has(p.uid);
-  return `<article class="post" data-post-card="${p.id}" data-open-post="${p.id}">
+  return `<article class="post" data-post-card="${p.id}" data-author="${p.uid}" data-open-post="${p.id}">
    <span class="post-av"><button data-act="profile" data-uid="${p.uid}" aria-label="Open profile">${avatarHtml(p.uid, prof)}</button>
    ${showPlus ? `<button class="plus-badge" data-act="follow" data-uid="${p.uid}" aria-label="Follow">${icon("plus",13)}</button>` : ""}</span>
    <div class="post-main">
@@ -597,30 +609,98 @@ function renderFeed(){ const me = S.myProfile;
   </button>
   <div id="feedList">${skeleton()}</div><div id="feedMore"></div>`;
   loadFeed(true); }
-async function loadFeed(reset){ if (S.feedLoading) return; S.feedLoading = true;
-  if (reset){ S.feedPosts = []; S.feedCursor = null; S.feedHasMore = false; }
-  try { let attempts = 0;
-    while (attempts < 3){ attempts++;
-      const base = [orderByChild("timestamp")];
-      if (S.feedCursor) base.push(endAt(S.feedCursor.ts, S.feedCursor.id), limitToLast(31)); else base.push(limitToLast(30));
-      const snap = await get(query(ref(db, "posts"), ...base));
-      const asc = []; snap.forEach(ch => asc.push(normPost(ch.key, ch.val())));
-      let raw = asc.slice().reverse();
-      if (S.feedCursor && raw.length && raw[raw.length-1].id === S.feedCursor.id) raw = raw.slice(0,-1);
-      S.feedHasMore = asc.length >= (S.feedCursor ? 31 : 30);
-      if (raw.length) S.feedCursor = { ts: raw[raw.length-1].ts || 0, id: raw[raw.length-1].id };
-      const filtered = await filterPosts(raw, S.feedTab);
-      const fresh = filtered.filter(p => !S.feedPosts.some(x => x.id === p.id));
-      S.feedPosts.push(...fresh);
-      if (fresh.length || !S.feedHasMore || !raw.length) break;
-    }
-  } catch(e){ toast(nice(e)); }
+function dayStart(ts){ if (!ts) return 0; const d = new Date(ts); d.setHours(0,0,0,0); return d.getTime(); }
+function dayLabel(start){ if (!start) return "Earlier"; const today = dayStart(Date.now());
+  if (start === today) return "Today";
+  if (start === today - 864e5) return "Yesterday";
+  return new Date(start).toLocaleDateString(undefined, { weekday:"long", day:"numeric", month:"long",
+    year: new Date(start).getFullYear() !== new Date().getFullYear() ? "numeric" : undefined }); }
+function isVerifiedUid(uid){ const prof = S.users.get(uid) || {}; return !!(prof.paidVerifiedAt || prof.isBusinessAccount); }
+function engagementScore(p){ return countOf(p,"likeCount","reactions") * 2 + (Number(p.commentCount)||0) * 3
+  + countOf(p,"repostCount","reposts") * 4 + (Number(p.shareCount)||0) * 2
+  + Math.min(Number(p.viewCount)||0, 10000) * 0.01; }
+function sortFeedPosts(list){
+  const seen = new Set();
+  const unique = list.filter(p => !seen.has(p.id) && seen.add(p.id));
+  if (S.feedTab === "following")
+    return unique.sort((a,b) => (b.ts - a.ts) || String(b.id).localeCompare(String(a.id)));
+  return unique.sort((a,b) =>
+    dayStart(b.ts) - dayStart(a.ts)
+    || Number(isVerifiedUid(b.uid)) - Number(isVerifiedUid(a.uid))
+    || engagementScore(b) - engagementScore(a)
+    || b.ts - a.ts
+    || String(b.id).localeCompare(String(a.id)));
+}
+async function loadFeed(){ if (S.feedLoading) return; S.feedLoading = true;
+  try {
+    const snap = await get(query(ref(db, "posts"), orderByChild("timestamp")));
+    const all = []; snap.forEach(ch => all.push(normPost(ch.key, ch.val())));
+    const filtered = await filterPosts(all, S.feedTab);
+    S.feedPosts = sortFeedPosts(filtered);
+  } catch(e){ toast(nice(e)); S.feedPosts = []; }
   S.feedLoading = false; renderFeedList(); }
 function renderFeedList(){ const el = $("#feedList"); if (!el) return;
-  el.innerHTML = S.feedPosts.length ? S.feedPosts.map(postHtml).join("")
-    : emptyBox(S.feedTab==="following" ? "No posts from people you follow yet" : "Nothing here yet",
-        S.feedTab==="following" ? "Follow people and their posts will land here." : "Posts from Haba will appear here. Write the first one above.");
-  const more = $("#feedMore"); if (more) more.innerHTML = S.feedHasMore ? '<button class="btn ghost load-more" data-act="feed-more">Load more</button>' : ""; }
+  S.feedIndex = 0; S.feedRendered = new Set(); S.feedLastDay = null;
+  if (!S.feedPosts.length){
+    el.innerHTML = emptyBox(S.feedTab==="following" ? "No posts from people you follow yet" : "Nothing here yet",
+      S.feedTab==="following" ? "Follow people and their posts will land here." : "Posts from Haba will appear here. Write the first one above.");
+    updateFeedSentinel(); return;
+  }
+  el.innerHTML = ""; appendFeedBatch(); }
+function appendFeedBatch(){ const el = $("#feedList"); if (!el) return;
+  const batch = S.feedPosts.slice(S.feedIndex, S.feedIndex + 25);
+  let html = "";
+  for (const p of batch){
+    S.feedIndex++;
+    if (S.feedRendered.has(p.id)) continue;
+    const day = dayStart(p.ts);
+    if (day !== S.feedLastDay){ html += `<div class="day-head" data-day="${day}">${dayLabel(day)}</div>`; S.feedLastDay = day; }
+    html += postHtml(p); S.feedRendered.add(p.id);
+  }
+  if (html) el.insertAdjacentHTML("beforeend", html);
+  updateFeedSentinel(); }
+function updateFeedSentinel(){ const more = $("#feedMore"); if (!more) return;
+  if (S.feedObserver){ S.feedObserver.disconnect(); S.feedObserver = null; }
+  const remaining = S.feedPosts.length - S.feedIndex;
+  if (remaining > 0){
+    more.innerHTML = '<div id="feedSentinel" class="feed-sentinel">Loading more posts...</div>'
+      + '<button class="btn ghost load-more" data-act="feed-more">Load more</button>';
+    const sentinel = $("#feedSentinel");
+    if (sentinel && "IntersectionObserver" in window){
+      S.feedObserver = new IntersectionObserver(entries => {
+        if (entries.some(e => e.isIntersecting)) appendFeedBatch();
+      }, { rootMargin: "900px" });
+      S.feedObserver.observe(sentinel);
+    }
+  } else {
+    more.innerHTML = S.feedPosts.length
+      ? `<div class="feed-end">You are all caught up · ${fmt(S.feedPosts.length)} posts</div>` : "";
+  } }
+function cleanupDayHeaders(){ $$("#feedList .day-head").forEach(h => {
+  const n = h.nextElementSibling;
+  if (!n || n.classList.contains("day-head")) h.remove(); }); }
+function removePostFromFeed(id){
+  const idx = S.feedPosts.findIndex(p => p.id === id);
+  if (idx >= 0){ S.feedPosts.splice(idx, 1); if (idx < S.feedIndex) S.feedIndex--; }
+  S.feedRendered.delete(id);
+  const card = document.querySelector(`#feedList [data-post-card="${CSS.escape(id)}"]`);
+  if (card) card.remove();
+  cleanupDayHeaders(); updateFeedSentinel(); }
+function insertPostTop(p){ const el = $("#feedList"); if (!el || S.feedRendered.has(p.id)) return;
+  if (el.querySelector(".empty")) el.innerHTML = "";
+  S.feedPosts.unshift(p); S.feedIndex++; S.feedRendered.add(p.id);
+  const today = dayStart(Date.now());
+  let head = el.querySelector(`.day-head[data-day="${today}"]`);
+  if (!head){ el.insertAdjacentHTML("afterbegin", `<div class="day-head" data-day="${today}">Today</div>`); head = el.firstElementChild; }
+  head.insertAdjacentHTML("afterend", postHtml(p));
+  updateFeedSentinel(); }
+function updateFollowBadges(uid, show){
+  $$(`#feedList [data-author="${CSS.escape(uid)}"] .post-av`).forEach(av => {
+    const old = av.querySelector(".plus-badge");
+    if (show && !old) av.insertAdjacentHTML("beforeend",
+      `<button class="plus-badge" data-act="follow" data-uid="${uid}" aria-label="Follow">${icon("plus",13)}</button>`);
+    if (!show && old) old.remove();
+  }); }
 
 async function renderProfile(uid){ S.profileUid = uid; $("#view").innerHTML = skeleton(3);
   const prof = await loadUser(uid, uid === S.me.uid); const isMe = uid === S.me.uid;
@@ -825,7 +905,7 @@ async function toggleFollow(uid){ const prof = await loadUser(uid); const st = a
   } catch(e){ toast(nice(e)); return; }
   if (S.view === "profile" && S.profileUid === uid) renderProfile(uid);
   else if (S.view === "search") loadSearchResults(S.searchQ);
-  else if (S.view === "feed") renderFeedList();
+  else if (S.view === "feed") updateFollowBadges(uid, S.followState.get(uid) === "none");
   else if (S.view === "thread" && S.threadId) refreshCards(S.threadId); }
 async function blockUser(uid){ const prof = await loadUser(uid);
   if (!await confirmBox(`Block ${prof.name||"this account"}?`, "They will not be able to see your posts here, and you will not see theirs.", "Block", true)) return;
@@ -836,8 +916,12 @@ async function blockUser(uid){ const prof = await loadUser(uid);
       S.following.delete(uid); S.followState.set(uid, "none"); }
     const fr = await get(ref(db, `followers/${S.me.uid}/${uid}`));
     if (fr.exists()){ remove(ref(db, `followers/${S.me.uid}/${uid}`)).catch(()=>{}); bump(`users/${S.me.uid}/followersCount`, -1).catch(()=>{}); }
-    S.feedPosts = S.feedPosts.filter(p => p.uid !== uid); toast("Blocked");
-    if (S.view === "feed") renderFeedList(); else showView("feed");
+    const beforeIdx = S.feedIndex; let removedBefore = 0;
+    S.feedPosts = S.feedPosts.filter((p, i) => { if (p.uid === uid){ if (i < beforeIdx) removedBefore++; S.feedRendered.delete(p.id); return false; } return true; });
+    S.feedIndex -= removedBefore;
+    $$(`#feedList [data-author="${CSS.escape(uid)}"]`).forEach(el => el.remove());
+    cleanupDayHeaders(); updateFeedSentinel(); toast("Blocked");
+    if (S.view !== "feed") showView("feed");
   } catch(e){ toast(nice(e)); } }
 function postMenu(p){ const own = p.uid === S.me.uid; const saved = S.saved.has(p.id);
   openModal(`<div>
@@ -855,8 +939,8 @@ async function createPost(text, visibility){ text = text.trim(); if (!text) retu
     likeCount:0, commentCount:0, repostCount:0, shareCount:0, viewCount:0, impressionCount:0 };
   await set(r, data); const p = normPost(r.key, data);
   notifyMentions(text, r.key, S.me.uid);
-  S.feedPosts.unshift(p); closeModal(); toast("Posted");
-  if (S.view !== "feed") showView("feed"); else renderFeedList(); }
+  closeModal(); toast("Posted");
+  if (S.view !== "feed") showView("feed"); else insertPostTop(p); }
 function composeModal(){ const me = S.myProfile;
   openModal(`<div class="compose-head"><button class="link-btn" data-act="close-modal" style="color:var(--text)">Cancel</button>
    <span class="compose-title">New post</span><span style="width:52px"></span></div>
@@ -938,7 +1022,7 @@ document.addEventListener("click", async e => {
     case "compose-open": composeModal(); break;
     case "feed-tab": S.feedTab = el.dataset.tab; renderFeed(); break;
     case "feed-refresh": renderFeed(); break;
-    case "feed-more": el.disabled = true; el.textContent = "Loading..."; loadFeed(false); break;
+    case "feed-more": appendFeedBatch(); break;
     case "back-feed": showView("feed"); break;
     case "profile": e.stopPropagation(); S.profileTab = "posts"; showView("profile", uid); break;
     case "profile-tab": S.profileTab = el.dataset.tab;
@@ -957,7 +1041,7 @@ document.addEventListener("click", async e => {
     case "menu-copy": closeModal(); sharePost(S.posts.get(id)); break;
     case "menu-hide": closeModal(); S.hidden.add(id);
       set(ref(db, `not_interested/${S.me.uid}/${id}`), true).catch(()=>{});
-      S.feedPosts = S.feedPosts.filter(p => p.id !== id); if (S.view === "feed") renderFeedList(); toast("Post hidden"); break;
+      removePostFromFeed(id); toast("Post hidden"); break;
     case "menu-block": { const p = S.posts.get(id); closeModal(); blockUser(p.uid); break; }
     case "menu-report": openModal(`<h3>Report post</h3><p class="sub">Why are you reporting this post?</p><div class="sheet" style="padding:0">
       ${["Spam","Harassment","Hate speech","False information","Nudity or sexual content","Violence","Other"].map(r =>
@@ -977,8 +1061,8 @@ document.addEventListener("click", async e => {
       if (await confirmBox("Delete this post?", "This removes it from Haba Social and the main Haba feed.", "Delete", true)){
         try { await remove(ref(db, `postComments/${id}`)).catch(()=>{});
           await remove(ref(db, `posts/${id}`));
-          S.feedPosts = S.feedPosts.filter(p => p.id !== id); S.posts.delete(id); toast("Post deleted");
-          if (S.view === "thread") showView("feed"); else if (S.view === "feed") renderFeedList();
+          removePostFromFeed(id); S.posts.delete(id); toast("Post deleted");
+          if (S.view === "thread") showView("feed");
           else if (S.view === "profile") loadProfileTab(S.profileUid);
         } catch(err){ toast(nice(err)); } }
       break;

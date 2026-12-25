@@ -36,12 +36,12 @@
    any response proves the network is reachable. */
 window.habaProbeOnline=function(){
  return new Promise(function(resolve){
-  var done=false,t=setTimeout(function(){finish(false)},4000);
+  var done=false,t=setTimeout(function(){finish(false)},10000);
   function finish(ok){if(done)return;done=true;clearTimeout(t);resolve(!!ok)}
   try{
    fetch('sw.js?probe='+Date.now(),{method:'HEAD',cache:'no-store'})
     .then(function(){finish(true)})
-    .catch(function(){finish(false)});
+    .catch(function(e){window.habaProbeError=String(e&&e.message||e);finish(false)});
   }catch(e){finish(false)}
  });
 };
@@ -438,7 +438,7 @@ img,video{-webkit-user-drag:none}
 #feed-foot button:hover{background:var(--hover)}
 #new-posts-pill{position:sticky;top:118px;z-index:40;display:block;margin:10px auto -34px;background:var(--accent);color:#fff;font-size:14px;font-weight:700;padding:9px 18px;border-radius:999px;box-shadow:rgba(0,0,0,.35) 0 8px 24px}
 #new-posts-pill.hidden{display:none}
-#offline-bar{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,220%);z-index:290;background:var(--card);color:var(--text);border:1px solid var(--border);font-size:13.5px;font-weight:600;padding:10px 16px;border-radius:999px;box-shadow:rgba(0,0,0,.35) 0 10px 28px;transition:transform .35s ease;white-space:nowrap;max-width:94vw}
+#offline-bar{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,220%);z-index:290;background:var(--card);color:var(--text);border:1px solid var(--border);font-size:13.5px;font-weight:600;padding:10px 16px;border-radius:16px;box-shadow:rgba(0,0,0,.35) 0 10px 28px;transition:transform .35s ease;width:max-content;max-width:94vw;text-align:center}
 #offline-bar.show{transform:translate(-50%,0)}
 @media(min-width:701px){#offline-bar{bottom:28px}}
 </style>
@@ -538,7 +538,7 @@ button,input,textarea,select{font-family:inherit}
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import {getAuth,onAuthStateChanged,signOut,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,FacebookAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult} from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-import {getDatabase,ref,onValue,get,push,set,update,query,orderByChild,orderByKey,limitToLast,limitToFirst,startAt,endAt,equalTo,increment,serverTimestamp,remove} from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
+import {getDatabase,ref,onValue,get,push,set,update,query,orderByChild,orderByKey,limitToLast,limitToFirst,startAt,endAt,equalTo,increment,serverTimestamp,remove,goOnline,goOffline} from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
 import {getStorage,ref as sRef,uploadBytes,getDownloadURL} from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
 /* Haba — same Firebase project/config as your existing app */
 const app=initializeApp({apiKey:"AIzaSyBQSPwpVbGrdCuOoyitAeWQHIeipj2MgIY",authDomain:"newstart-64c43.firebaseapp.com",databaseURL:"https://newstart-64c43-default-rtdb.firebaseio.com",projectId:"newstart-64c43",storageBucket:"newstart-64c43.firebasestorage.app",messagingSenderId:"941619830061",appId:"1:941619830061:web:de9e0f791eb8f6eacf87a4"});
@@ -1529,6 +1529,9 @@ async function verifyConnection(){
    offline=!reachable&&fbConnected!==true;
   }
   const wasOffline=offlineShown;
+  if(offline){setOfflineBar(true);
+   $('#offline-bar').textContent='You’re offline. Showing saved posts. (Browser: '+(navigator.onLine?'online':'offline')+
+    ', site test: '+(window.habaProbeError||'timed out')+', database: '+(fbConnected?'connected':'not connected')+')'}
   offlineShown=offline;
   setOfflineBar(offline);
   if(offline&&!wasOffline)toast('You’re offline. Showing saved posts.');
@@ -1537,6 +1540,10 @@ async function verifyConnection(){
   else{if(connPoll){clearInterval(connPoll);connPoll=null}cacheOfflineSoon()}
  }finally{connBusy=false}
 }
+/* Skip Firebase's retry back-off when the app comes back or the network returns. */
+function reconnectDb(){if(fbConnected===false){goOffline(db);goOnline(db)}}
+window.addEventListener('online',reconnectDb);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)reconnectDb()});
 function scheduleConnCheck(delay){clearTimeout(connT);connT=setTimeout(verifyConnection,delay)}
 onValue(ref(db,'.info/connected'),s=>{
  fbConnected=s.val()===true;

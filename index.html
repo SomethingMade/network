@@ -476,25 +476,63 @@ function linkify(raw){ return esc(raw).split(/(https?:\/\/[^\s&lt;]+)/g).map(par
 async function loadUser(uid, force){ if (!uid) return {}; if (!force && S.users.has(uid)) return S.users.get(uid);
   try { const snap = await get(ref(db, `users/${uid}`)); const p = snap.exists() ? snap.val() : {}; S.users.set(uid, p); return p; }
   catch(e){ return S.users.get(uid) || {}; } }
-function authorProfile(p){ const base = { name:p.name||p.authorName||"", username:p.username||"", photoURL:p.photoURL||p.authorPhoto||"" };
-  const cached = S.users.get(p.uid) || {}; for (const k in cached) if (cached[k] !== "" && cached[k] != null) base[k] = cached[k];
-  if (!base.name) base.name = "Haba user"; return base; }
+function authorProfile(p){
+  const base = { name:p.name||p.authorName||p.displayName||p.fullName||"",
+    username:p.username||p.userName||p.handle||p.authorUsername||"",
+    photoURL:p.photoURL||p.authorPhoto||p.profilePhoto||p.profilePicture||p.avatar||"" };
+  const cached = S.users.get(p.uid) || {};
+  for (const k in cached) if (cached[k] !== "" && cached[k] != null) base[k] = cached[k];
+  base.name = base.name || base.displayName || base.fullName || "Haba user";
+  base.username = String(base.username || base.userName || base.handle || "").replace(/^@/,"");
+  base.photoURL = base.photoURL || base.profilePhoto || base.profilePicture || base.avatar || base.photoUrl || "";
+  return base; }
 function mediaUrls(p){ const out = []; const add = u => { if (typeof u === "string" && /^https?:\/\//.test(u) && !out.includes(u)) out.push(u); };
-  if (Array.isArray(p.media)) p.media.forEach(m => add(typeof m === "string" ? m : (m && (m.url||m.src))));
+  [p.media,p.images,p.photos,p.attachments,p.mediaUrls].forEach(list => {
+    if (Array.isArray(list)) list.forEach(m => add(typeof m === "string" ? m : (m && (m.url||m.src||m.imageUrl||m.videoUrl))));
+    else if (list && typeof list === "object") Object.values(list).forEach(m => add(typeof m === "string" ? m : (m && (m.url||m.src||m.imageUrl||m.videoUrl))));
+  });
   ["imageUrl","imageURL","photoURL","mediaUrl","mediaURL","videoUrl","videoURL","image","video"].forEach(k => { if (k !== "photoURL" || p.mediaUrl || p.imageUrl) add(p[k]); });
   if (p.photoURL && (p.type === "photo" || p.type === "image")) add(p.photoURL);
   return out.slice(0,4); }
+const firstStr = (...vals) => { for (const v of vals){
+  if (typeof v === "string" && v) return v;
+  if (typeof v === "number" && v) return String(v); } return ""; };
+function authorUidOf(p){ if (!p || typeof p !== "object") return "";
+  return firstStr(p.uid,p.authorUid,p.userId,p.authorId,p.senderId,p.ownerId,p.createdBy,
+    p.postedBy,p.accountId,p.memberId,p.user_id,p.author_id,
+    typeof p.author === "string" ? p.author : "", p.author && p.author.uid, p.author && p.author.id,
+    typeof p.user === "string" ? p.user : "", p.user && p.user.uid, p.user && p.user.id,
+    typeof p.owner === "string" ? p.owner : "", typeof p.sender === "string" ? p.sender : ""); }
+function looksLikePost(p){ return !!(p && typeof p === "object" && (authorUidOf(p) || p.text || p.caption ||
+  p.content || p.body || p.message || p.timestamp || p.createdAt || p.media || p.images ||
+  p.imageUrl || p.imageURL || p.mediaUrl || p.videoUrl)); }
+function normVisibility(v){ v = String(v || "everyone").toLowerCase();
+  if (["followers","follower","friends","friend","contacts","contact"].includes(v)) return "followers";
+  if (["private","only_me","onlyme","me"].includes(v)) return "private";
+  return "everyone"; }
 function normPost(id, p){ p = (p && typeof p === "object") ? p : {};
-  let ts = Number(p.timestamp || p.createdAt || 0) || 0;
+  const rawTs = p.timestamp || p.createdAt || p.created_at || p.postedAt || p.time || p.date || p.ts || 0;
+  let ts = (typeof rawTs === "string" && isNaN(Number(rawTs))) ? (Date.parse(rawTs) || 0) : (Number(rawTs) || 0);
   if (ts > 0 && ts < 100000000000) ts *= 1000;
-  const post = { ...p, id, uid:p.uid||p.authorUid||p.userId||"",
-    text:p.text||p.caption||p.content||p.body||"", ts, tsRaw:(p.timestamp ?? null) };
+  const post = { ...p, id, uid:authorUidOf(p),
+    text:p.text||p.caption||p.content||p.body||p.message||p.postText||p.description||"",
+    visibility:normVisibility(p.visibility || p.privacy || p.audience),
+    ts, tsRaw:(p.timestamp ?? null) };
   S.posts.set(id, post); return post; }
-function normComment(id, postId, c){ c = c || {}; const cm = { ...c, id, postId, uid:c.uid||c.authorUid||"",
-  text:c.text||c.content||c.body||"", ts:c.timestamp||c.createdAt||0 }; S.comments.set(id, cm); return cm; }
+function normComment(id, postId, c){ c = (c && typeof c === "object") ? c : {};
+  const cm = { ...c, id, postId, uid:authorUidOf(c),
+    text:c.text||c.content||c.body||c.message||"", ts:Number(c.timestamp||c.createdAt||0)||0 };
+  S.comments.set(id, cm); return cm; }
 const countOf = (p, field, obj) => typeof p[field] === "number" ? p[field] : Object.keys(p[obj]||{}).length;
 async function bump(path, delta){ await runTransaction(ref(db, path), v => Math.max(0, (Number(v)||0) + delta)); }
 async function isFollowing(uid){ if (!uid || uid === S.me.uid) return true; if (S.following.has(uid)) return true;
+  if (S.contacts.includes(uid)) { S.following.add(uid); return true; }
+  const mine = S.myProfile || {};
+  if ((mine.habaTextFollowing && mine.habaTextFollowing[uid]) ||
+      (mine.following && !Array.isArray(mine.following) && mine.following[uid]) ||
+      (Array.isArray(mine.following) && mine.following.includes(uid)) ||
+      (Array.isArray(mine.followingIds) && mine.followingIds.includes(uid))){
+    S.following.add(uid); return true; }
   try { const s = await get(ref(db, `followers/${uid}/${S.me.uid}`)); if (s.exists()) { S.following.add(uid); return true; } } catch(e){}
   return false; }
 async function isBlockedBy(uid){ if (S.blockedBy.has(uid)) return S.blockedBy.get(uid);
@@ -508,6 +546,14 @@ async function filterPosts(list, mode){
       let prof = {}, following = uid === S.me.uid, blockedBy = false;
       try { prof = await loadUser(uid) || {}; } catch(e){}
       try { if (uid !== S.me.uid) following = await isFollowing(uid); } catch(e){}
+      if (!following && uid !== S.me.uid){
+        const f = prof.followers;
+        if ((f && !Array.isArray(f) && f[S.me.uid]) ||
+            (Array.isArray(f) && f.includes(S.me.uid)) ||
+            (Array.isArray(prof.followerIds) && prof.followerIds.includes(S.me.uid))){
+          following = true; S.following.add(uid);
+        }
+      }
       try { if (uid !== S.me.uid) blockedBy = await isBlockedBy(uid); } catch(e){}
       info.set(uid, { prof, following, blockedBy });
     }));
@@ -517,6 +563,7 @@ async function filterPosts(list, mode){
     const a = info.get(p.uid) || { prof:{}, following:false, blockedBy:false };
     if (a.blockedBy) return false;
     if (mode === "following" && p.uid !== S.me.uid && !a.following) return false;
+    if (p.visibility === "private" && p.uid !== S.me.uid) return false;
     if (p.visibility === "followers" && p.uid !== S.me.uid && !a.following) return false;
     if (a.prof.profileLocked === true && p.uid !== S.me.uid && !a.following) return false;
     return true;
@@ -651,14 +698,28 @@ async function fetchAllPosts(){
     try { snap = await get(query(ref(db, "posts"), ...parts)); }
     catch(e){ lastError = e; break; }
     const raw = [];
-    snap.forEach(ch => raw.push(normPost(ch.key, ch.val())));
+    let topCount = 0, firstKey = null, firstTs = null;
+    snap.forEach(ch => {
+      topCount++;
+      const v = ch.val();
+      if (firstKey === null){ firstKey = ch.key; firstTs = (v && typeof v === "object") ? (v.timestamp ?? null) : null; }
+      if (v && typeof v === "object" && !looksLikePost(v)){
+        let nested = false;
+        Object.entries(v).forEach(([k, sub]) => {
+          if (looksLikePost(sub)){ nested = true;
+            raw.push(normPost(k, { ...sub, uid: authorUidOf(sub) || ch.key })); }
+        });
+        if (nested) return;
+      }
+      raw.push(normPost(ch.key, v));
+    });
     let added = 0;
     for (const post of raw){
-      if (!seen.has(post.id)){ seen.add(post.id); all.push(post); added++; }
+      const key = post.uid + ":" + post.id;
+      if (!seen.has(key)){ seen.add(key); all.push(post); added++; }
     }
-    if (raw.length < PAGE) break;
-    const oldest = raw[0];
-    const next = { ts: oldest.tsRaw, id: oldest.id };
+    if (topCount < PAGE) break;
+    const next = { ts: firstTs, id: firstKey };
     if (cursor && cursor.id === next.id && cursor.ts === next.ts) break;
     cursor = next;
     if (!added) break;
@@ -725,7 +786,7 @@ function updateFeedSentinel(){ const more = $("#feedMore"); if (!more) return;
     }
   } else {
     more.innerHTML = S.feedPosts.length
-      ? `<div class="feed-end">You are all caught up · ${fmt(S.feedPosts.length)} posts</div>` : "";
+      ? `<div class="feed-end">You are all caught up · ${fmt(S.feedPosts.length)} shown${S.feedFetchedCount > S.feedPosts.length ? " · " + fmt(S.feedFetchedCount) + " fetched" : ""}</div>` : "";
   } }
 function cleanupDayHeaders(){ $$("#feedList .day-head").forEach(h => {
   const n = h.nextElementSibling;

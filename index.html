@@ -459,15 +459,62 @@ function listen(v){const old=v.stop,all=ref(db,'microblog/posts');v.loading=true
 v.stop=onValue(v.id?query(all,orderByChild('uid'),equalTo(v.id),limitToLast(v.size+1)):query(all,limitToLast(v.size+1)),s=>{v.posts=s.val()||{};v.more=Object.keys(v.posts).length>v.size;v.loading=false;v.ready=true;if(v===view())paint()},e=>{v.loading=false;v.stop=null;if(v===view())$('more').hidden=true;fail(e)});
 old?.()}
 function openView(){const v=view();if(!v.stop)listen(v);paint()}
-const show=id=>{if(mode==='saved')savedY=scrollY;else if(id!==only)view().y=scrollY;const changed=mode!=='feed'||id!==only;if(changed&&id){profileTab='threads';profCommExpanded=false}mode='feed';only=id;if(changed){cards.clear();$('feed').replaceChildren();openView();scrollTo(0,view().y||0)}else scrollTo(0,0);document.querySelector('header').classList.remove('away');if(id)recordProfileView(id);syncNav()};
+
+/* Device back button: close whatever is in front, one layer at a time,
+   back through where you came from, until the home feed. A dummy history
+   entry (the guard) is kept while anything is open or you are off home,
+   so the phone back button lands here instead of leaving the app. */
+const viewStack=[],dialogStack=[];
+let backGuard=false,suppressPop=false,restoringView=false,guardPos=0,currentPos=0,guardTimer;
+try{history.replaceState({pos:0},'')}catch{}
+function snapshotView(){return{mode,only,profileTab,q:$('q').value,searchOpen:!$('searchbar').hidden}}
+function backLayersOpen(){return!!document.querySelector('dialog[open]')||!$('searchbar').hidden||viewStack.length>0||mode!=='feed'||!!only}
+function ensureGuard(){if(backGuard)return;backGuard=true;currentPos=++guardPos;
+try{history.pushState({habaGuard:true,pos:currentPos},'')}catch{backGuard=false}}
+function dropGuard(){if(!backGuard)return;backGuard=false;suppressPop=true;history.back()}
+function syncBackGuard(){if(backLayersOpen())ensureGuard();
+else{clearTimeout(guardTimer);guardTimer=setTimeout(()=>{if(!backLayersOpen())dropGuard()},0)}}
+function applyView(snap){restoringView=true;
+if(snap.mode==='saved')showSaved();else show(snap.only);
+if(snap.only)profileTab=snap.profileTab||'threads';
+if(snap.searchOpen){$('searchbar').hidden=false;$('q').value=snap.q||'';q=(snap.q||'').trim().toLowerCase()}
+else clearSearch();
+restoringView=false;render();syncBackGuard()}
+function backView(){if(viewStack.length)applyView(viewStack.pop());
+else{show(null,'root');render()}syncBackGuard()}
+function closeTopLayer(){
+while(dialogStack.length){const id=dialogStack[dialogStack.length-1],d=$(id);
+if(!d||!d.open){dialogStack.pop();continue}
+if(id==='composer'&&!$('compPanel').hidden){closePanel();return true}
+if(id==='composer'){attemptClose();return true}
+d.close();return true}
+const open=[...document.querySelectorAll('dialog[open]')].pop();
+if(open){if(open.id==='composer')attemptClose();else open.close();return true}
+if(!$('searchbar').hidden){clearSearch();render();return true}
+if(viewStack.length){applyView(viewStack.pop());return true}
+if(mode!=='feed'||only){show(null,'root');render();return true}
+return false}
+addEventListener('popstate',e=>{const dest=e.state?.pos??0;
+if(suppressPop){suppressPop=false;currentPos=dest;backGuard=!!e.state?.habaGuard;return}
+if(dest>currentPos){currentPos=dest;backGuard=!!e.state?.habaGuard;return}
+currentPos=dest;backGuard=false;
+const acted=closeTopLayer();
+if(backLayersOpen())ensureGuard();
+else if(!acted)history.back()});
+const nativeShowModal=HTMLDialogElement.prototype.showModal;
+HTMLDialogElement.prototype.showModal=function(){if(this.open)return;
+dialogStack.push(this.id);nativeShowModal.call(this);syncBackGuard()};
+document.querySelectorAll('dialog').forEach(d=>d.addEventListener('close',()=>{
+const i=dialogStack.lastIndexOf(d.id);if(i>=0)dialogStack.splice(i,1);syncBackGuard()}));
+const show=(id,nav)=>{if(mode==='saved')savedY=scrollY;else if(id!==only)view().y=scrollY;const changed=mode!=='feed'||id!==only,prev=snapshotView();if(!restoringView){if(nav==='root')viewStack.length=0;else if(changed){viewStack.push(prev);if(viewStack.length>30)viewStack.shift()}}if(changed&&id){profileTab='threads';profCommExpanded=false}mode='feed';only=id;if(changed){cards.clear();$('feed').replaceChildren();openView();scrollTo(0,view().y||0)}else scrollTo(0,0);document.querySelector('header').classList.remove('away');if(id)recordProfileView(id);syncNav();syncBackGuard()};
 $('out').onclick=()=>run(async()=>{$('settings').close();await signOut(auth)});
-$('all').onclick=()=>{clearSearch();show(null);render()};
+$('all').onclick=()=>{clearSearch();show(null,'root');render()};
 $('me').onclick=()=>{$('dname').textContent=myName||'';$('dmail').textContent=me.email||'';updateMyAvatars();$('drawer').showModal()};
 $('drawer').onclick=e=>{if(e.target===$('drawer'))$('drawer').close()};
-$('dposts').onclick=()=>{$('drawer').close();clearSearch();show(me.uid);render()};
+$('dposts').onclick=()=>{$('drawer').close();clearSearch();show(me.uid,'root');render()};
 $('dset').onclick=()=>{$('drawer').close();$('gear').click()};
-$('mine').onclick=()=>{clearSearch();show(only||me.uid);render()};
-$('home').onclick=()=>{clearSearch();show(null);render()};
+$('mine').onclick=()=>{clearSearch();show(only||me.uid,'root');render()};
+$('home').onclick=()=>{clearSearch();show(null,'root');render()};
 $('gear').onclick=()=>{$('who').textContent=myName||'';$('mail').textContent=me.email||'';updateMyAvatars();$('settings').showModal()};
 $('close').onclick=()=>$('settings').close();
 $('settings').onclick=e=>{if(e.target===$('settings'))$('settings').close()};
@@ -540,7 +587,7 @@ set(ref(db,`microblog/profileViews/${uid}/${me.uid}`),Date.now()).catch(()=>{})}
 function resolveHashProfile(){if(hashResolved||!me||!location.hash.startsWith('#/@'))return;
 const username=decodeURIComponent(location.hash.slice(3)).toLowerCase();
 const uid=Object.keys(profiles).find(id=>profiles[id]?.username?.toLowerCase()===username);
-if(uid){hashResolved=true;history.replaceState(null,'',location.pathname+location.search);clearSearch();show(uid);render()}}
+if(uid){hashResolved=true;history.replaceState(history.state,'',location.pathname+location.search);clearSearch();show(uid);render()}}
 function listenSocial(){followsStop?.();viewsStop?.();notifyStop?.();
 followsStop=onValue(ref(db,'microblog/follows'),s=>{follows=s.val()||{};render()},()=>{followsStop=null});
 viewsStop=onValue(ref(db,'microblog/profileViews'),s=>{profileViews=s.val()||{};render()},()=>{viewsStop=null});
@@ -644,7 +691,7 @@ $('dmList').replaceChildren(...(ids.length?ids.map(id=>{const m=msgs[id];return 
 $('dmList').scrollTop=$('dmList').scrollHeight},e=>{dmStop=null;fail(e)})}
 async function sendDm(){const text=$('dmInput').value.trim();if(!text||!dmUid)return;
 await set(push(ref(db,`microblog/dms/${dmPair(dmUid)}/messages`)),{uid:me.uid,name:myName,text,at:serverTimestamp()});$('dmInput').value=''}
-$('profBack').onclick=()=>{clearSearch();show(null);render()};
+$('profBack').onclick=()=>backView();
 $('profSearch').onclick=()=>{clearSearch();show(null);render();$('navSearch').click()};
 $('profBell').onclick=()=>{if(only===me.uid){openActivity();return}
 const on=!!notify[only];run(async()=>{const r=ref(db,`microblog/notify/${me.uid}/${only}`);
@@ -670,19 +717,19 @@ $('dm').addEventListener('close',()=>{dmStop?.();dmStop=null;dmUid=null});
 $('dmSend').onclick=()=>run(sendDm);
 $('dmInput').onkeydown=e=>{if(e.key==='Enter')$('dmSend').click()};
 function syncNav(){const set=(id,on)=>{const b=$(id);b.classList.toggle('on',!!on);b.setAttribute('aria-current',on?'page':'false')};set('navHome',mode==='feed'&&!only);set('navSaved',mode==='saved');set('navProfile',mode==='feed'&&!!me&&only===me.uid);set('navSearch',!$('searchbar').hidden);$('navSearch').setAttribute('aria-pressed',!$('searchbar').hidden)}
-function clearSearch(){q='';$('q').value='';$('searchbar').hidden=true;syncNav()}
+function clearSearch(){q='';$('q').value='';$('searchbar').hidden=true;syncNav();syncBackGuard()}
 function listenSaved(){if(savedStop||!me)return;savedStop=onValue(query(ref(db,'microblog/posts'),limitToLast(300)),s=>{const all=s.val()||{};savedPosts=Object.fromEntries(Object.entries(all).filter(([,p])=>p&&p.bookmarks?.[me.uid]));savedReady=true;if(mode==='saved'){posts=savedPosts;render()}},e=>{savedStop=null;fail(e)})}
-function showSaved(){if(mode==='saved'){scrollTo(0,0);return}view().y=scrollY;mode='saved';only=null;cards.clear();$('feed').replaceChildren();posts=savedPosts;listenSaved();render();scrollTo(0,savedY||0);document.querySelector('header').classList.remove('away');syncNav()}
-function setSearch(v){$('searchbar').hidden=false;$('q').value=v;q=v.trim().toLowerCase();if(mode!=='feed'||only)show(null);else render();scrollTo(0,0);document.querySelector('header').classList.remove('away');syncNav()}
-$('navHome').onclick=()=>{clearSearch();show(null);render()};
-$('navProfile').onclick=()=>{if(!me)return;clearSearch();if(only===me.uid&&mode==='feed')setProfileTab('threads');else{show(me.uid);render()}};
-$('navSaved').onclick=()=>{clearSearch();showSaved();render()};
+function showSaved(nav){if(mode==='saved'){if(nav==='root')viewStack.length=0;scrollTo(0,0);syncBackGuard();return}const prev=snapshotView();view().y=scrollY;mode='saved';only=null;if(!restoringView){if(nav==='root')viewStack.length=0;else{viewStack.push(prev);if(viewStack.length>30)viewStack.shift()}}cards.clear();$('feed').replaceChildren();posts=savedPosts;listenSaved();render();scrollTo(0,savedY||0);document.querySelector('header').classList.remove('away');syncNav();syncBackGuard()}
+function setSearch(v){$('searchbar').hidden=false;$('q').value=v;q=v.trim().toLowerCase();if(mode!=='feed'||only)show(null);else render();scrollTo(0,0);document.querySelector('header').classList.remove('away');syncNav();syncBackGuard()}
+$('navHome').onclick=()=>{clearSearch();show(null,'root');render()};
+$('navProfile').onclick=()=>{if(!me)return;clearSearch();if(only===me.uid&&mode==='feed')setProfileTab('threads');else{show(me.uid,'root');render()}};
+$('navSaved').onclick=()=>{clearSearch();showSaved('root');render()};
 $('navCreate').onclick=()=>openComposer();
-$('navSearch').onclick=()=>{if($('searchbar').hidden){$('searchbar').hidden=false;document.querySelector('header').classList.remove('away');scrollTo({top:0,behavior:'smooth'});setTimeout(()=>$('q').focus(),90)}else{clearSearch();render()}syncNav()};
+$('navSearch').onclick=()=>{if($('searchbar').hidden){$('searchbar').hidden=false;document.querySelector('header').classList.remove('away');scrollTo({top:0,behavior:'smooth'});setTimeout(()=>$('q').focus(),90)}else{clearSearch();render()}syncNav();syncBackGuard()};
 $('q').oninput=()=>{q=$('q').value.trim().toLowerCase();render()};
 $('q').onkeydown=e=>{if(e.key==='Escape'){clearSearch();render()}if(e.key==='Enter')$('q').blur()};
 $('qclear').onclick=()=>{q='';$('q').value='';render();$('q').focus()};
-$('dsaved').onclick=()=>{$('drawer').close();clearSearch();showSaved();render()};
+$('dsaved').onclick=()=>{$('drawer').close();clearSearch();showSaved('root');render()};
 
 let last=0;addEventListener('scroll',()=>{const y=Math.max(scrollY,0);if(Math.abs(y-last)<8)return;document.querySelector('header').classList.toggle('away',y>last&&y>90);last=y},{passive:true});
 const mediaIo=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting&&e.intersectionRatio>=.6)e.target.play().catch(()=>{});else e.target.pause()}},{threshold:[0,.6]});
@@ -818,7 +865,7 @@ async function sharePost(p){const text=`${p.name}: ${postLabel(p)}`;if(navigator
 async function toggleSave(id){const on=!!posts[id]?.bookmarks?.[me.uid],r=ref(db,`microblog/posts/${id}/bookmarks/${me.uid}`);if(await run(()=>on?remove(r):set(r,true)))toast(on?'Removed from Saved':'Saved')}
 function quotePost(p){openComposer(`\u201C${postLabel(p)}\u201D \u2014 ${p.name}`)}
 
-onAuthStateChanged(auth,async u=>{me=u;profilesStop?.();profilesStop=null;profiles={};myPhoto='';allPostsStop?.();allPostsStop=null;allPosts={};allPostsReady=false;followsStop?.();viewsStop?.();notifyStop?.();follows={};profileViews={};notify={};viewedProfiles.clear();profileTab='threads';activitySeen=false;hashResolved=false;myUsername='';myBio='';myCommunities=[];myInstagram='';views.forEach(v=>v.stop?.());views.clear();posts={};$('more').hidden=true;io.disconnect();cards.clear();$('feed').replaceChildren();$('auth').hidden=!!u;$('app').hidden=$('me').hidden=$('gear').hidden=$('tabs').hidden=$('nav').hidden=!u;only=null;mode='feed';savedPosts={};savedReady=false;savedY=0;savedStop?.();savedStop=null;clearSearch();if(!u){for(const id of['settings','drawer','sheet','compMenu','drafts','discard','photoCrop','editProfile','profMenuSheet','followers','activity','dm'])$(id).close();document.querySelector('header').hidden=false;$('prompt').hidden=false;$('profilePage').hidden=true;closeComposer();clearComposer();return}myPhoto=u.photoURL||'';paintAvatar($('me'),u.displayName||u.email,myPhoto);
+onAuthStateChanged(auth,async u=>{me=u;profilesStop?.();profilesStop=null;profiles={};myPhoto='';allPostsStop?.();allPostsStop=null;allPosts={};allPostsReady=false;followsStop?.();viewsStop?.();notifyStop?.();follows={};profileViews={};notify={};viewedProfiles.clear();profileTab='threads';activitySeen=false;hashResolved=false;myUsername='';myBio='';myCommunities=[];myInstagram='';views.forEach(v=>v.stop?.());views.clear();posts={};$('more').hidden=true;io.disconnect();cards.clear();$('feed').replaceChildren();$('auth').hidden=!!u;$('app').hidden=$('me').hidden=$('gear').hidden=$('tabs').hidden=$('nav').hidden=!u;only=null;mode='feed';viewStack.length=0;savedPosts={};savedReady=false;savedY=0;savedStop?.();savedStop=null;clearSearch();if(!u){for(const id of['settings','drawer','sheet','compMenu','drafts','discard','photoCrop','editProfile','profMenuSheet','followers','activity','dm'])$(id).close();document.querySelector('header').hidden=false;$('prompt').hidden=false;$('profilePage').hidden=true;closeComposer();clearComposer();syncBackGuard();return}myPhoto=u.photoURL||'';paintAvatar($('me'),u.displayName||u.email,myPhoto);
 let n,ph,prof;try{n=(await get(ref(db,`users/${u.uid}/name`))).val()}catch{}
 try{ph=(await get(ref(db,`users/${u.uid}/photo`))).val()}catch{}
 try{prof=(await get(ref(db,`microblog/profiles/${u.uid}`))).val()}catch{}

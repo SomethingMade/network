@@ -36,7 +36,7 @@
    any response proves the network is reachable. */
 window.habaProbeOnline=function(){
  return new Promise(function(resolve){
-  var done=false,t=setTimeout(function(){finish(false)},2500);
+  var done=false,t=setTimeout(function(){finish(false)},4000);
   function finish(ok){if(done)return;done=true;clearTimeout(t);resolve(!!ok)}
   try{
    fetch('sw.js?probe='+Date.now(),{method:'HEAD',cache:'no-store'})
@@ -1510,8 +1510,9 @@ async function loadOfflineCache(uid){try{
 /* ---------- connection status ----------
    navigator.onLine alone causes false "You're offline" reports (VPNs,
    WebViews, captive portals, slow startup). Only show the offline banner
-   when both the live Firebase connection and a real network probe fail,
-   and re-check periodically so recovery does not depend on browser events. */
+   when the browser, the live Firebase connection AND a real network probe
+   all say we're offline; re-check periodically so recovery does not depend
+   on browser events. */
 let fbConnected=null,offlineShown=false,connT=null,connPoll=null,connBusy=false;
 function setOfflineBar(show){let bar=$('#offline-bar');
  if(!bar){bar=document.createElement('div');bar.id='offline-bar';
@@ -1523,8 +1524,8 @@ async function verifyConnection(){
  connBusy=true;
  try{
   let offline=false;
-  if(fbConnected!==true&&(!navigator.onLine||fbConnected===false)){
-   const reachable=await (window.habaProbeOnline?window.habaProbeOnline():Promise.resolve(navigator.onLine));
+  if(!navigator.onLine&&fbConnected!==true){
+   const reachable=await (window.habaProbeOnline?window.habaProbeOnline():Promise.resolve(false));
    offline=!reachable&&fbConnected!==true;
   }
   const wasOffline=offlineShown;

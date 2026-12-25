@@ -193,6 +193,43 @@ img.av{padding:0}
  .overlay{align-items:flex-end;padding:0}
  .modal{border-radius:22px 22px 0 0;max-width:none}
 }
+/* Refined feed UI */
+.post{padding:14px 16px 10px}
+.post:hover{background:none}
+.post-head{flex-wrap:nowrap;min-width:0}
+.post-head .nm{font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.post-head .un{display:none}
+.post-head .icon-btn{width:30px;height:24px}
+.post-text{font-size:16px;line-height:1.45;margin-top:1px}
+.post-media{border-radius:14px}
+.actions{justify-content:flex-start;gap:14px;margin:8px 0 0 -8px;max-width:none}
+.act{color:color-mix(in srgb,var(--text) 72%,transparent);font-size:14px;gap:5px}
+.act svg{width:21px;height:21px}
+.act span:empty{display:none}
+.av-wrap{width:42px;height:42px}
+.tabs button{padding:11px 8px;border-bottom-width:1px}
+.tabs button.active{border-bottom-color:var(--text)}
+.compose-box{padding:12px 16px}
+.compose-box .who{font-weight:700;font-size:15.5px}
+#inlineCompose textarea{display:block;padding:2px 0;font-size:16px;field-sizing:content}
+#inlineCompose:not(:focus-within):has(textarea:placeholder-shown) .compose-row{display:none}
+.topbar .logo{width:32px;height:32px}
+.topbar .icon-btn{color:var(--muted)}
+.topbar .icon-btn svg{width:26px;height:26px}
+.nav-btn:focus-visible,.act:focus-visible,.icon-btn:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+@media(max-width:900px){
+ body:has(#appView:not(.hidden)) .theme-fab{display:none}
+ .topbar{height:55px;padding:0 10px;border-bottom:0;background:var(--bg);backdrop-filter:none}
+ .view-head{background:var(--bg);backdrop-filter:none}
+ .bottomnav{justify-content:space-around;align-items:center;background:var(--bg);backdrop-filter:none;border-top:0}
+ .bottomnav .nav-btn{justify-content:center;min-width:52px;height:48px}
+ .bottomnav .nav-btn:hover{background:none}
+ .bottomnav .nav-btn svg{width:27px;height:27px}
+ .bottomnav #bottomCompose{width:66px;background:var(--alt);border-radius:16px}
+ .bottomnav .nav-btn.active:not([data-nav="feed"]) svg{fill:currentColor}
+ .bottomnav [data-nav="feed"].active svg path:nth-child(-n+2){fill:currentColor}
+ .bottomnav [data-nav="feed"].active svg path:nth-child(3){stroke:var(--bg)}
+}
 </style>
 </head>
 <body>
@@ -262,12 +299,12 @@ img.av{padding:0}
   <button class="own-mini" data-nav="profile" id="ownMini"></button>
  </aside>
  <main>
-  <div class="topbar"><span class="logo-slot"></span><button class="icon-btn" data-nav="activity" id="topActivity"></button></div>
+  <div class="topbar"><button class="icon-btn" data-nav="settings" id="topMenu" aria-label="Settings"></button><span class="logo-slot"></span><button class="icon-btn" data-nav="search" id="topSearch" aria-label="Search"></button></div>
   <div id="view"></div>
  </main>
  <nav class="bottomnav">
   <button class="nav-btn" data-nav="feed"></button>
-  <button class="nav-btn" data-nav="search"></button>
+  <button class="nav-btn" data-nav="saved"></button>
   <button class="nav-btn" data-act="compose-open" id="bottomCompose"></button>
   <button class="nav-btn" data-nav="activity"></button>
   <button class="nav-btn" data-nav="profile"></button>
@@ -335,8 +372,9 @@ const logoSvg = `<svg class="logo" viewBox="0 0 1024 1024" aria-label="Haba"><g 
 $$(".logo-slot").forEach(el => el.innerHTML = logoSvg);
 const NAV = { feed:["home","Home"], search:["search","Search"], activity:["heart","Activity"], saved:["bookmark","Saved"], profile:["user","Profile"], settings:["settings","Settings"] };
 $$("[data-nav]").forEach(b => { const n = NAV[b.dataset.nav]; if (n) b.innerHTML = icon(n[0]) + `<span class="lbl">${n[1]}</span>` + (b.dataset.nav==="activity" ? '<span class="notif-badge hidden">0</span>' : ""); });
-$("#bottomCompose").innerHTML = icon("pen") + '<span class="lbl">Post</span>';
-$("#topActivity").innerHTML = icon("heart") + '<span class="notif-badge hidden">0</span>';
+$("#bottomCompose").innerHTML = icon("plus") + '<span class="lbl">Post</span>';
+$("#topMenu").innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h10"/></svg>';
+$("#topSearch").innerHTML = icon("search");
 
 function applyTheme(t){ document.documentElement.dataset.theme = t; localStorage.setItem("hs-theme", t);
   document.querySelector('meta[name="theme-color"]').content = t === "dark" ? "#000000" : "#ffffff";
@@ -438,11 +476,11 @@ function postHtml(p){ const prof = authorProfile(p); const liked = !!(p.reaction
       : `<img src="${esc(u)}" alt="" loading="lazy" data-stop="1">`).join("")}</div>`:""}
     ${pollHtml(p)}
     <div class="actions">
+     <button class="act ${liked?"liked":""}" data-act="like" data-id="${p.id}">${icon("heart")}<span>${fmt(countOf(p,"likeCount","reactions"))}</span></button>
      <button class="act" data-act="reply" data-id="${p.id}">${icon("comment")}<span>${fmt(countOf(p,"commentCount",""))}</span></button>
      <button class="act ${reposted?"reposted":""}" data-act="repost" data-id="${p.id}">${icon("repost")}<span>${fmt(countOf(p,"repostCount","reposts"))}</span></button>
-     <button class="act ${liked?"liked":""}" data-act="like" data-id="${p.id}">${icon("heart")}<span>${fmt(countOf(p,"likeCount","reactions"))}</span></button>
-     <button class="act ${saved?"saved":""}" data-act="save" data-id="${p.id}">${icon("bookmark")}</button>
      <button class="act" data-act="share" data-id="${p.id}">${icon("share")}</button>
+     <button class="act ${saved?"saved":""}" data-act="save" data-id="${p.id}">${icon("bookmark")}</button>
     </div>
    </div></article>`; }
 function refreshCards(id){ markPostCachesStale(); const p = S.posts.get(id); if (!p) return;
@@ -544,7 +582,8 @@ function showView(name, param, opts){ opts = opts || {};
 function composeFormHtml(id, keepDraft){ const draft = keepDraft ? S.feedDraft : "";
   const vis = keepDraft ? S.feedDraftVisibility : "everyone";
   return `<form data-form="compose" id="${id}">
-  <textarea class="js-count" name="text" rows="2" maxlength="500" placeholder="What is happening?">${esc(draft)}</textarea>
+  ${keepDraft ? `<div class="who">${esc(S.myProfile.username || S.myProfile.name || "You")}</div>` : ""}
+  <textarea class="js-count" name="text" rows="1" maxlength="500" aria-label="New post" placeholder="What’s new?">${esc(draft)}</textarea>
   <div class="compose-row"><select name="visibility"><option value="everyone"${vis==="everyone"?" selected":""}>Everyone can see</option><option value="followers"${vis==="followers"?" selected":""}>Followers only</option></select>
   <span class="counter">${500 - draft.length}</span><button class="btn small" type="submit">Post</button></div></form>`; }
 function renderFeed(){ const st = syncFeedGlobals();

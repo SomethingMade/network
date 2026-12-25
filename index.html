@@ -335,7 +335,6 @@ article>.av{grid-row:1/span 8}
 <div class="profTop"><button class="profIcon" id="profBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button>
 <div class="profTopRight">
 <button class="profIcon" id="profSearch" aria-label="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></button>
-<button class="profIcon" id="profInsta" aria-label="Instagram"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.2 6.8h.01"/></svg></button>
 <button class="profIcon" id="profBell" aria-label="Notifications"><svg viewBox="0 0 24 24"><path d="M18 16v-5a6 6 0 1 0-12 0v5l-2 3h16Z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/></svg><i id="bellDot" hidden></i></button>
 <button class="profIcon" id="profMenu" aria-label="Profile options" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h.01M12 12h.01M16 12h.01"/></svg></button>
 </div></div>
@@ -401,7 +400,6 @@ article>.av{grid-row:1/span 8}
 <label class="field">Username<input id="editUsername" maxlength="30" autocomplete="username" placeholder="username"></label>
 <label class="field">Bio<textarea id="editBio" rows="3" maxlength="160" placeholder="Mostly…"></textarea></label>
 <label class="field">Communities<input id="editCommunities" placeholder="Music, Tech, Sport"></label>
-<label class="field">Instagram username<input id="editInstagram" maxlength="30" placeholder="your.handle"></label>
 <div class="row"><button id="editCancel">Cancel</button><button class="go" id="editSave">Save profile</button></div></dialog>
 
 <dialog id="profMenuSheet" class="menuSheet" aria-label="Profile options">
@@ -527,7 +525,7 @@ function profileOf(uid){const p=profiles[uid]||{},post=Object.values(allPosts).f
 const name=own?myName:(p.name||post?.name||'Profile');
 return{name,username:own?(myUsername||slugify(name)):(p.username||slugify(name)),photo:own?myPhoto:(p.photo||post?.photo||''),
 bio:own?myBio:(p.bio||''),communities:own?myCommunities:(Array.isArray(p.communities)?p.communities:[]),
-instagram:own?myInstagram:(p.instagram||''),verified:!!p.verified}}
+verified:!!p.verified}}
 function followerIds(uid){return Object.keys(follows[uid]||{})}
 function recentViews(uid){const cut=Date.now()-30*86400000;return Object.values(profileViews[uid]||{}).filter(t=>+t>cut).length}
 function isFollowing(uid){return!!(me&&follows[uid]?.[me.uid])}
@@ -571,19 +569,17 @@ $('activityList').replaceChildren(...(items.length?items.map(x=>personRow(x.uid,
 $('activity').showModal();render()}
 function openEditProfile(){if(!me)return;$('drawer').close();$('settings').close();$('profMenuSheet').close();
 $('editName').value=myName||'';$('editUsername').value=myUsername||'';$('editBio').value=myBio||'';
-$('editCommunities').value=(myCommunities||[]).join(', ');$('editInstagram').value=myInstagram||'';
+$('editCommunities').value=(myCommunities||[]).join(', ');
 paintAvatar($('editAv'),myName,myPhoto);if(!$('editProfile').open)$('editProfile').showModal()}
 async function saveEditProfile(){const name=$('editName').value.trim().slice(0,60),
 username=$('editUsername').value.trim().replace(/^@/,'').toLowerCase(),
 bio=$('editBio').value.trim().slice(0,160),
-communities=[...new Set($('editCommunities').value.split(',').map(x=>x.trim().slice(0,30)).filter(Boolean))].slice(0,10),
-instagram=$('editInstagram').value.trim().replace(/^@/,'').replace(/^https?:\/\/(www\.)?instagram\.com\//,'').replace(/\/.*$/,'');
+communities=[...new Set($('editCommunities').value.split(',').map(x=>x.trim().slice(0,30)).filter(Boolean))].slice(0,10);
 if(!name)throw Error('Enter your name.');
 if(!/^[a-z0-9._]{3,30}$/.test(username))throw Error('Username needs 3 to 30 letters, numbers, dots or underscores.');
-if(instagram&&!/^[a-z0-9._]{1,30}$/i.test(instagram))throw Error('That Instagram username does not look right.');
 const taken=Object.entries(profiles).some(([id,p])=>id!==me.uid&&p?.username?.toLowerCase()===username);
 if(taken)throw Error('@'+username+' is already taken.');
-myName=name;myUsername=username;myBio=bio;myCommunities=communities;myInstagram=instagram;
+myName=name;myUsername=username;myBio=bio;myCommunities=communities;
 try{await updateProfile(me,{displayName:name})}catch{}
 try{await set(ref(db,`users/${me.uid}/name`),name)}catch{}
 const published=await publishProfile();updateMyAvatars();updateCompNames();render();
@@ -650,10 +646,6 @@ async function sendDm(){const text=$('dmInput').value.trim();if(!text||!dmUid)re
 await set(push(ref(db,`microblog/dms/${dmPair(dmUid)}/messages`)),{uid:me.uid,name:myName,text,at:serverTimestamp()});$('dmInput').value=''}
 $('profBack').onclick=()=>{clearSearch();show(null);render()};
 $('profSearch').onclick=()=>{clearSearch();show(null);render();$('navSearch').click()};
-$('profInsta').onclick=()=>{const prof=profileOf(only);
-if(prof.instagram)open('https://instagram.com/'+prof.instagram,'_blank','noopener');
-else if(only===me.uid){openEditProfile();toast('Add your Instagram username')}
-else toast('No Instagram linked on this profile')};
 $('profBell').onclick=()=>{if(only===me.uid){openActivity();return}
 const on=!!notify[only];run(async()=>{const r=ref(db,`microblog/notify/${me.uid}/${only}`);
 if(on)await remove(r);else await set(r,true);toast(on?'Notifications off':'You will get notified about @'+profileOf(only).username)})};

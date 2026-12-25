@@ -2,7 +2,7 @@
    Keeps the app shell available offline while always preferring fresh
    content when online. Feed data itself lives in IndexedDB (haba-offline).
    Keep this file in the same folder as index.html. */
-const VERSION='haba-v1';
+const VERSION='haba-v2';
 const SHELL_CACHE=VERSION+'-shell';
 const RUNTIME_CACHE=VERSION+'-runtime';
 const IMAGE_CACHE=VERSION+'-images';

@@ -1,7 +1,6 @@
-/* Haba Next — offline-first social app on the existing Haba Firebase project.
-   Storage: IndexedDB 'haba-next' (posts, users, kv, queue).
-   Offline banner appears only when the browser, Firebase and a live network
-   probe all agree there is no connection. */
+/* Haba Next — social app on the existing Haba Firebase project.
+   Shares public data nodes (posts, users, postComments, contacts,
+   saved_posts, notifications, usernames) with the original app. */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, updateProfile }
   from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -46,7 +45,6 @@ const I = {
   back:'<path d="m15 18-6-6 6-6"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   moon:'<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
-  check:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
   dots:'<circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/>'
 };
 const ico = (name, fill=false) => `<svg class="ic${fill?" fill":""}" viewBox="0 0 24 24">${I[name]||""}</svg>`;
@@ -68,49 +66,12 @@ function errorText(e){
   return e?.message || "Something went wrong. Please try again.";
 }
 
-/* ---------- IndexedDB ---------- */
-let dbp=null;
-function idb(){
-  if(dbp)return dbp;
-  dbp=new Promise((res,rej)=>{
-    const r=indexedDB.open("haba-next",1);
-    r.onupgradeneeded=()=>{
-      const d=r.result;
-      d.createObjectStore("posts",{keyPath:"id"});
-      d.createObjectStore("users",{keyPath:"uid"});
-      d.createObjectStore("kv",{keyPath:"k"});
-      d.createObjectStore("queue",{keyPath:"id"});
-    };
-    r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
-  });
-  return dbp;
-}
-async function idbReq(store,mode,fn){
-  const d=await idb();
-  return new Promise((res,rej)=>{
-    const tx=d.transaction(store,mode);
-    let out;
-    try{out=fn(tx.objectStore(store))}catch(e){rej(e);return}
-    tx.oncomplete=()=>res(out?.result);
-    tx.onerror=()=>rej(tx.error); tx.onabort=()=>rej(tx.error);
-  });
-}
-const idbAll = s => idbReq(s,"readonly",o=>o.getAll());
-const idbPut = (s,v) => idbReq(s,"readwrite",o=>o.put(v));
-const idbDel = (s,k) => idbReq(s,"readwrite",o=>o.delete(k));
-const idbClear = s => idbReq(s,"readwrite",o=>o.clear());
-async function idbReplace(s,items){const d=await idb();
-  return new Promise((res,rej)=>{const tx=d.transaction(s,"readwrite"),o=tx.objectStore(s);
-    o.clear();items.forEach(x=>o.put(x));tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});
-}
-
 /* ---------- app state ---------- */
 let me=null, profile={name:"",username:"",photoURL:"",bio:""};
 let posts=[], users={}, follows=new Set(), bookmarks=new Set(), liked=new Set(), reposted=new Set();
-let notifs=[], comments={}, queue=[], pendingPosts=[];
+let notifs=[], comments={};
 let view="home", feedTab="for-you", profileUid=null, threadId=null, searchQ="";
 let oldestCursor=null, exhausted=false, loadingMore=false, unsubs=[];
-let fbConnected=null, offline=false, connTimer=null, connPoll=null, connBusy=false, cacheTimer=null, syncing=false;
 
 const norm = (id,r) => ({ ...r, id, createdAt:r.timestamp||0,
   mediaURL:r.videoUrl||(r.imageUrls&&Object.values(r.imageUrls)[0])||r.imageUrl||"",
@@ -125,152 +86,11 @@ const uname = u => u?.name || u?.username || "Haba user";
 const handle = u => u?.username ? "@"+u.username : "";
 const verified = u => u?.verified ? `<svg class="badge-check" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 1.8 3-.2 1 2.8 2.6 1.5-.7 2.9.7 2.9-2.6 1.5-1 2.8-3-.2L12 22l-2.4-1.8-3 .2-1-2.8-2.6-1.5.7-2.9-.7-2.9 2.6-1.5 1-2.8 3 .2z"/><path d="m8.5 12 2.4 2.4 4.6-4.8" fill="none" stroke="var(--bg)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : "";
 
-/* ---------- connection: never trust navigator.onLine alone ---------- */
-function updateBars(){
-  const q=queue.filter(op=>!op.busy).length;
-  const off=$("#offline-bar"), sync=$("#sync-bar");
-  off.classList.toggle("show",offline);
-  off.textContent=q
-    ? `You’re offline — ${q} ${q===1?"change":"changes"} saved and will send automatically.`
-    : "You’re offline — showing saved posts.";
-  sync.classList.toggle("show",!offline&&(syncing||q>0));
-  sync.textContent=syncing?`Sending ${q} saved ${q===1?"change":"changes"}…`:`${q} saved ${q===1?"change":"changes"} to send`;
-}
-async function verifyConnection(){
-  if(connBusy)return;
-  connBusy=true;
-  try{
-    let nowOffline=false;
-    if(!navigator.onLine&&fbConnected!==true){
-      const reachable=await (window.habaProbe?window.habaProbe():Promise.resolve(false));
-      nowOffline=!reachable&&fbConnected!==true;
-    }
-    const changed=nowOffline!==offline;
-    offline=nowOffline;
-    updateBars();
-    if(changed&&!offline){cacheSoon();flushQueue()}
-    if(offline){if(!connPoll)connPoll=setInterval(()=>scheduleConn(0),15000)}
-    else if(connPoll){clearInterval(connPoll);connPoll=null}
-  }finally{connBusy=false}
-}
-function scheduleConn(delay){clearTimeout(connTimer);connTimer=setTimeout(verifyConnection,delay)}
-onValue(ref(db,".info/connected"),s=>{
-  fbConnected=s.val()===true;
-  scheduleConn(fbConnected?0:1500);
-});
-window.addEventListener("offline",()=>scheduleConn(1500));
-window.addEventListener("online",()=>scheduleConn(0));
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)scheduleConn(500)});
-
-/* ---------- cache & offline write queue ---------- */
-function cacheSoon(){clearTimeout(cacheTimer);cacheTimer=setTimeout(saveCache,700)}
-async function saveCache(){
-  if(!me)return;
-  try{
-    await idbReplace("posts",posts.filter(p=>!p.pending).slice(0,300));
-    await idbReplace("users",Object.entries(users).filter(([,u])=>u&&(u.name||u.username)).map(([uid,u])=>({uid,...u})));
-    await idbPut("kv",{k:"state",uid:me.uid,follows:[...follows],bookmarks:[...bookmarks],liked:[...liked],reposted:[...reposted],
-      notifs:notifs.slice(0,50),profile,oldestCursor,exhausted,savedAt:Date.now()});
-    await idbReplace("queue",queue);
-  }catch(e){console.warn("cache",e)}
-}
-async function loadCache(uid){
-  try{
-    const state=await idbGet("kv","state");
-    if(!state||state.uid!==uid){if(state&&state.uid!==uid){await Promise.all(["posts","users","kv","queue"].map(idbClear))}return false}
-    const [p,u,q]=await Promise.all([idbAll("posts"),idbAll("users"),idbAll("queue")]);
-    posts=(p||[]).sort((a,b)=>b.createdAt-a.createdAt);
-    (u||[]).forEach(x=>{const{uid:id,...rest}=x;users[id]=rest});
-    follows=new Set(state.follows||[]);bookmarks=new Set(state.bookmarks||[]);
-    liked=new Set(state.liked||[]);reposted=new Set(state.reposted||[]);
-    notifs=state.notifs||[];profile=state.profile||profile;
-    oldestCursor=state.oldestCursor||null;exhausted=!!state.exhausted;
-    queue=(q||[]).sort((a,b)=>a.seq-b.seq);
-    pendingPosts=queue.filter(op=>op.type==="post").map(op=>op.post);
-    return posts.length>0;
-  }catch(e){return false}
-}
-function idbGet(store,key){return idbReq(store,"readonly",o=>o.get(key))}
-async function enqueue(type,payload){
-  const op={id:"op_"+Date.now()+"_"+Math.random().toString(36).slice(2,7),seq:Date.now()+Math.random(),type,...payload,
-    ...(type==="post"&&payload.post?{postId:payload.post.id}:{})};
-  queue.push(op);updateBars();await idbPut("queue",op).catch(()=>{});
-  if(!offline)flushQueue();
-  return op;
-}
-async function flushQueue(){
-  if(syncing||!queue.length||!me||offline||fbConnected===false)return;
-  syncing=true;updateBars();
-  const work=[...queue].sort((a,b)=>a.seq-b.seq);
-  for(const op of work){
-    try{
-      const result=await runOp(op);
-      queue=queue.filter(x=>x.id!==op.id);
-      await idbDel("queue",op.id).catch(()=>{});
-      if(op.type==="post"){
-        pendingPosts=pendingPosts.filter(p=>p.id!==op.postId);
-        if(result?.id){
-          posts=posts.map(p=>p.id===op.postId?{...p,id:result.id,pending:false}:p);
-          const fresh=posts.find(p=>p.id===result.id);
-          if(fresh)await loadUsers([fresh.uid]);
-        }
-        toast("Your post is live.");
-      }
-    }catch(e){
-      console.warn("sync op failed",op.type,e);
-      if(!offline)toast("Couldn’t sync a saved change. Will retry.",true);
-      break;
-    }
-  }
-  syncing=false;updateBars();renderView();cacheSoon();
-}
-async function runOp(op){
-  if(op.type==="post"){
-    const {post,imageData}=op;
-    let media={};
-    if(imageData){
-      const blob=await (await fetch(imageData)).blob();
-      const ext=blob.type.startsWith("video")?"mp4":"jpg";
-      const snap=await uploadBytes(sRef(storage,`posts/${me.uid}/${post.createdAt}.${ext}`),blob,{contentType:blob.type||"image/jpeg"});
-      const url=await getDownloadURL(snap.ref);
-      media=blob.type.startsWith("video")?{videoUrl:url}:{imageUrl:url,imageUrls:[url]};
-    }
-    const key=push(ref(db,"posts")).key;
-    await set(ref(db,`posts/${key}`),{
-      uid:me.uid,name:meInfo().name,photoURL:meInfo().photoURL,
-      text:post.text,...media,visibility:"everyone",
-      timestamp:post.createdAt,likeCount:0,commentCount:0
-    });
-    return {id:key};
-  }else if(op.type==="like"){
-    const val=op.on?true:null;
-    await update(ref(db),{[`posts/${op.id}/reactions/${me.uid}`]:val,[`posts/${op.id}/likeCount`]:increment(op.on?1:-1)});
-  }else if(op.type==="repost"){
-    const val=op.on?true:null;
-    await update(ref(db),{[`posts/${op.id}/reposts/${me.uid}`]:val,[`posts/${op.id}/repostCount`]:increment(op.on?1:-1)});
-  }else if(op.type==="bookmark"){
-    await set(ref(db,`saved_posts/${me.uid}/${op.id}`),op.on?true:null);
-  }else if(op.type==="follow"){
-    await set(ref(db,`contacts/${me.uid}/${op.id}`),op.on?true:null);
-    if(op.on)await set(ref(db,`followers/${op.id}/${me.uid}`),true);
-    else await remove(ref(db,`followers/${op.id}/${me.uid}`));
-  }else if(op.type==="comment"){
-    const cid=push(ref(db,`postComments/${op.id}`)).key;
-    await update(ref(db),{
-      [`postComments/${op.id}/${cid}`]:{...meInfo(),text:op.text,timestamp:Date.now()},
-      [`posts/${op.id}/commentCount`]:increment(1)
-    });
-  }
-}
-
-/* ---------- data listeners ---------- */
+/* ---------- data ---------- */
 async function loadUsers(uids){
   const missing=[...new Set(uids)].filter(uid=>uid&&!users[uid]);
   await Promise.all(missing.slice(0,40).map(async uid=>{
-    try{
-      const s=await get(ref(db,`users/${uid}`));
-      if(s.exists()){users[uid]=s.val();await idbPut("users",{uid,...users[uid]}).catch(()=>{})}
-    }catch{}
+    try{const s=await get(ref(db,`users/${uid}`));if(s.exists())users[uid]=s.val()}catch{}
   }));
 }
 function stopListeners(){unsubs.forEach(u=>{try{u()}catch{}});unsubs=[]}
@@ -280,26 +100,25 @@ function startListeners(){
     const raw=[];snap.forEach(c=>raw.push({key:c.key,r:c.val()}));
     const live=raw.filter(x=>x.r&&!isShare(x.r)).map(x=>norm(x.key,x.r));
     const ids=new Set(live.map(p=>p.id));
-    posts=[...pendingPosts,...live,...posts.filter(p=>p.older&&!ids.has(p.id)&&!p.pending)].sort((a,b)=>b.createdAt-a.createdAt);
+    posts=[...live,...posts.filter(p=>p.older&&!ids.has(p.id))].sort((a,b)=>b.createdAt-a.createdAt);
     if(live.length){
-      const newest=Math.max(...live.map(p=>p.createdAt));
-      oldestCursor={ts:Math.min(...live.map(p=>p.createdAt)),key:live.find(p=>p.createdAt===Math.min(...live.map(p=>p.createdAt)))?.id};
-      if(!exhausted&&live.length<40)exhausted=true;
-      void newest;
+      const oldest=Math.min(...live.map(p=>p.createdAt));
+      oldestCursor={ts:oldest,key:live.find(p=>p.createdAt===oldest)?.id};
+      if(live.length<40)exhausted=true;
     }
     await loadUsers(live.map(p=>p.uid));
-    renderView();cacheSoon();
-  },()=>{ /* offline or rules: keep cached posts */ renderView() }));
-  unsubs.push(onValue(ref(db,`contacts/${me.uid}`),s=>{follows=new Set();if(s.exists())s.forEach(c=>follows.add(c.key));renderView();cacheSoon()}));
-  unsubs.push(onValue(ref(db,`saved_posts/${me.uid}`),s=>{bookmarks=new Set();if(s.exists())s.forEach(c=>bookmarks.add(c.key));renderView();cacheSoon()}));
+    renderView();
+  },()=>toast("Could not load posts. Check your connection.",true)));
+  unsubs.push(onValue(ref(db,`contacts/${me.uid}`),s=>{follows=new Set();if(s.exists())s.forEach(c=>follows.add(c.key));renderView()}));
+  unsubs.push(onValue(ref(db,`saved_posts/${me.uid}`),s=>{bookmarks=new Set();if(s.exists())s.forEach(c=>bookmarks.add(c.key));renderView()}));
   unsubs.push(onValue(query(ref(db,`notifications/${me.uid}`),limitToLast(30)),async s=>{
     notifs=[];s.forEach(c=>notifs.push({id:c.key,...c.val()}));
     notifs.sort((a,b)=>(b.timestamp||0)-(a.timestamp||0));
-    await loadUsers(notifs.map(n=>n.fromUid));renderView();cacheSoon();
+    await loadUsers(notifs.map(n=>n.fromUid));renderView();
   },()=>{}));
 }
 async function loadMore(){
-  if(loadingMore||exhausted||!oldestCursor||offline)return;
+  if(loadingMore||exhausted||!oldestCursor)return;
   loadingMore=true;renderFoot();
   try{
     const s=await get(query(ref(db,"posts"),orderByChild("timestamp"),endAt(oldestCursor.ts,oldestCursor.key),limitToLast(26)));
@@ -307,10 +126,11 @@ async function loadMore(){
     const page=raw.filter(x=>x.key!==oldestCursor.key&&x.r&&!isShare(x.r)).map(x=>({...norm(x.key,x.r),older:true}));
     if(page.length<25)exhausted=true;
     if(page.length){
-      oldestCursor={ts:Math.min(...page.map(p=>p.createdAt)),key:page.find(p=>p.createdAt===Math.min(...page.map(p=>p.createdAt))).id};
+      const oldest=Math.min(...page.map(p=>p.createdAt));
+      oldestCursor={ts:oldest,key:page.find(p=>p.createdAt===oldest).id};
       const known=new Set(posts.map(p=>p.id));
       posts=[...posts,...page.filter(p=>!known.has(p.id))].sort((a,b)=>b.createdAt-a.createdAt);
-      await loadUsers(page.map(p=>p.uid));cacheSoon();
+      await loadUsers(page.map(p=>p.uid));
     }else exhausted=true;
   }catch{toast("Could not load older posts",true)}
   finally{loadingMore=false;renderView()}
@@ -342,7 +162,7 @@ function shell(){
   $("#app").querySelectorAll("[data-nav]").forEach(b=>b.onclick=()=>go(b.dataset.nav));
   $("#app").querySelectorAll("[data-compose]").forEach(b=>b.onclick=()=>composeDialog());
   $("#theme-btn").onclick=toggleTheme;
-  $("#signout-btn").onclick=async()=>{stopListeners();await signOut(auth).catch(()=>{});};
+  $("#signout-btn").onclick=async()=>{stopListeners();await signOut(auth).catch(()=>{})};
   renderView();
 }
 function navItem(v,label,icon,count=0){
@@ -384,7 +204,7 @@ function viewHeader(){
   if(view==="thread")return `<div class="topbar"><button class="icon-btn" data-back>${ico("back")}</button><h2>Post</h2><span class="spacer"></span></div>`;
   const title={home:"Home",explore:"Explore",notifications:"Notifications",bookmarks:"Bookmarks"}[view]||"Haba";
   return `<div class="topbar">${view==="home"?`<span class="mobile-brand">${logoSvg}</span>`:""}
-    <div style="flex:1"><h2>${title}</h2><span class="sub">${offline?"Offline mode · saved posts":"Haba"}</span></div>
+    <div style="flex:1"><h2>${title}</h2><span class="sub">Haba</span></div>
     <button class="icon-btn" id="hdr-theme" title="Toggle theme">${ico(document.documentElement.dataset.theme==="dark"?"sun":"moon")}</button>
   </div>`;
 }
@@ -416,27 +236,36 @@ function bindCompose(){
   const ta=$("#c-text"),cnt=$("#c-count"),btn=$("#c-send"),file=$("#c-file"),prev=$("#c-preview");
   if(!ta)return;
   let imageData=null;
-  ta.oninput=()=>{cnt.textContent=500-ta.value.length;btn.disabled=!ta.value.trim()&&!imageData};
+  const valid=()=>!!ta.value.trim()||!!imageData;
+  ta.oninput=()=>{cnt.textContent=500-ta.value.length;btn.disabled=!valid()};
   btn.disabled=true;
   file.onchange=()=>{
     const f=file.files?.[0];if(!f)return;
     const r=new FileReader();
     r.onload=()=>{imageData=r.result;prev.classList.remove("hidden");prev.innerHTML=`<div class="preview-img"><img src="${imageData}" alt=""><button type="button">${ico("close")}</button></div>`;
-      prev.querySelector("button").onclick=()=>{imageData=null;file.value="";prev.classList.add("hidden");prev.innerHTML="";btn.disabled=!ta.value.trim()};
+      prev.querySelector("button").onclick=()=>{imageData=null;file.value="";prev.classList.add("hidden");prev.innerHTML="";btn.disabled=!valid()};
       btn.disabled=false;};
     r.readAsDataURL(f);
   };
   btn.onclick=async()=>{
-    const text=ta.value.trim();if(!text&&!imageData)return;
+    const text=ta.value.trim(),img=imageData;
+    if(!text&&!img)return;
     btn.disabled=true;
-    const id="local_"+Date.now()+"_"+Math.random().toString(36).slice(2,6);
-    const post={id,uid:me.uid,name:meInfo().name,photoURL:meInfo().photoURL,text,
-      timestamp:Date.now(),createdAt:Date.now(),picture:imageData||"",pending:!offline};
-    posts.unshift(post);pendingPosts.push(post);
-    ta.value="";cnt.textContent="500";prev.classList.add("hidden");prev.innerHTML="";imageData=null;file.value="";
-    renderView();
-    try{await enqueue("post",{post,imageData})}catch(e){toast("Could not save your post",true)}
-    if(!offline)flushQueue();
+    try{
+      let media={};
+      if(img){
+        const blob=await (await fetch(img)).blob();
+        const snap=await uploadBytes(sRef(storage,`posts/${me.uid}/${Date.now()}.jpg`),blob,{contentType:blob.type||"image/jpeg"});
+        const url=await getDownloadURL(snap.ref);
+        media={imageUrl:url,imageUrls:[url]};
+      }
+      await set(ref(db,`posts/${push(ref(db,"posts")).key}`),{
+        ...meInfo(),text,...media,visibility:"everyone",
+        timestamp:Date.now(),likeCount:0,commentCount:0
+      });
+      ta.value="";cnt.textContent="500";prev.classList.add("hidden");prev.innerHTML="";imageData=null;file.value="";
+      toast("Your post was sent.");
+    }catch(e){console.error(e);btn.disabled=false;toast("Could not post. Please try again.",true)}
   };
 }
 function postCard(p){
@@ -448,12 +277,11 @@ function postCard(p){
       <div class="phead"><span class="nm" data-profile="${esc(p.uid)}">${esc(uname(u))}</span>${verified(u)}
         ${handle(u)?`<span class="hd" data-profile="${esc(p.uid)}">${esc(handle(u))}</span>`:""}
         <span class="dotsep">·</span><span class="time">${fmtT(p.createdAt)}</span>
-        ${p.pending?`<span class="pending-tag">${ico("check")} Sending</span>`:""}
       </div>
       ${p.text?`<div class="ptext">${linkify(p.text)}</div>`:""}
-      ${p.mediaURL||p.picture?`<div class="pmedia">${p.mediaType==="video"
+      ${p.mediaURL?`<div class="pmedia">${p.mediaType==="video"
         ?`<video src="${esc(p.mediaURL)}" controls playsinline preload="metadata"></video>`
-        :`<img src="${esc(p.picture||p.mediaURL)}" alt="" loading="lazy">`}</div>`:""}
+        :`<img src="${esc(p.mediaURL)}" alt="" loading="lazy">`}</div>`:""}
       <div class="actions">
         <button class="act" data-act="reply" data-id="${esc(p.id)}" aria-label="Reply">${ico("reply")}<span>${p.replyCount?fmtN(p.replyCount):""}</span></button>
         <button class="act repost ${isRep?"on":""}" data-act="repost" data-id="${esc(p.id)}" aria-label="Repost">${ico("repost")}<span>${p.repostCount?fmtN(p.repostCount):""}</span></button>
@@ -466,7 +294,7 @@ function postCard(p){
 function renderFeedInto(body){
   const list=feedPosts();
   body.innerHTML=list.length?list.map(postCard).join("")+`<div id="feed-foot"></div>`:
-    `<div class="empty"><b>Nothing here yet</b>${offline?"No saved posts to show while you’re offline.":"Follow people or share the first post."}</div>`;
+    `<div class="empty"><b>Nothing here yet</b>Follow people or share the first post.</div>`;
   renderFoot();bindCommon(body);
 }
 function renderFoot(){
@@ -486,16 +314,14 @@ function renderHome(body){
 }
 function renderExplore(body){
   const q=searchQ.trim().toLowerCase();
-  const list=q?posts.filter(p=>(p.text||"").toLowerCase().includes(q)||(users[p.uid]?.name||"").toLowerCase().includes(q)):posts;
   body.innerHTML=`<div class="searchbar"><input id="q" placeholder="Search posts, people, #tags" value="${esc(searchQ)}"></div><div id="feed-list"></div>`;
   $("#q").oninput=e=>{searchQ=e.target.value;renderFeedInto($("#feed-list"))};
   renderFeedInto($("#feed-list"));
 }
 function renderBookmarks(body){
-  const list=posts.filter(p=>bookmarks.has(p.id));
   body.innerHTML=`<div id="feed-list"></div>`;
   renderFeedInto($("#feed-list"));
-  if(!list.length)body.innerHTML=`<div class="empty"><b>No bookmarks yet</b>Save posts to read them later — even offline.</div>`;
+  if(!posts.some(p=>bookmarks.has(p.id)))body.innerHTML=`<div class="empty"><b>No bookmarks yet</b>Save posts to read them later.</div>`;
 }
 function renderNotifications(body){
   if(!notifs.length){body.innerHTML=`<div class="empty"><b>All quiet</b>Notifications will show up here.</div>`;return}
@@ -525,8 +351,7 @@ function renderProfile(body){
     </div><div id="feed-list"></div>`;
   if(mine)body.querySelector("[data-edit]").onclick=editProfileDialog;
   else body.querySelector("[data-follow]").onclick=()=>act("follow",uid);
-  const feed=body.querySelector("#feed-list");
-  const minePosts=posts.filter(p=>p.uid===uid);
+  const feed=body.querySelector("#feed-list"),minePosts=posts.filter(p=>p.uid===uid);
   feed.innerHTML=minePosts.length?minePosts.map(postCard).join(""):
     `<div class="empty"><b>No posts yet</b>${mine?"Share your first post.":"This profile has no posts."}</div>`;
   bindCommon(feed);
@@ -538,12 +363,12 @@ async function loadComments(id){
     const list=[];s.forEach(c=>list.push({id:c.key,...c.val()}));
     comments[id]=list.sort((a,b)=>(a.timestamp||0)-(b.timestamp||0));
     await loadUsers(comments[id].map(c=>c.uid));
-  }catch{}
+  }catch{toast("Could not load replies",true)}
   if(view==="thread"&&threadId===id)renderThread($("#view-body"));
 }
 function renderThread(body){
   const p=posts.find(x=>x.id===threadId);
-  if(!p){body.innerHTML=`<div class="empty"><b>Post not available offline</b></div>`;return}
+  if(!p){body.innerHTML=`<div class="empty"><b>Post not found</b></div>`;return}
   const cs=comments[threadId]||[];
   body.innerHTML=`<div>${postCard(p)}</div>
     <div class="comments" id="c-list">${cs.length?cs.map(c=>`<div class="post" style="padding:12px 0">${av(users[c.uid]||c)}
@@ -554,13 +379,15 @@ function renderThread(body){
       <div class="foot"><span class="counter"></span><button class="btn" id="reply-send">Reply</button></div></div></div>`;
   bindCommon(body);
   $("#reply-send").onclick=async()=>{
-    const t=$("#reply-text").value.trim();if(!t)return;
-    $("#reply-send").disabled=true;
-    const optimistic={uid:me.uid,name:meInfo().name,photoURL:meInfo().photoURL,text:t,timestamp:Date.now()};
-    comments[threadId]=[...(comments[threadId]||[]),optimistic];
-    p.replyCount=(p.replyCount||0)+1;renderThread(body);
-    await enqueue("comment",{id:threadId,text:t});
-    if(!offline)flushQueue();
+    const t=$("#reply-text").value.trim(),btn=$("#reply-send");if(!t)return;
+    btn.disabled=true;
+    try{
+      await update(ref(db),{
+        [`postComments/${threadId}/${push(ref(db,`postComments/${threadId}`)).key}`]:{...meInfo(),text:t,timestamp:Date.now()},
+        [`posts/${threadId}/commentCount`]:increment(1)
+      });
+      $("#reply-text").value="";toast("Reply sent");loadComments(threadId);
+    }catch(e){console.error(e);btn.disabled=false;toast("Could not send reply",true)}
   };
 }
 function renderRight(){
@@ -572,33 +399,37 @@ function renderRight(){
   r.innerHTML=`
     <div class="widget"><h3>Trending</h3>${top.length?`<div class="tag-row">${top.map(([t,n])=>`<button class="tag" data-tag="${esc(t)}">#${esc(t)} <span class="muted">${n}</span></button>`).join("")}</div>`:`<p>Tags from posts will appear here.</p>`}</div>
     ${suggestions.length?`<div class="widget"><h3>Who to follow</h3>${suggestions.map(([uid,u])=>`<div class="urow">${av(u,"sm")}<div class="who"><b>${esc(uname(u))}</b><small>${esc(handle(u))}</small></div><button class="btn ghost" data-follow="${esc(uid)}">Follow</button></div>`).join("")}</div>`:""}
-    <div class="widget"><h3>Offline-first</h3><p>Posts you’ve seen are saved on this device. Changes made offline are queued and sent automatically when you reconnect.</p></div>`;
+    <div class="widget"><h3>About Haba</h3><p>Share what’s on your mind, follow people you care about, and join the conversation in real time.</p></div>`;
   r.querySelectorAll("[data-tag]").forEach(b=>b.onclick=()=>{view="explore";searchQ="#"+b.dataset.tag;shell()});
   r.querySelectorAll("[data-follow]").forEach(b=>b.onclick=()=>act("follow",b.dataset.follow));
 }
 
-/* ---------- actions (optimistic + queued) ---------- */
+/* ---------- actions ---------- */
 async function act(type,id){
   const p=posts.find(x=>x.id===id);
   if(type==="like"&&p){
-    const on=!liked.has(id);on?liked.add(id):liked.delete(id);
-    p.likeCount=Math.max(0,(p.likeCount||0)+(on?1:-1));renderView();
-    await enqueue("like",{id,on});
+    const on=!liked.has(id),before=p.likeCount||0;
+    on?liked.add(id):liked.delete(id);p.likeCount=Math.max(0,before+(on?1:-1));renderView();
+    try{await update(ref(db),{[`posts/${id}/reactions/${me.uid}`]:on?true:null,[`posts/${id}/likeCount`]:increment(on?1:-1)})}
+    catch(e){console.error(e);on?liked.delete(id):liked.add(id);p.likeCount=before;renderView();toast("Could not update like",true)}
   }else if(type==="repost"&&p){
-    const on=!reposted.has(id);on?reposted.add(id):reposted.delete(id);
-    p.repostCount=Math.max(0,(p.repostCount||0)+(on?1:-1));toast(on?"Reposted":"Repost removed");renderView();
-    await enqueue("repost",{id,on});
+    const on=!reposted.has(id),before=p.repostCount||0;
+    on?reposted.add(id):reposted.delete(id);p.repostCount=Math.max(0,before+(on?1:-1));toast(on?"Reposted":"Repost removed");renderView();
+    try{await update(ref(db),{[`posts/${id}/reposts/${me.uid}`]:on?true:null,[`posts/${id}/repostCount`]:increment(on?1:-1)})}
+    catch(e){console.error(e);on?reposted.delete(id):reposted.add(id);p.repostCount=before;renderView();toast("Could not repost",true)}
   }else if(type==="bmk"&&p){
     const on=!bookmarks.has(id);on?bookmarks.add(id):bookmarks.delete(id);
     toast(on?"Saved to bookmarks":"Removed from bookmarks");renderView();
-    await enqueue("bookmark",{id,on});
+    try{await set(ref(db,`saved_posts/${me.uid}/${id}`),on?true:null)}
+    catch(e){console.error(e);on?bookmarks.delete(id):bookmarks.add(id);renderView();toast("Could not update bookmark",true)}
   }else if(type==="follow"){
     const on=!follows.has(id);on?follows.add(id):follows.delete(id);
     toast(on?"Following":"Unfollowed");renderView();
-    await enqueue("follow",{id,on});
-  }else if(type==="reply"){
-    openThread(id);
-  }else if(type==="share"&&p){
+    try{await set(ref(db,`contacts/${me.uid}/${id}`),on?true:null);
+      if(on)await set(ref(db,`followers/${id}/${me.uid}`),true);else await remove(ref(db,`followers/${id}/${me.uid}`));}
+    catch(e){console.error(e);on?follows.delete(id):follows.add(id);renderView();toast("Could not update follow",true)}
+  }else if(type==="reply")openThread(id);
+  else if(type==="share"&&p){
     const url=location.origin+location.pathname+"#post/"+id;
     try{if(navigator.share)await navigator.share({text:p.text||"Haba",url});else await navigator.clipboard.writeText(url),toast("Link copied")}catch{}
   }
@@ -631,7 +462,7 @@ function editProfileDialog(){
       if(taken.exists()&&taken.val()!==me.uid){btn.disabled=false;return err.textContent="That username is taken."}
       await update(ref(db),{[`users/${me.uid}`]:{name,username,bio,photoURL:profile.photoURL||""},[`usernames/${username}`]:me.uid});
       await updateProfile(auth.currentUser,{displayName:name});
-      profile={...profile,name,username,bio};users[me.uid]=profile;closeModal();shell();cacheSoon();toast("Profile updated");
+      profile={...profile,name,username,bio};users[me.uid]=profile;closeModal();shell();toast("Profile updated");
     }catch(ex){err.textContent=errorText(ex);btn.disabled=false}
   };
 }
@@ -648,7 +479,7 @@ function setupUsernameDialog(){
       const taken=await get(ref(db,`usernames/${username}`));
       if(taken.exists()&&taken.val()!==me.uid){btn.disabled=false;return err.textContent="That username is taken."}
       await update(ref(db),{[`users/${me.uid}`]:{...profile,username},[`usernames/${username}`]:me.uid});
-      profile.username=username;users[me.uid]=profile;closeModal();shell();cacheSoon();
+      profile.username=username;users[me.uid]=profile;closeModal();shell();
     }catch(ex){err.textContent=errorText(ex);btn.disabled=false}
   };
 }
@@ -689,23 +520,14 @@ function showAuth(mode="signin"){
 /* ---------- splash ---------- */
 (function splash(){
   const sp=$("#splash"),start=Date.now();
-  let lastProbe=0,probing=false;
   function dismiss(){sp.classList.add("done");setTimeout(()=>sp.remove(),450)}
   function check(){
     const ready=(!$("#app").classList.contains("hidden"))||(!$("#auth").classList.contains("hidden"));
     if(ready){if(Date.now()-start>=900)dismiss();return setTimeout(check,120)}
     if(Date.now()-start>6500){
       sp.classList.add("stuck");
-      if(!probing&&Date.now()-lastProbe>5000){
-        probing=true;lastProbe=Date.now();
-        (window.habaProbe?window.habaProbe():Promise.resolve(navigator.onLine)).then(ok=>{
-          probing=false;
-          if(!$("#splash"))return;
-          sp.querySelector(".splash-sub").textContent=ok
-            ? "Taking longer than usual. Check your connection."
-            : "It looks like you’re offline. Reconnect and retry.";
-        });
-      }
+      const sub=sp.querySelector(".splash-sub");
+      if(sub)sub.textContent="Taking longer than usual. Please retry.";
     }
     setTimeout(check,120);
   }
@@ -714,29 +536,24 @@ function showAuth(mode="signin"){
 })();
 
 /* ---------- boot ---------- */
-window.addEventListener("haba-ready",()=>toast("Haba is ready to work offline."));
-window.addEventListener("haba-update",()=>toast("An update is ready. Reload to get the latest Haba."));
 onAuthStateChanged(auth,async user=>{
-  if(!user){me=null;stopListeners();showAuth();updateBars();return}
+  if(!user){me=null;stopListeners();showAuth();return}
   me=user;
-  const hadCache=await loadCache(user.uid);
-  profile={name:profile.name||user.displayName||"Haba user",username:profile.username||"",photoURL:profile.photoURL||user.photoURL||"",bio:profile.bio||""};
+  profile={name:user.displayName||"Haba user",username:"",photoURL:user.photoURL||"",bio:""};
   users[user.uid]=profile;
   $("#auth").classList.add("hidden");
-  shell();startListeners();scheduleConn(0);
+  shell();startListeners();
   const m=location.hash.match(/#post\/(.+)/);
   if(m)setTimeout(()=>openThread(m[1]),700);
   (async()=>{
     try{
       const s=await get(ref(db,`users/${user.uid}`));
       if(s.exists()){
-        const fresh=s.val();
-        profile={...profile,...fresh};users[user.uid]=profile;
-        if(fresh.name&&fresh.name!==auth.currentUser?.displayName)await updateProfile(auth.currentUser,{displayName:fresh.name});
-        cacheSoon();
+        profile={...profile,...s.val()};users[user.uid]=profile;
+        if(profile.name)await updateProfile(auth.currentUser,{displayName:profile.name});
+        shell();
       }
-      if(!profile.username&&fbConnected!==false)setupUsernameDialog();
-      else if(!hadCache&&!offline&&view==="home")shell();
-    }catch{}
+      if(!profile.username)setupUsernameDialog();
+    }catch(e){console.warn(e)}
   })();
 });

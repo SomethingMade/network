@@ -122,18 +122,21 @@ const app=initializeApp({
   appId: "1:941619830061:web:de9e0f791eb8f6eacf87a4"
 }),auth=getAuth(app),db=getDatabase(app);
 const $=i=>document.getElementById(i),el=(t,x='',c='')=>{const e=document.createElement(t);e.textContent=x;e.className=c;return e};
-let me,myName,posts={},only=null,stop;const cards=new Map();
+let me,myName,posts={},only=null;const cards=new Map();
 const fail=e=>$('msg').textContent=e.code==='PERMISSION_DENIED'||/permission/i.test(e.message)?'The database blocked this. Add the microblog rules in Firebase.':e.message;
 const run=async f=>{$('msg').textContent='';try{await f()}catch(e){fail(e)}};
 $('in').onclick=()=>run(()=>signInWithEmailAndPassword(auth,$('email').value.trim(),$('pw').value));
 $('up').onclick=()=>run(async()=>{const n=$('name').value.trim();if(!n)throw Error('Enter your name.');const c=await createUserWithEmailAndPassword(auth,$('email').value.trim(),$('pw').value);await updateProfile(c.user,{displayName:n});myName=n});
 $('gg').onclick=()=>run(()=>signInWithPopup(auth,new GoogleAuthProvider()));
-const PAGE=15;let size=PAGE,more=false,loading=false;
-const io=new IntersectionObserver(e=>{if(e[0].isIntersecting&&more&&!loading){size+=PAGE;listen()}},{rootMargin:'600px'});
-function listen(){const old=stop,all=ref(db,'microblog/posts');loading=true;$('more').hidden=false;
-stop=onValue(only?query(all,orderByChild('uid'),equalTo(only),limitToLast(size+1)):query(all,limitToLast(size+1)),s=>{posts=s.val()||{};more=Object.keys(posts).length>size;loading=false;$('more').hidden=!more;render();io.unobserve($('more'));if(more)io.observe($('more'))},e=>{loading=false;$('more').hidden=true;fail(e)});
+const PAGE=15,views=new Map();
+const view=()=>{const k=only||'';let v=views.get(k);if(!v)views.set(k,v={id:only,posts:{},size:PAGE,more:false,loading:false,ready:false,y:0,stop:null});return v};
+const io=new IntersectionObserver(e=>{const v=view();if(e[0].isIntersecting&&v.more&&!v.loading){v.size+=PAGE;listen(v)}},{rootMargin:'600px'});
+function paint(){const v=view();posts=v.posts;render();$('more').hidden=v.ready&&!v.more;io.unobserve($('more'));if(v.more)io.observe($('more'))}
+function listen(v){const old=v.stop,all=ref(db,'microblog/posts');v.loading=true;if(v===view())$('more').hidden=false;
+v.stop=onValue(v.id?query(all,orderByChild('uid'),equalTo(v.id),limitToLast(v.size+1)):query(all,limitToLast(v.size+1)),s=>{v.posts=s.val()||{};v.more=Object.keys(v.posts).length>v.size;v.loading=false;v.ready=true;if(v===view())paint()},e=>{v.loading=false;v.stop=null;if(v===view())$('more').hidden=true;fail(e)});
 old?.()}
-const show=id=>{if(id!==only){only=id;size=PAGE;more=false;posts={};cards.clear();$('feed').replaceChildren();render();listen()}scrollTo(0,0);document.querySelector('header').classList.remove('away')};
+function openView(){const v=view();if(!v.stop)listen(v);paint()}
+const show=id=>{if(id!==only){view().y=scrollY;only=id;cards.clear();$('feed').replaceChildren();openView();scrollTo(0,view().y)}else scrollTo(0,0);document.querySelector('header').classList.remove('away')};
 $('out').onclick=()=>run(async()=>{$('settings').close();await signOut(auth)});
 $('all').onclick=()=>show(null);
 $('me').onclick=()=>{$('dname').textContent=myName||'';$('dmail').textContent=me.email||'';$('dav').textContent=$('me').textContent;$('drawer').showModal()};
@@ -156,10 +159,10 @@ TRASH='M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
 SEND='M21 3 10 14M21 3l-7 18-4-7-7-4Z';
 const act=(b,d,t)=>{b.innerHTML=svg(d);b.append(el('span',t))};
 $('post').onclick=()=>run(async()=>{const t=$('text').value.trim();if(!t)return;$('post').disabled=true;try{await set(push(ref(db,'microblog/posts')),{uid:me.uid,name:myName,text:t,at:serverTimestamp()});$('text').value='';grow()}finally{$('post').disabled=!$('text').value.trim()}});
-onAuthStateChanged(auth,async u=>{me=u;stop?.();stop=null;$('more').hidden=true;io.disconnect();cards.clear();$('feed').replaceChildren();$('auth').hidden=!!u;$('app').hidden=$('me').hidden=$('gear').hidden=$('tabs').hidden=!u;only=null;if(!u){$('settings').close();$('drawer').close();return}$('me').textContent=(u.displayName||u.email||'?')[0].toUpperCase();
+onAuthStateChanged(auth,async u=>{me=u;views.forEach(v=>v.stop?.());views.clear();posts={};$('more').hidden=true;io.disconnect();cards.clear();$('feed').replaceChildren();$('auth').hidden=!!u;$('app').hidden=$('me').hidden=$('gear').hidden=$('tabs').hidden=!u;only=null;if(!u){$('settings').close();$('drawer').close();return}$('me').textContent=(u.displayName||u.email||'?')[0].toUpperCase();
 let n;try{n=(await get(ref(db,`users/${u.uid}/name`))).val()}catch{}
 myName=String(n||u.displayName||myName||'User').slice(0,60);$('me').textContent=$('av').textContent=myName[0].toUpperCase();
-size=PAGE;more=false;posts={};listen()});
+openView()});
 const RICH=/(https?:\/\/[^\s<>]+|(?<![@\w.-])www\.[^\s<>]+|(?<![@\w.-])(?:[a-z0-9-]+\.)+(?:com|org|net|io|co|za|uk|au|app|dev|ai|me|info|tv|edu|gov|africa|tech|online|store|shop|xyz)(?![\w@-])(?:[\/?#][^\s<>]*)?|(?<![\p{L}\p{N}_&])#[\p{M}\p{N}_]*\p{L}[\p{L}\p{M}\p{N}_]*)/giu;
 function rich(text){return String(text).split(RICH).flatMap((part,i)=>{if(!(i%2))return[part];
 if(part[0]==='#')return[el('span',part,'tag')];
@@ -179,7 +182,7 @@ return a}
 setInterval(()=>me&&render(),60000);
 function render(){const own=only===me.uid,other=!!only&&!own;$('tabs').classList.toggle('mine',own);$('tabs').classList.toggle('person',other);
 $('mine').textContent=other?(Object.values(posts).find(p=>p.uid===only)?.name||'Their')+' · posts':'Your posts';
-$('all').setAttribute('aria-selected',!only);$('mine').setAttribute('aria-selected',!!only);const ids=Object.keys(posts).sort().reverse().slice(0,size);
+$('all').setAttribute('aria-selected',!only);$('mine').setAttribute('aria-selected',!!only);const ids=Object.keys(posts).sort().reverse().slice(0,view().size);
 for(const[i,c]of cards)if(!ids.includes(i)){c.remove();cards.delete(i)}
 let prev=null;for(const i of ids){let c=cards.get(i);if(!c)cards.set(i,c=card(i));c.update(posts[i]);const next=prev?prev.nextSibling:$('feed').firstChild;if(next!==c)$('feed').insertBefore(c,next);prev=c}}
 </script></body></html>

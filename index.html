@@ -415,9 +415,7 @@ img,video{-webkit-user-drag:none}
 #feed-foot button:hover{background:var(--hover)}
 #new-posts-pill{position:sticky;top:118px;z-index:40;display:block;margin:10px auto -34px;background:var(--accent);color:#fff;font-size:14px;font-weight:700;padding:9px 18px;border-radius:999px;box-shadow:rgba(0,0,0,.35) 0 8px 24px}
 #new-posts-pill.hidden{display:none}
-#offline-bar{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,220%);z-index:290;background:var(--card);color:var(--text);border:1px solid var(--border);font-size:13.5px;font-weight:600;padding:10px 16px;border-radius:999px;box-shadow:rgba(0,0,0,.35) 0 10px 28px;transition:transform .35s ease;white-space:nowrap;max-width:94vw}
-#offline-bar.show{transform:translate(-50%,0)}
-@media(min-width:701px){#offline-bar{bottom:28px}}
+@media(min-width:701px){}
 </style>
 </head><body>
 <!-- ===== Haba splash screen (signup included) ===== -->
@@ -1473,13 +1471,9 @@ async function loadOfflineCache(uid){try{
   rebuildPosts();refreshMyStates();computeTrends();
   return olderPosts.length>0}
  catch{return false}}
-function setOfflineBar(){let bar=$('#offline-bar');
- if(!bar){bar=document.createElement('div');bar.id='offline-bar';
-  bar.textContent='You’re offline. Showing saved posts.';
-  document.body.appendChild(bar)}
- bar.classList.toggle('show',!navigator.onLine)}
-window.addEventListener('offline',()=>{setOfflineBar();toast('You’re offline. Showing saved posts.')});
-window.addEventListener('online',()=>{setOfflineBar();toast('Back online');cacheOfflineSoon()});
+function notifyOffline(){if(!navigator.onLine)toast('You’re offline. Showing saved posts.')}
+window.addEventListener('offline',notifyOffline);
+window.addEventListener('online',()=>{toast('Back online');cacheOfflineSoon()});
 function startListeners(){unsubs.forEach(u=>{try{u()}catch{}});unsubs=[];
  unsubs.push(onValue(query(ref(db,'posts'),orderByChild('timestamp'),limitToLast(PAGE_RAW)),async s=>{
   const raw=[];s.forEach(c=>raw.push({key:c.key,r:c.val()}));
@@ -1545,7 +1539,7 @@ onAuthStateChanged(auth,async user=>{
  if(!myProfile.name)myProfile.name=user.displayName||'Haba user';
  if(!myProfile.photoURL&&user.photoURL)myProfile.photoURL=user.photoURL;
  users[user.uid]=myProfile;
- view='home';shell();startListeners();setOfflineBar();
+ view='home';shell();startListeners();notifyOffline();
  (async()=>{await withTimeout(ensureProfile(user,'email'),6000).catch(()=>{});
   delete users[user.uid];
   const fresh=await loadUser(user.uid);

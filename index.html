@@ -169,6 +169,28 @@ input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:d
 img{-webkit-user-drag:none}
 main.wrap{touch-action:pan-y;min-height:80vh}main.wrap .sugg{touch-action:pan-x pan-y}
 .splash{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--accent)}
+.ctag,#community{color:#1745FF;font-weight:700}
+#community::placeholder{color:var(--mute);font-weight:400}
+@media(prefers-color-scheme:dark){.ctag,#community{color:#8ca2ff}}
+.song{display:flex;align-items:center;gap:12px;background:var(--soft);border-radius:14px;padding:8px 10px;margin-top:10px;max-width:430px}
+#musicResults{padding:0 16px 24px}.sart{width:46px;height:46px;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.sart img{width:100%;height:100%;object-fit:cover}.smeta{flex:1;min-width:0;text-align:left}
+.smeta b,.smeta span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}.smeta span{color:var(--mute)}
+.splay{width:36px;height:36px;border-radius:50%;background:var(--accent);color:var(--bg);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.gallery{display:flex;gap:8px;overflow-x:auto;margin-top:10px;scrollbar-width:none;scroll-snap-type:x mandatory}
+.gallery::-webkit-scrollbar{display:none}main.wrap .gallery{touch-action:pan-x pan-y}
+.gitem{position:relative;display:block;flex:0 0 100%;max-width:430px;scroll-snap-align:start;border-radius:14px;overflow:hidden;border:1px solid var(--rule)}
+.gallery.many .gitem{flex-basis:78%;height:280px}
+.gitem img,.gitem video{display:block;width:100%;height:100%;max-height:520px;object-fit:cover}
+.vplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:52px;height:52px;border-radius:50%;background:rgba(0,0,0,.6);color:white;display:flex;align-items:center;justify-content:center}
+.grem{position:absolute;right:8px;top:8px;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.65);color:white;display:flex;align-items:center;justify-content:center}
+.mgrid video{width:100%;aspect-ratio:1;object-fit:cover;display:block}
+.viewer{position:fixed;inset:0;z-index:55;background:black;color:white}
+.vtrack{display:flex;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.vslide{flex:0 0 100%;height:100%;display:flex;align-items:center;justify-content:center;scroll-snap-align:center;scroll-snap-stop:always}
+.vslide img,.vslide video{max-width:100%;max-height:100%}
+.vclose{position:absolute;left:12px;top:calc(12px + env(safe-area-inset-top,0px));width:40px;height:40px;border-radius:50%;background:rgba(0,0,0,.55);color:white;display:flex;align-items:center;justify-content:center}
+.vcount{position:absolute;right:16px;top:calc(22px + env(safe-area-inset-top,0px));font-size:14px}
 </style>
 </head>
 <body>
@@ -201,10 +223,12 @@ var S = { user:null, profiles:{}, posts:{}, follows:{}, inbox:{}, views:{},
   view:"feed", tab:"foryou", profileUid:null, profileTab:"threads",
   threadId:null, chatUid:null, chatMsgs:{}, drawer:false, composer:false,
   replyTo:null, ghost:false, friends:false, authMode:"in", busy:false,
-  dismissed:{}, menuFor:null, profMenu:false, bioOpen:false, loaded:false };
+  dismissed:{}, files:[], viewer:null, menuFor:null, profMenu:false, bioOpen:false, loaded:false };
 var appEl = document.getElementById("app");
 
 var P = {
+ play:'<path d="M7 4v16l13-8z"/>',
+ pause:'<path d="M8 5v14M16 5v14"/>',
  back:'<path d="M19 12H5M12 19l-7-7 7-7"/>',
  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
  menu:'<path d="M4 7h16M4 12h16M4 17h10"/>',
@@ -247,6 +271,118 @@ function badge(uid, size){
 }
 function logo(size){
   return '<svg width="' + size + '" height="' + size + '" viewBox="80 80 360 360" aria-hidden="true"><path fill="#1745FF" d="M130 110C195 93 257 112 299 151C325 176 340 211 341 246L293 202C270 179 242 158 211 155C192 153 174 155 158 161C174 176 187 188 196 198C173 214 153 237 148 267C141 313 172 354 214 365C248 374 280 363 310 348L391 313L428 350L337 353C320 354 309 366 308 383C308 396 312 407 320 420L257 420C195 420 139 388 116 331C91 270 111 209 159 171Z"/></svg>';
+}
+var player = null, songs = [], songNote = "", songTick = 0, songTimer = 0, topSongs = null;
+function stopSong(){ if(player){ player.pause(); player = null; } S.playing = ""; }
+function playSong(url){
+  var same = S.playing === url; stopSong();
+  if(!same){
+    S.playing = url; player = new Audio(url);
+    player.onended = function(){ stopSong(); render(); };
+    player.play().catch(function(){ stopSong(); render(); toast("Couldn\u2019t play that song"); });
+  }
+  render();
+}
+function songRow(m, i){
+  if(!m || String(m.previewUrl).indexOf("https://") !== 0) return "";
+  var art = String(m.artworkUrl).indexOf("https://") === 0 ? '<img src="' + esc(m.artworkUrl) + '" alt="">' : icon("music",22);
+  var on = S.playing === m.previewUrl;
+  return '<div class="song"><span class="sart">' + art + '</span>'
+    + (i === undefined ? '<span class="smeta">' : '<button class="smeta" data-act="picksong" data-i="' + i + '">')
+    + '<b>' + esc(m.trackName) + '</b><span>' + esc(m.artistName) + '</span>' + (i === undefined ? '</span>' : '</button>')
+    + '<button class="splay" data-act="play" data-url="' + esc(m.previewUrl) + '" aria-label="' + (on ? "Pause" : "Play")
+    + ' preview">' + icon(on ? "pause" : "play",16,true) + '</button></div>';
+}
+function country(){ return ((navigator.language || "en-US").split("-")[1] || "US").toLowerCase(); }
+function getJson(url){ return fetch(url).then(function(r){ return r.json(); }); }
+function toSongs(d){
+  return (d.results || []).filter(function(t){ return /^https:\/\//.test(t.previewUrl || ""); }).map(function(t){
+    return { trackName:String(t.trackName || "Unknown").slice(0,120), artistName:String(t.artistName || "").slice(0,120),
+      artworkUrl:(t.artworkUrl100 || "").replace("100x100","200x200"), previewUrl:t.previewUrl };
+  });
+}
+function findSongs(q){
+  return getJson("https://itunes.apple.com/search?term=" + encodeURIComponent(q)
+    + "&media=music&entity=song&limit=25&country=" + country()).then(toSongs);
+}
+function suggested(){
+  if(topSongs) return Promise.resolve(topSongs);
+  var c = country();
+  return getJson("https://rss.applemarketingtools.com/api/v2/" + c + "/music/most-played/30/songs.json").then(function(d){
+    var ids = d.feed.results.map(function(x){ return x.id; }).join(",");
+    return getJson("https://itunes.apple.com/lookup?id=" + ids + "&country=" + c).then(toSongs);
+  }).then(function(l){ if(!l.length) throw new Error("empty"); topSongs = l; return l; })
+    .catch(function(){ return findSongs("top hits"); });
+}
+function songResults(){
+  return songNote ? '<p class="muted" style="padding:32px 16px;text-align:center">' + songNote + '</p>'
+    : songs.map(songRow).join("");
+}
+function loadSongs(q){
+  var tick = ++songTick;
+  songs = []; songNote = "Loading songs\u2026"; render();
+  (q ? findSongs(q) : suggested()).then(function(l){
+    if(tick !== songTick) return;
+    songs = l; songNote = l.length ? "" : "No previewable songs found."; render();
+  }).catch(function(){
+    if(tick !== songTick) return;
+    songNote = "Couldn\u2019t load songs. Check your connection."; render();
+  });
+}
+function musicSheet(){
+  if(!S.picker) return "";
+  return '<div class="full" id="musicSheet" style="z-index:50"><div class="fullin"><div class="chead">'
+    + '<button data-act="closemusic" aria-label="Close">' + icon("close",26) + '</button><b>Add music</b></div>'
+    + '<div class="searchbox">' + icon("search",20) + '<input id="musicQ" placeholder="Search songs" aria-label="Search songs"></div>'
+    + '<div id="musicResults">' + songResults() + '</div></div></div>';
+}
+function listOf(p){
+  if(p.gallery) return Object.keys(p.gallery).map(function(k){ return p.gallery[k]; }).filter(Boolean);
+  var m = mediaOf(p); return m ? [m] : [];
+}
+function mediaStrip(p){
+  var list = listOf(p);
+  if(!list.length) return "";
+  return '<div class="gallery' + (list.length > 1 ? " many" : "") + '" data-id="' + esc(p.id) + '">' + list.map(function(m, i){
+    return '<button class="gitem" data-act="view" data-id="' + esc(p.id) + '" data-i="' + i + '" aria-label="Open media ' + (i + 1) + '">'
+      + (m.type === "video"
+        ? '<video src="' + esc(m.url) + '#t=0.1" preload="metadata" muted playsinline></video><span class="vplay">' + icon("play",22,true) + '</span>'
+        : '<img src="' + esc(m.url) + '" alt="' + esc(p.text || "Photo") + '">') + '</button>';
+  }).join("") + '</div>';
+}
+var viewerEl = null;
+function syncViewer(){
+  if(viewerEl && viewerEl.dataset.key !== S.viewer){ viewerEl.remove(); viewerEl = null; }
+  if(!S.viewer || viewerEl) return;
+  var cutAt = S.viewer.lastIndexOf(":"), p = S.posts[S.viewer.slice(0, cutAt)], start = +S.viewer.slice(cutAt + 1) || 0;
+  var list = p ? listOf(p) : [];
+  if(!list.length){ S.viewer = null; return; }
+  var el = viewerEl = document.createElement("div");
+  el.className = "viewer"; el.dataset.key = S.viewer;
+  el.innerHTML = '<div class="vtrack">' + list.map(function(m){
+      return '<div class="vslide">' + (m.type === "video"
+        ? '<video src="' + esc(m.url) + '" controls playsinline></video>'
+        : '<img src="' + esc(m.url) + '" alt="">') + '</div>';
+    }).join("") + '</div>'
+    + '<button class="vclose" data-act="closeviewer" aria-label="Close">' + icon("close",24) + '</button>'
+    + (list.length > 1 ? '<span class="vcount">' + (start + 1) + " / " + list.length + '</span>' : "");
+  document.body.appendChild(el);
+  var track = el.firstChild;
+  track.scrollLeft = start * track.clientWidth;
+  track.addEventListener("scroll", function(){
+    var i = Math.round(track.scrollLeft / (track.clientWidth || 1));
+    var c = el.querySelector(".vcount"); if(c) c.textContent = (i + 1) + " / " + list.length;
+    track.querySelectorAll("video").forEach(function(v){ if(v.parentNode !== track.children[i]) v.pause(); });
+  }, { passive:true });
+}
+function clearFiles(){ S.files.forEach(function(x){ URL.revokeObjectURL(x.url); }); S.files = []; }
+function filePreview(){
+  if(!S.files.length) return "";
+  return '<div class="gallery many">' + S.files.map(function(x, i){
+    return '<span class="gitem">' + (x.file.type.indexOf("video") === 0
+      ? '<video src="' + x.url + '" muted playsinline controls></video>' : '<img src="' + x.url + '" alt="Selected media">')
+      + '<button class="grem" data-act="dropfile" data-i="' + i + '" aria-label="Remove">' + icon("close",16) + '</button></span>';
+  }).join("") + '</div>';
 }
 function esc(s){ return String(s == null ? "" : s)
   .split("&").join("&amp;").split("<").join("&lt;").split(">").join("&gt;")
@@ -311,13 +447,7 @@ function postCard(p){
   var reposted = !!(p.reposts && p.reposts[me()]);
   var saved = !!(p.bookmarks && p.bookmarks[me()]);
   var replies = countOf(p.replies);
-  var m = mediaOf(p);
-  var media = "";
-  if(m && m.type === "video")
-    media = '<video class="pvid" src="' + esc(m.url) + '" controls playsinline></video>';
-  else if(m)
-    media = '<button data-act="thread" data-id="' + esc(p.id) + '" style="display:block;width:100%">'
-      + '<img class="pimg" src="' + esc(m.url) + '" alt="' + esc(p.text || "Photo") + '"></button>';
+  var media = mediaStrip(p);
   var menu = "";
   if(S.menuFor === p.id){
     menu = '<div class="menu">'
@@ -335,7 +465,7 @@ function postCard(p){
     + '<div class="line"></div></div><div class="pbody">'
     + '<div class="phead"><button class="uname" data-act="profile" data-uid="' + esc(p.uid) + '">'
     + esc(userOf(p.uid, p.name)) + '</button>' + badge(p.uid)
-    + (p.community ? '<span class="muted" style="font-size:14px;white-space:nowrap;overflow:hidden;'
+    + (p.community ? '<span class="ctag" style="font-size:14px;white-space:nowrap;overflow:hidden;'
         + 'text-overflow:ellipsis">' + icon("chevron",12) + ' ' + esc(p.community) + '</span>' : "")
     + (isGhost(p) ? '<span title="Ghost post" style="font-size:15px">' + icon("ghost",15) + '</span>' : "")
     + (p.audience === "friends" ? '<span title="Threads Friends" style="color:var(--mute)">' + icon("star",14,true) + '</span>' : "")
@@ -350,6 +480,7 @@ function postCard(p){
     + (p.location ? '<div class="muted" style="font-size:14px">' + icon("pin",14) + ' '
         + esc(p.location) + '</div>' : "")
     + media
+    + songRow(p.music)
     + '<div class="actions">'
     + '<button class="act" data-act="like" data-id="' + esc(p.id) + '" aria-label="Like">'
     + '<span class="' + (liked ? "on" : "") + '" style="font-size:20px">'
@@ -602,8 +733,9 @@ function profileView(){
     if(!media.length) return h + '<p class="muted" style="padding:40px;text-align:center;font-size:14px">No media yet.</p>';
     return h + '<div class="mgrid">' + media.map(function(x){
       var m = mediaOf(x);
-      return '<button data-act="thread" data-id="' + esc(x.id) + '"><img src="' + esc(m.url)
-        + '" alt="' + esc(x.text || "Photo") + '"></button>';
+      return '<button data-act="view" data-id="' + esc(x.id) + '" data-i="0">'
+        + (m.type === "video" ? '<video src="' + esc(m.url) + '#t=0.1" preload="metadata" muted></video>'
+          : '<img src="' + esc(m.url) + '" alt="' + esc(x.text || "Photo") + '">') + '</button>';
     }).join("") + '</div>';
   }
   if(S.profileTab === "replies"){
@@ -726,13 +858,14 @@ function composerView(){
     + '<input id="community" placeholder="Tag community" maxlength="30" '
     + 'style="border:0;font-size:16px;min-width:0;flex:1"></div>'
     + '<textarea id="postText" class="ctext" rows="3" maxlength="500" placeholder="What\u2019s new?"></textarea>'
-    + '<div id="photoPreview"></div>'
+    + filePreview()
+    + (S.music ? songRow(S.music) + '<button class="muted" data-act="nosong" style="font-size:14px;padding:6px 0">Remove music</button>' : "")
     + '<div class="tools">'
     + '<label aria-label="Add a photo" style="cursor:pointer">' + icon("image") + ''
-    + '<input id="postFile" type="file" accept="image/*,video/*" style="display:none"></label>'
+    + '<input id="postFile" type="file" accept="image/*,video/*" multiple style="display:none"></label>'
     + '<button data-act="insert" data-text=" \ud83d\ude00" aria-label="Add a sticker">' + icon("smile",24) + '</button>'
     + '<button data-act="insert" data-text=" \ud83d\udd25" aria-label="Add fire">' + icon("flame",24) + '</button>'
-    + '<button data-act="insert" data-text="\n\ud83c\udfb5 " aria-label="Add music">' + icon("music",24) + '</button>'
+    + '<button data-act="music" aria-label="Add music">' + icon("music",24) + '</button>'
     + '<button data-act="insert" data-text=" \u2764\ufe0f" aria-label="Add a heart">' + icon("heart",24) + '</button>'
     + '<button data-act="insert" data-text=" \ud83c\udf89" aria-label="Celebrate">' + icon("spark",24) + '</button>'
     + '</div></div></div>'
@@ -802,7 +935,7 @@ function swipeTabs(dir){
 }
 document.addEventListener("touchstart", function(e){
   var t = e.target;
-  swipe = (e.touches.length === 1 && t.closest("main") && !t.closest("input,textarea,video,.sugg"))
+  swipe = (e.touches.length === 1 && t.closest("main") && !t.closest("input,textarea,.sugg,.gallery.many"))
     ? { x:e.touches[0].clientX, y:e.touches[0].clientY, at:Date.now() } : null;
 }, { passive:true });
 document.addEventListener("touchend", function(e){
@@ -817,7 +950,7 @@ document.addEventListener("contextmenu", function(e){
   if(!e.target.closest("input,textarea")) e.preventDefault();
 });
 var stack = [], last = null, ignorePop = 0, restoring = false;
-var NAV = ["view","tab","profileUid","profileTab","threadId","chatUid","drawer","composer","editing","menuFor","profMenu"];
+var NAV = ["view","tab","profileUid","profileTab","threadId","chatUid","drawer","composer","picker","editing","menuFor","profMenu","viewer"];
 function snapshot(){
   var o = { y:window.scrollY || 0 };
   NAV.forEach(function(k){ o[k] = S[k]; });
@@ -826,10 +959,10 @@ function snapshot(){
 function layer(o){
   return [o.view, o.view === "feed" ? o.tab : "", o.view === "profile" ? o.profileUid : "",
     o.view === "thread" ? o.threadId : "", o.view === "chat" ? o.chatUid : "",
-    !!o.drawer, !!o.composer, !!o.editing, o.menuFor || "", !!o.profMenu].join("|");
+    !!o.drawer, !!o.composer, !!o.picker, !!o.editing, o.menuFor || "", !!o.profMenu, o.viewer || ""].join("|");
 }
 function atHome(o){
-  return o.view === "feed" && o.tab === "foryou" && !o.drawer && !o.composer && !o.editing && !o.menuFor && !o.profMenu;
+  return o.view === "feed" && o.tab === "foryou" && !o.drawer && !o.composer && !o.editing && !o.menuFor && !o.profMenu && !o.viewer;
 }
 function unwind(n){ if(n > 0){ ignorePop++; history.go(-n); } }
 function syncHistory(){
@@ -856,7 +989,8 @@ window.addEventListener("popstate", function(){
   if(!o) return;
   var y = o.y;
   restoring = true;
-  if(S.composer && !o.composer){ S.ghost = false; S.friends = false; }
+  if(S.composer && !o.composer){ S.ghost = false; S.friends = false; S.music = null; clearFiles(); }
+  stopSong();
   var reopen = o.view === "chat" && (S.view !== "chat" || S.chatUid !== o.chatUid);
   NAV.forEach(function(k){ S[k] = o[k]; });
   if(S.view !== "chat") stopChat();
@@ -915,6 +1049,7 @@ function clearCache(){
 window.addEventListener("scroll", function(){ if(shownKey) scrollPos[shownKey] = window.scrollY; }, { passive:true });
 function fieldScope(el){
   if(el.closest("#composer")) return "compose";
+  if(el.closest("#musicSheet")) return "music";
   if(el.closest("#profileForm")) return "profile";
   return [me() ? S.view : "auth", S.threadId, S.chatUid].join("|");
 }
@@ -926,8 +1061,12 @@ function render(){
     if(el === document.activeElement) focus = { k:k, a:el.selectionStart, b:el.selectionEnd };
   });
   keepMedia();
+  var slid = {};
+  appEl.querySelectorAll(".gallery[data-id]").forEach(function(g){ slid[g.dataset.id] = g.scrollLeft; });
   draw();
   reuseMedia();
+  appEl.querySelectorAll(".gallery[data-id]").forEach(function(g){ g.scrollLeft = slid[g.dataset.id] || 0; });
+  syncViewer();
   var key = S.view === "feed" ? S.tab : "";
   if(key && key !== shownKey) window.scrollTo(0, scrollPos[key] || 0);
   shownKey = key;
@@ -960,13 +1099,14 @@ function draw(){
   else if(S.view === "messages") body = messagesView();
   else if(S.view === "chat") body = chatView();
   appEl.innerHTML = header() + '<main class="wrap">' + body + '</main>'
-    + bottomNav() + drawer() + composerView()
+    + bottomNav() + drawer() + composerView() + musicSheet()
     + (S.editing ? profileForm(false) : "");
   if(S.view === "chat") window.scrollTo(0, document.body.scrollHeight);
 }
 var subs = [], chatOff = null;
 function stopChat(){ if(chatOff){ chatOff(); chatOff = null; } }
 function go(view){ if(view !== "chat") stopChat();
+  stopSong();
   S.view = view; S.drawer = false; S.menuFor = null; S.profMenu = false;
   window.scrollTo(0, 0); render(); }
 function openProfile(uid){
@@ -1034,12 +1174,20 @@ document.addEventListener("click", function(e){
   else if(act === "chat") openChat(uid);
   else if(act === "compose"){ S.drawer = false; S.composer = true; render();
     var t = document.getElementById("postText"); if(t) t.focus(); }
-  else if(act === "closecompose"){ S.composer = false; S.ghost = false; S.friends = false; render(); }
+  else if(act === "closecompose"){ S.composer = false; S.ghost = false; S.friends = false; S.music = null; stopSong(); clearFiles(); render(); }
   else if(act === "ghost"){ S.ghost = !S.ghost; render(); }
   else if(act === "friends"){ S.friends = !S.friends; render(); }
   else if(act === "insert"){
     var ta = document.getElementById("postText");
     if(ta){ ta.value = (ta.value + el.dataset.text).slice(0, 500); ta.focus(); } }
+  else if(act === "view"){ stopSong(); S.viewer = id + ":" + el.dataset.i; render(); }
+  else if(act === "closeviewer"){ S.viewer = null; render(); }
+  else if(act === "dropfile"){ var gone = S.files.splice(+el.dataset.i, 1)[0]; if(gone) URL.revokeObjectURL(gone.url); render(); }
+  else if(act === "music"){ stopSong(); S.picker = true; loadSongs(""); }
+  else if(act === "closemusic"){ stopSong(); S.picker = false; render(); }
+  else if(act === "picksong"){ S.music = songs[el.dataset.i] || null; stopSong(); S.picker = false; render(); }
+  else if(act === "nosong"){ stopSong(); S.music = null; render(); }
+  else if(act === "play") playSong(el.dataset.url);
   else if(act === "post") submitPost();
   else if(act === "sendreply") submitReply();
   else if(act === "sendmsg") submitMsg();
@@ -1055,6 +1203,10 @@ document.addEventListener("click", function(e){
       setErr("authErr", err.message); }); }
 });
 document.addEventListener("input", function(e){
+  if(e.target.id === "musicQ"){
+    var q = e.target.value.trim(); clearTimeout(songTimer);
+    songTimer = setTimeout(function(){ if(S.picker) loadSongs(q); }, 400);
+  }
   if(e.target.id === "searchInput"){
     var box = document.getElementById("searchResults");
     if(box) box.innerHTML = searchResults(e.target.value.trim());
@@ -1067,12 +1219,12 @@ document.addEventListener("keydown", function(e){
   if(e.target.id === "authPass") submitAuth();
 });
 document.addEventListener("change", function(e){
-  if(e.target.id === "postFile" && e.target.files[0]){
-    var f = e.target.files[0];
-    var box = document.getElementById("photoPreview");
-    if(box) box.innerHTML = f.type.indexOf("video") === 0
-      ? '<video class="pvid" controls src="' + URL.createObjectURL(f) + '"></video>'
-      : '<img class="pimg" alt="Photo to post" src="' + URL.createObjectURL(f) + '">';
+  if(e.target.id === "postFile" && e.target.files.length){
+    var picked = Array.prototype.slice.call(e.target.files);
+    if(S.files.length + picked.length > 10) toast("You can add up to 10");
+    picked.slice(0, 10 - S.files.length).forEach(function(file){ S.files.push({ file:file, url:URL.createObjectURL(file) }); });
+    e.target.value = "";
+    render();
   }
 });
 function submitAuth(){
@@ -1084,40 +1236,41 @@ function submitAuth(){
 function submitPost(){
   if(S.busy) return;
   var text = [val("postText").trim(), val("extraText").trim()].filter(Boolean).join("\n\n");
-  var fileEl = document.getElementById("postFile");
-  var file = fileEl && fileEl.files[0];
-  if(!text && !file){ setErr("composeErr", "Write something or add a photo first."); return; }
+  var files = S.files.map(function(x){ return x.file; });
+  if(!text && !files.length && !S.music){ setErr("composeErr", "Write something or add a photo first."); return; }
   S.busy = true;
   var btn = document.getElementById("postBtn");
   if(btn){ btn.disabled = true; btn.textContent = "Posting\u2026"; }
   var mp = myProf() || {};
-  var finish = function(media){
+  var finish = function(list){
     var post = { uid:me(), name:mp.name || "", text:text, at:serverTimestamp() };
     if(mp.photo) post.photo = mp.photo;
-    if(media) post.media = media;
+    if(list.length) post.media = list[0];
+    if(list.length > 1) post.gallery = list;
+    if(S.music) post.music = S.music;
     var comm = val("community").trim();
     if(comm) post.community = comm;
     if(S.ghost) post.expiresAt = Date.now() + 24*60*60*1000;
     if(S.friends) post.audience = "friends";
     push(ref(db, "microblog/posts"), post).then(function(){
       var wasGhost = S.ghost;
-      S.busy = false; S.composer = false; S.ghost = false; S.friends = false;
+      S.busy = false; S.composer = false; S.ghost = false; S.friends = false; S.music = null; stopSong(); clearFiles();
       S.tab = wasGhost ? "ghost" : "foryou"; go("feed");
       toast(wasGhost ? "Ghost post live for 24 hours" : "Posted");
     }).catch(function(err){
       S.busy = false; setErr("composeErr", err.message);
       if(btn){ btn.disabled = false; btn.textContent = "Post"; } });
   };
-  if(file){
-    var path = "microblog/" + me() + "/" + Date.now() + "_" + file.name;
-    uploadBytes(sref(storage, path), file).then(function(snap){
+  Promise.all(files.map(function(file, i){
+    var path = "microblog/" + me() + "/" + Date.now() + "_" + i + "_" + file.name;
+    return uploadBytes(sref(storage, path), file).then(function(snap){
       return getDownloadURL(snap.ref);
     }).then(function(url){
-      finish({ url:url, type:file.type.indexOf("video") === 0 ? "video" : "image" });
-    }).catch(function(err){
-      S.busy = false; setErr("composeErr", err.message);
-      if(btn){ btn.disabled = false; btn.textContent = "Post"; } });
-  } else finish(null);
+      return { url:url, type:file.type.indexOf("video") === 0 ? "video" : "image" };
+    });
+  })).then(finish).catch(function(err){
+    S.busy = false; setErr("composeErr", err.message);
+    if(btn){ btn.disabled = false; btn.textContent = "Post"; } });
 }
 function submitReply(){
   var text = val("replyText").trim();
@@ -1190,11 +1343,11 @@ onAuthStateChanged(auth, function(user){
       render();
     }
   }, 10000);
-  subs.forEach(function(off){ off(); }); subs = []; stopChat();
+  subs.forEach(function(off){ off(); }); subs = []; stopChat(); clearFiles();
   S.user = user; S.authReady = true;
   Object.assign(S, { profiles:{}, posts:{}, follows:{}, inbox:{}, views:{}, chatMsgs:{}, dismissed:{},
     view:"feed", tab:"foryou", profileUid:null, threadId:null, chatUid:null, drawer:false,
-    composer:false, editing:false, ghost:false, friends:false, busy:false, menuFor:null,
+    composer:false, viewer:null, picker:false, music:null, editing:false, ghost:false, friends:false, busy:false, menuFor:null,
     profMenu:false, loaded:false });
   appEl.innerHTML = "";
   if(!user){ S.loaded = false; scrollPos = {}; clearCache(); render(); return; }

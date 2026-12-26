@@ -422,6 +422,7 @@ function feedView(){
       + '<span class="muted" style="flex:1;font-size:15px">What\u2019s new?</span>'
       + '<span style="border:1px solid #e6e6e6;border-radius:999px;padding:6px 16px;font-weight:600;'
       + 'font-size:14px">Post</span></button>';
+  if(S.loadError && !posts.length) return h + '<p class="err" style="padding:32px 16px;text-align:center">' + esc(S.loadError) + '</p>';
   if(!S.loaded) return h + '<p class="muted" style="padding:32px 16px;text-align:center">Loading\u2026</p>';
   if(!posts.length){
     if(S.tab === "saved") return h + emptyState("Nothing saved yet","Tap the bookmark on a post to save it here.","New thread","compose");
@@ -998,7 +999,21 @@ function saveProfile(){
     }).then(finish).catch(function(err){ setErr("pfErr", err.message); });
   } else finish(null);
 }
+function failed(what){
+  return function(err){
+    console.error(what, err);
+    S.loadError = "Couldn\u2019t read " + what + ": " + err.message;
+    render();
+  };
+}
 onAuthStateChanged(auth, function(user){
+  S.loadError = "";
+  if(user) setTimeout(function(){
+    if(S.user === user && !S.loaded && !S.loadError){
+      S.loadError = "The database isn\u2019t responding. Check your connection and the database URL.";
+      render();
+    }
+  }, 10000);
   subs.forEach(function(off){ off(); }); subs = []; stopChat();
   S.user = user;
   Object.assign(S, { profiles:{}, posts:{}, follows:{}, inbox:{}, views:{}, chatMsgs:{}, dismissed:{},
@@ -1010,23 +1025,23 @@ onAuthStateChanged(auth, function(user){
   subs.push(onValue(ref(db, "microblog/profiles"), function(snap){
     S.profiles = snap.val() || {}; S.loaded = true;
     render();
-  }));
+  }, failed("profiles")));
   subs.push(onValue(ref(db, "microblog/posts"), function(snap){
     S.posts = snap.val() || {};
     render();
-  }));
+  }, failed("posts")));
   subs.push(onValue(ref(db, "microblog/follows"), function(snap){
     S.follows = snap.val() || {};
     render();
-  }));
+  }, failed("follows")));
   subs.push(onValue(ref(db, "microblog/inbox/" + user.uid), function(snap){
     S.inbox = snap.val() || {};
     if(S.view === "messages") render();
-  }));
+  }, failed("inbox")));
   subs.push(onValue(ref(db, "microblog/profileViews"), function(snap){
     S.views = snap.val() || {};
     if(S.view === "profile") render();
-  }));
+  }, failed("profileViews")));
   render();
 });
 render();

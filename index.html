@@ -298,6 +298,18 @@ main.wrap{touch-action:pan-y;min-height:80vh}main.wrap .sugg{touch-action:pan-x 
 .bars-off .top:not(.pf-top){transform:translateY(-100%)}
 .bars-off .bottomnav{transform:translateY(100%)}
 @media(prefers-reduced-motion:reduce){.top:not(.pf-top),.bottomnav{transition:none}}
+.bottomnav{background:var(--bg);backdrop-filter:none;border-top:1px solid var(--rule)}
+.bottomnav .in{justify-content:space-around;padding:4px 0 calc(6px + env(safe-area-inset-bottom,0px))}
+.bottomnav button{flex:1;min-height:50px;color:var(--ink)}
+.nico{position:relative;display:inline-block;line-height:0}
+.nbadge{position:absolute;top:-6px;right:-8px;min-width:18px;height:18px;padding:0 4px;border-radius:999px;border:2px solid var(--bg);background:#1d9bf0;color:#fff;font:700 11px/14px system-ui,sans-serif;font-style:normal;text-align:center}
+.fab{position:fixed;right:max(16px,calc(50% - 304px));bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:31;width:58px;height:58px;border-radius:50%;background:#1d9bf0;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.35);transition:transform .25s ease}
+.bars-off .fab{transform:translateY(60px)}
+@media(prefers-reduced-motion:reduce){.fab{transition:none}}
+.cap{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden}
+.cap.open{display:block}
+.capmore{display:block;color:var(--accent);font-size:15px;font-weight:600;padding:4px 0}
+.capmore[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -568,6 +580,20 @@ function mediaOf(p){
   if(p.image) return { url:p.image, type:"image" };
   return null;
 }
+var openCaps = {};
+function fitCaps(){
+  document.querySelectorAll(".capmore").forEach(function(btn){
+    var cap = btn.previousElementSibling.firstElementChild;
+    btn.hidden = !openCaps[btn.dataset.cap] && cap.scrollHeight <= cap.clientHeight + 1;
+  });
+}
+document.addEventListener("click", function(e){
+  var btn = e.target.closest("[data-cap]");
+  if(!btn) return;
+  var id = btn.dataset.cap, open = openCaps[id] = !openCaps[id];
+  btn.previousElementSibling.firstElementChild.classList.toggle("open", open);
+  btn.textContent = open ? "Show less" : "Show more";
+});
 function postCard(p){
   var liked = !!(p.likes && p.likes[me()]);
   var reposted = !!(p.reposts && p.reposts[me()]);
@@ -599,8 +625,8 @@ function postCard(p){
     + '<span style="position:relative;margin-left:auto">'
     + '<button data-act="menu" data-id="' + esc(p.id) + '" aria-label="Post options" '
     + 'style="padding:4px;color:var(--mute);">' + icon("dots",18) + '</button>' + menu + '</span></div>'
-    + (p.text ? '<button class="ptext" data-act="thread" data-id="' + esc(p.id) + '">'
-        + rich(p.text) + '</button>' : "")
+    + (p.text ? '<button class="ptext" data-act="thread" data-id="' + esc(p.id) + '"><span class="cap' + (openCaps[p.id] ? ' open' : '') + '">'
+        + rich(p.text) + '</span></button><button class="capmore" data-cap="' + esc(p.id) + '" hidden>' + (openCaps[p.id] ? 'Show less' : 'Show more') + '</button>' : "")
     + (p.feeling ? '<div class="muted" style="font-size:14px;margin-top:2px">feeling '
         + esc(p.feeling) + '</div>' : "")
     + (p.location ? '<div class="muted" style="font-size:14px">' + icon("pin",14) + ' '
@@ -797,16 +823,18 @@ function drawer(){
 function bottomNav(){
   if(S.view === "chat" || S.view === "thread") return "";
   function item(act, ic, label, on){
-    return '<button data-act="' + act + '" aria-label="' + label + '"' + (on ? ' class="sel" aria-current="page"' : "")
-      + '>' + icon(ic,26) + (act === "activity" && unread() ? '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#e11d48;vertical-align:top;margin-left:-6px"></span>' : "") + '</button>';
+    var n = act === "activity" ? unread() : 0;
+    return '<button data-act="' + act + '" aria-label="' + label + (n ? ", " + n + " new" : "") + '"' + (on ? ' class="sel" aria-current="page"' : "")
+      + '><span class="nico">' + icon(ic, 27, on && ic !== "search") + (n ? '<i class="nbadge">' + (n > 9 ? "9+" : n) + '</i>' : "") + '</span></button>';
   }
   return '<nav class="bottomnav"><div class="in">'
     + item("home","home","Home",S.view === "feed")
     + item("search","search","Search",S.view === "search")
-    + '<button class="plus" data-act="compose" aria-label="New thread">' + icon("plus",24) + '</button>'
-    + item("activity","bell","Activity",S.view === "activity")
     + item("myprofile","user","Your profile",S.view === "profile" && S.profileUid === me())
-    + '</div></nav>';
+    + item("activity","bell","Activity",S.view === "activity")
+    + item("messages","reply","Messages",S.view === "messages")
+    + '</div></nav>'
+    + (S.view === "feed" || S.view === "profile" ? '<button class="fab" data-act="compose" aria-label="New thread">' + icon("plus",28) + '</button>' : "");
 }
 function emptyState(title, text, btn, act){
   return '<div class="empty"><div class="big">' + logo(44) + '</div><b>' + esc(title) + '</b><p>'
@@ -1442,7 +1470,7 @@ var soundOn = prefs.sound, autoAudio = new Audio(), autoEl = null, autoQueued = 
 autoAudio.loop = true;
 var soundBtn = document.createElement("button");
 soundBtn.type = "button"; soundBtn.hidden = true;
-soundBtn.style.cssText = "position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:30;padding:10px 14px;border-radius:999px;background:rgba(0,0,0,.75);color:#fff;font-weight:600;font-size:14px";
+soundBtn.style.cssText = "position:fixed;left:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:30;padding:10px 14px;border-radius:999px;background:rgba(0,0,0,.75);color:#fff;font-weight:600;font-size:14px";
 function paintSound(){
   soundBtn.textContent = soundOn ? "\uD83D\uDD0A Sound on" : "\uD83D\uDD07 Tap for sound";
   var tb = document.querySelector('[data-act="sound"]'); if(tb) tb.innerHTML = icon(soundOn ? "vol" : "mute",18);
@@ -1524,6 +1552,7 @@ function render(){
   });
   var q = document.getElementById("searchInput");
   if(q && q.value) document.getElementById("searchResults").innerHTML = searchResults(q.value.trim());
+  fitCaps();
 }
 function draw(){
   if(S.view === "activity" && notes){ notes.read = Date.now(); saveNotes(); }
@@ -1702,7 +1731,7 @@ document.addEventListener("input", function(e){
   }
   if(e.target.id === "searchInput"){
     var box = document.getElementById("searchResults");
-    if(box) box.innerHTML = searchResults(e.target.value.trim());
+    if(box){ box.innerHTML = searchResults(e.target.value.trim()); fitCaps(); }
   }
 });
 document.addEventListener("keydown", function(e){

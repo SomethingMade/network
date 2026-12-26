@@ -152,6 +152,16 @@ html,body{font-family:Figtree,-apple-system,"Segoe UI",Roboto,sans-serif}
 .bottomnav button.sel{color:var(--ink)}
 .bottomnav .plus{background:var(--accent);color:var(--bg);width:56px;height:42px}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.drawer{display:flex;flex-direction:column;width:82%;max-width:320px;background:var(--bg);color:var(--ink);
+border-radius:0 24px 24px 0;padding:calc(20px + env(safe-area-inset-top,0px)) 14px calc(16px + env(safe-area-inset-bottom,0px))}
+.dtop{display:flex;justify-content:space-between;align-items:flex-start;padding:0 8px}
+.dwho{display:block;text-align:left;padding:12px 8px 0;overflow-wrap:anywhere}
+.dwho b{display:block;font-size:21px}.dwho span{color:var(--mute);font-size:14px}
+.dstats{display:flex;gap:16px;padding:10px 8px 18px;font-size:14px;color:var(--mute);border-bottom:1px solid var(--rule);margin-bottom:10px}
+.dstats b{color:var(--ink)}
+.drow{display:flex;align-items:center;gap:16px;width:100%;min-height:50px;padding:0 14px;border-radius:14px;font-size:17px;font-weight:600;text-align:left}
+.drow:active{background:var(--soft)}.drow.sel{background:var(--soft);color:var(--accent)}
+.dfoot{margin-top:auto;border-top:1px solid var(--rule);padding-top:8px}.dfoot .drow{color:var(--mute);font-weight:500}
 </style>
 </head>
 <body>
@@ -394,37 +404,27 @@ function header(){
 }
 function drawer(){
   if(!S.drawer) return "";
-  var items = ["foryou","following","ghost"].map(function(t){
-    return '<button class="ditem" data-act="tab" data-tab="' + t + '"><span style="'
-      + (S.view === "feed" && S.tab === t ? "font-weight:700" : "font-weight:500") + '">'
-      + TAB_LABEL[t] + '</span>'
-      + (t === "ghost" ? '<span style="font-size:24px">' + icon("ghost",22) + '</span>'
-        : (S.view === "feed" && S.tab === t ? '<span>' + icon("check",20) + '</span>' : ""))
-      + '</button>';
-  }).join("");
-  var mp = myProf();
-  return '<div class="drawerwrap" data-act="closedrawer"><div class="drawer" data-stop="1">'
-    + '<div style="display:flex;align-items:center;justify-content:space-between">'
-    + '<span class="dtitle">Feeds</span><span style="display:flex;gap:18px;color:var(--mute)">'
-    + '<button data-act="compose" aria-label="New thread" style="width:30px;height:30px;border-radius:50%;'
-    + 'border:2px solid var(--mute);">' + icon("plus",16) + '</button></span></div>'
-    + '<button class="algo" data-act="tab" data-tab="foryou"><span>Your algo</span>'
-    + '<span style="border:2px solid var(--ink);border-radius:7px;padding:2px 6px;font-size:15px">' + icon("menu",18) + '</span></button>'
-    + '<div class="drow2"><button class="dsq' + (S.tab === "liked" ? " sel" : "")
-    + '" data-act="tab" data-tab="liked" aria-label="Liked posts">' + icon("heart",26) + '</button>'
-    + '<button class="dsq' + (S.tab === "saved" ? " sel" : "")
-    + '" data-act="tab" data-tab="saved" aria-label="Saved posts">' + icon("save",26) + '</button></div>'
-    + '<div class="dcard">' + items + '</div>'
-    + '<div class="dcard">'
-    + '<button class="ditem left" data-act="search"><span class="lbl">' + icon("search",20) + 'Search</span></button>'
-    + '<button class="ditem left" data-act="messages"><span class="lbl">' + icon("send",20) + 'Messages</span></button>'
-    + '<button class="ditem left" data-act="activity"><span class="lbl">' + icon("bell",20) + 'Activity</span></button>'
-    + '<button class="ditem left" data-act="myprofile">'
-    + (mp ? avatar(me(), 26) : icon("user",24))
-    + '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'
-    + esc(mp ? userOf(me()) : "Set up profile") + '</span></button>'
-    + '<button class="ditem left" data-act="signout">Sign out</button>'
-    + '</div></div></div>';
+  var mp = myProf() || {};
+  var following = Object.keys(S.follows).filter(amFollowing).length;
+  function row(act, ic, label, on, tab){
+    return '<button class="drow' + (on ? " sel" : "") + '" data-act="' + act + '"'
+      + (tab ? ' data-tab="' + tab + '"' : "") + '>' + icon(ic,22) + '<span>' + label + '</span></button>';
+  }
+  function at(t){ return S.view === "feed" && S.tab === t; }
+  return '<div class="drawerwrap" data-act="closedrawer"><aside class="drawer" data-stop="1" aria-label="Menu">'
+    + '<div class="dtop">' + avatar(me(), 64, mp.name, mp.photo, false)
+    + '<button class="iconbtn" data-act="closedrawer" aria-label="Close menu">' + icon("close",22) + '</button></div>'
+    + '<button class="dwho" data-act="myprofile"><b>' + esc(nameOf(me())) + '</b>'
+    + '<span>@' + esc(userOf(me())) + '</span></button>'
+    + '<div class="dstats"><span><b>' + fmtCount(followers(me())) + '</b> followers</span>'
+    + '<span><b>' + fmtCount(following) + '</b> following</span></div>'
+    + '<nav>' + row("myprofile","user","Profile")
+    + row("tab","save","Saved",at("saved"),"saved")
+    + row("tab","heart","Liked",at("liked"),"liked")
+    + row("messages","send","Messages",S.view === "messages")
+    + row("editprofile","smile","Edit profile") + '</nav>'
+    + '<div class="dfoot">' + row("signout","back","Sign out") + '</div>'
+    + '</aside></div>';
 }
 function bottomNav(){
   if(S.view === "chat") return "";
@@ -448,13 +448,6 @@ function feedView(){
   var posts = feedPosts();
   var mp = myProf();
   var h = "";
-  if(mp && S.tab === "foryou")
-    h += '<button data-act="compose" style="display:flex;align-items:center;gap:12px;width:100%;'
-      + 'border-bottom:1px solid var(--rule);padding:14px 16px;text-align:left">'
-      + avatar(me(), 36)
-      + '<span class="muted" style="flex:1;font-size:15px">What\u2019s new?</span>'
-      + '<span style="border:1px solid var(--rule);border-radius:999px;padding:6px 16px;font-weight:600;'
-      + 'font-size:14px">Post</span></button>';
   if(S.loadError && !posts.length) return h + '<p class="err" style="padding:32px 16px;text-align:center">' + esc(S.loadError) + '</p>';
   if(!S.loaded) return h + '<p class="muted" style="padding:32px 16px;text-align:center">Loading\u2026</p>';
   if(!posts.length){
@@ -859,7 +852,7 @@ function setErr(id, m){ var el = document.getElementById(id); if(el) el.textCont
 document.addEventListener("click", function(e){
   var stop = e.target.closest("[data-stop]");
   var el = e.target.closest("[data-act]");
-  if(stop && el && el.dataset.act === "closedrawer") return;
+  if(stop && el && el.classList.contains("drawerwrap")) return;
   if(!el) return;
   var act = el.dataset.act, uid = el.dataset.uid, id = el.dataset.id;
   if(act === "drawer"){ S.drawer = true; render(); }
@@ -900,7 +893,7 @@ document.addEventListener("click", function(e){
   else if(act === "post") submitPost();
   else if(act === "sendreply") submitReply();
   else if(act === "sendmsg") submitMsg();
-  else if(act === "editprofile"){ S.profMenu = false; S.editing = true; render(); }
+  else if(act === "editprofile"){ S.profMenu = false; S.drawer = false; S.editing = true; render(); }
   else if(act === "closeedit"){ S.editing = false; render(); }
   else if(act === "saveprofile") saveProfile();
   else if(act === "signout") signOut(auth);

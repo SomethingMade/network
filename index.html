@@ -862,6 +862,53 @@ window.addEventListener("popstate", function(){
   restoring = false;
 });
 window.addEventListener("scroll", function(){ if(last) last.y = window.scrollY; }, { passive:true });
+// reuse loaded photos and videos instead of creating them again
+var media = new Map(), scrollPos = {}, shownKey = "", saveTimer = 0;
+function keepMedia(){
+  appEl.querySelectorAll("img[src],video[src]").forEach(function(el){
+    var k = el.tagName + el.getAttribute("src");
+    if(k.indexOf("blob:") >= 0) return;
+    var list = media.get(k) || [];
+    if(list.indexOf(el) < 0 && list.length < 30) list.push(el);
+    media.delete(k); media.set(k, list);
+  });
+  while(media.size > 150) media.delete(media.keys().next().value);
+}
+function reuseMedia(){
+  appEl.querySelectorAll("img[src],video[src]").forEach(function(el){
+    var list = media.get(el.tagName + el.getAttribute("src")) || [];
+    var old = list.find(function(n){ return !n.isConnected; });
+    if(!old) return;
+    ["class","alt","style"].forEach(function(a){
+      if(el.hasAttribute(a)) old.setAttribute(a, el.getAttribute(a)); else old.removeAttribute(a); });
+    el.replaceWith(old);
+  });
+}
+// keep the last feed on this device so the app opens with content
+function saveCache(){
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(function(){
+    if(!S.user || !S.loaded) return;
+    var people = {}, posts = {};
+    Object.keys(S.profiles).forEach(function(u){
+      var p = S.profiles[u], o = people[u] = {};
+      ["name","username","photo","bio","paidVerifiedAt","isBusinessAccount"].forEach(function(k){ if(p[k]) o[k] = p[k]; });
+    });
+    allPosts().slice(0, 100).forEach(function(p){ posts[p.id] = p; });
+    try { localStorage.setItem("threads:" + me(), JSON.stringify({ profiles:people, posts:posts, follows:S.follows })); } catch(e){}
+  }, 800);
+}
+function loadCache(){
+  try {
+    var c = JSON.parse(localStorage.getItem("threads:" + me()));
+    if(c && c.profiles){ S.profiles = c.profiles; S.posts = c.posts || {}; S.follows = c.follows || {}; S.loaded = true; }
+  } catch(e){}
+}
+function clearCache(){
+  clearTimeout(saveTimer); media.clear();
+  try { Object.keys(localStorage).forEach(function(k){ if(k.indexOf("threads:") === 0) localStorage.removeItem(k); }); } catch(e){}
+}
+window.addEventListener("scroll", function(){ if(shownKey) scrollPos[shownKey] = window.scrollY; }, { passive:true });
 function fieldScope(el){
   if(el.closest("#composer")) return "compose";
   if(el.closest("#profileForm")) return "profile";
@@ -874,7 +921,12 @@ function render(){
     kept[k] = el;
     if(el === document.activeElement) focus = { k:k, a:el.selectionStart, b:el.selectionEnd };
   });
+  keepMedia();
   draw();
+  reuseMedia();
+  var key = S.view === "feed" ? S.tab : "";
+  if(key && key !== shownKey) window.scrollTo(0, scrollPos[key] || 0);
+  shownKey = key;
   syncHistory();
   appEl.querySelectorAll("input[id],textarea[id],#photoPreview").forEach(function(el){
     var k = fieldScope(el) + ":" + el.id, old = kept[k];
@@ -1141,19 +1193,20 @@ onAuthStateChanged(auth, function(user){
     composer:false, editing:false, ghost:false, friends:false, busy:false, menuFor:null,
     profMenu:false, loaded:false });
   appEl.innerHTML = "";
-  if(!user){ S.loaded = false; render(); return; }
+  if(!user){ S.loaded = false; scrollPos = {}; clearCache(); render(); return; }
+  loadCache();
   subs.push(onValue(ref(db, "users"), function(snap){
     var all = snap.val() || {};
     Object.keys(all).forEach(function(u){ all[u] = all[u] || {}; all[u].photo = all[u].photoURL || ""; });
-    S.profiles = all; S.loaded = true;
+    S.profiles = all; saveCache(); S.loaded = true;
     render();
   }, failed("profiles")));
   subs.push(onValue(ref(db, "microblog/posts"), function(snap){
-    S.posts = snap.val() || {};
+    S.posts = snap.val() || {}; saveCache();
     render();
   }, failed("posts")));
   subs.push(onValue(ref(db, "followers"), function(snap){
-    S.follows = snap.val() || {};
+    S.follows = snap.val() || {}; saveCache();
     render();
   }, failed("follows")));
   subs.push(onValue(ref(db, "microblog/inbox/" + user.uid), function(snap){

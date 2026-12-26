@@ -208,6 +208,17 @@ main.wrap{touch-action:pan-y;min-height:80vh}main.wrap .sugg{touch-action:pan-x 
 .rpill textarea{flex:1;min-width:0;border:0;background:none;color:var(--ink);resize:none;font:inherit;outline:0}
 .rchip{font-size:13px;padding:0 14px 6px;color:var(--mute)}
 :where(input:not([type=checkbox],[type=radio]),textarea){background-color:transparent;color:inherit}
+.viewer .vtrack{height:calc(100% - 144px);margin-top:68px}
+.viewer .vmore{left:auto;right:12px}.viewer .vcount{left:0;right:0;text-align:center;pointer-events:none}
+.vbar{position:absolute;left:0;right:0;bottom:calc(20px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;gap:34px}
+.vbar button{display:flex;align-items:center;gap:7px;color:white;font-weight:600;min-height:40px}.vbar i{display:flex;font-style:normal}
+.vmenu{position:absolute;right:12px;top:calc(60px + env(safe-area-inset-top,0px));background:#222;border-radius:14px;min-width:170px}
+.vmenu:not([hidden]){display:grid}.vmenu button{color:white;text-align:left;padding:13px 16px}
+.post .ptext{font-weight:700}
+.post.treply .ptext{font-weight:400}
+.ptext .tag{color:#4d7cff}
+.tagbox{position:fixed;left:12px;right:12px;top:calc(64px + env(safe-area-inset-top,0px));max-width:576px;margin:auto;z-index:60;background:var(--soft);color:var(--ink);border-radius:14px;max-height:240px;overflow-y:auto}
+.tagbox button{display:block;width:100%;text-align:left;padding:11px 16px}
 </style>
 </head>
 <body>
@@ -372,9 +383,20 @@ function mediaStrip(p){
   }).join("") + '</div>';
 }
 var viewerEl = null;
+function paintViewerBar(){
+  var bar = viewerEl && viewerEl.querySelector(".vbar"); if(!bar) return;
+  var id = S.viewer.slice(0, S.viewer.lastIndexOf(":")), p = S.posts[id] || {};
+  function b(act, label, ic, x){ return '<button data-act="' + act + '" data-id="' + esc(id) + '" aria-label="' + label + '">' + ic + '<span>' + (countOf(x) || "") + '</span></button>'; }
+  var liked = !!(p.likes && p.likes[me()]), reposted = !!(p.reposts && p.reposts[me()]);
+  bar.innerHTML = b("like", "Like", '<i class="' + (liked ? "on" : "") + '">' + icon("heart",24,liked) + '</i>', p.likes)
+    + b("vreply", "Reply", icon("reply",24), p.replies)
+    + b("repost", "Repost", '<i class="' + (reposted ? "green" : "") + '">' + icon("repost",24) + '</i>', p.reposts)
+    + b("share", "Share", icon("send",24), p.shares);
+}
 function syncViewer(){
   if(viewerEl && viewerEl.dataset.key !== S.viewer){ viewerEl.remove(); viewerEl = null; }
-  if(!S.viewer || viewerEl) return;
+  if(!S.viewer) return;
+  if(viewerEl){ paintViewerBar(); return; }
   var cutAt = S.viewer.lastIndexOf(":"), p = S.posts[S.viewer.slice(0, cutAt)], start = +S.viewer.slice(cutAt + 1) || 0;
   var list = p ? listOf(p) : [];
   if(!list.length){ S.viewer = null; return; }
@@ -386,8 +408,12 @@ function syncViewer(){
         : '<img src="' + esc(m.url) + '" alt="">') + '</div>';
     }).join("") + '</div>'
     + '<button class="vclose" data-act="closeviewer" aria-label="Close">' + icon("close",24) + '</button>'
-    + (list.length > 1 ? '<span class="vcount">' + (start + 1) + " / " + list.length + '</span>' : "");
+    + (list.length > 1 ? '<span class="vcount">' + (start + 1) + " / " + list.length + '</span>' : "")
+    + '<button class="vclose vmore" data-act="vmore" aria-label="More options">' + icon("dots",24) + '</button>'
+    + '<div class="vmenu" hidden><button data-act="vreply" data-id="' + esc(S.viewer.slice(0, cutAt)) + '">View post</button><button data-act="vopen">Open original</button></div>'
+    + '<div class="vbar"></div>';
   document.body.appendChild(el);
+  paintViewerBar();
   var track = el.firstChild;
   track.scrollLeft = start * track.clientWidth;
   track.addEventListener("scroll", function(){
@@ -495,7 +521,7 @@ function postCard(p){
     + '<button data-act="menu" data-id="' + esc(p.id) + '" aria-label="Post options" '
     + 'style="padding:4px;color:var(--mute);">' + icon("dots",18) + '</button>' + menu + '</span></div>'
     + (p.text ? '<button class="ptext" data-act="thread" data-id="' + esc(p.id) + '">'
-        + esc(p.text) + '</button>' : "")
+        + rich(p.text) + '</button>' : "")
     + (p.feeling ? '<div class="muted" style="font-size:14px;margin-top:2px">feeling '
         + esc(p.feeling) + '</div>' : "")
     + (p.location ? '<div class="muted" style="font-size:14px">' + icon("pin",14) + ' '
@@ -751,7 +777,7 @@ function threadView(){
   var h = '<article class="post tv"><div class="thead">' + avatar(p.uid, 46, p.name, p.photo, false) + who(p.uid, p.name)
     + '<span class="ptime">' + fmtTime(p.at) + '</span>'
     + (p.uid !== me() ? '<button class="tfollow' + (amFollowing(p.uid) ? " ing" : "") + '" data-act="follow" data-uid="' + esc(p.uid) + '">' + (amFollowing(p.uid) ? "Following" : "Follow") + '</button>' : "")
-    + '</div>' + (p.text ? '<div class="ptext">' + esc(p.text) + '</div>' : "") + song + mediaStrip(p) + actionRow(p.id, "", p) + '</article>'
+    + '</div>' + (p.text ? '<div class="ptext">' + rich(p.text) + '</div>' : "") + song + mediaStrip(p) + actionRow(p.id, "", p) + '</article>'
     + '<div class="tsort"><button data-act="rsort">' + (S.replySort === "new" ? "Newest" : "Top") + ' \u25BE</button><button class="muted" data-act="tact">View activity \u203A</button></div>';
   if(S.showAct){
     var ids = Object.keys(Object.assign({}, p.likes, p.reposts));
@@ -761,7 +787,7 @@ function threadView(){
   h += replies.map(function(r){
     return '<article class="post treply">' + avatar(r.uid, 40, r.name, r.photo, false) + '<div style="flex:1;min-width:0"><div class="phead">'
       + who(r.uid, r.name) + '<span class="ptime">' + fmtTime(r.at) + '</span></div>'
-      + (r.text ? '<div class="ptext">' + esc(r.text) + '</div>' : "") + songRow(r.music)
+      + (r.text ? '<div class="ptext">' + rich(r.text) + '</div>' : "") + songRow(r.music)
       + (r.media ? mediaOfReply(r.media) : "") + actionRow(p.id, r.id, r) + '</div></article>';
   }).join("");
   var f = S.replyFile;
@@ -851,8 +877,8 @@ function profileView(){
       + '<button class="greybtn" data-act="chat" data-uid="' + esc(uid) + '">Message</button>';
   h += '</div></div>';
   var sugg = Object.keys(S.profiles).filter(function(u){
-    return u !== uid && u !== me() && !amFollowing(u) && !S.dismissed[u];
-  }).sort(function(a,b){ return followers(b) - followers(a); }).slice(0, 10);
+    return u !== uid && u !== me() && (!amFollowing(u) || (S.kept || {})[u]) && !S.dismissed[u];
+  }).sort(function(a,b){ return (followers(b) - amFollowing(b)) - (followers(a) - amFollowing(a)); }).slice(0, 10);
   if(sugg.length){
     h += '<h2 class="muted" style="font-size:15px;font-weight:400;margin:0 16px 12px">Suggested for you</h2>'
       + '<div class="sugg">' + sugg.map(function(u){
@@ -898,7 +924,7 @@ function profileView(){
         + '<div class="pbody"><div class="phead"><span class="uname">' + esc(userOf(uid))
         + '</span>' + badge(uid) + '<span class="ptime">' + fmtTime(r.at) + '</span></div>'
         + '<button class="ptext" data-act="thread" data-id="' + esc(r.postId) + '">'
-        + esc(r.text) + '</button></div></div></article>';
+        + rich(r.text) + '</button></div></div></article>';
     }).join("");
   }
   var list = S.profileTab === "reposts"
@@ -952,6 +978,46 @@ function checkNotes(){
     try { new Notification("New activity", { body:msg }); } catch(e){}
   }
 }
+// Tagging: @username becomes a link, and typing @ suggests people.
+function uidByName(name){
+  return Object.keys(S.profiles).find(function(u){ return userOf(u).toLowerCase() === name; });
+}
+function rich(text){
+  return esc(text).replace(/(^|[^a-z0-9_.])@([a-z0-9_.]*[a-z0-9_])/gi, function(all, before, name){
+    var uid = uidByName(name.toLowerCase());
+    return uid ? before + '<span class="tag" role="link" tabindex="0" data-act="profile" data-uid="' + esc(uid) + '">@' + name + '</span>' : all;
+  });
+}
+var tagBox = document.createElement("div"), tagField = null;
+tagBox.className = "tagbox"; tagBox.hidden = true;
+document.body.appendChild(tagBox);
+function typedTag(el){ return el.value.slice(0, el.selectionStart).match(/(^|\s)@([a-z0-9_.]*)$/i); }
+function suggestTags(el){
+  var m = typedTag(el), q = m ? m[2].toLowerCase() : "";
+  var ids = m ? Object.keys(S.profiles).filter(function(u){
+    return u !== me() && (userOf(u) + " " + nameOf(u)).toLowerCase().indexOf(q) >= 0;
+  }).sort(function(a,b){ return amFollowing(b) - amFollowing(a); }).slice(0, 5) : [];
+  tagField = el; tagBox.hidden = !ids.length;
+  tagBox.innerHTML = ids.map(function(u){
+    return '<button type="button" data-name="' + esc(userOf(u)) + '"><b>@' + esc(userOf(u)) + '</b> <span class="muted">' + esc(nameOf(u)) + '</span></button>';
+  }).join("");
+}
+document.addEventListener("input", function(e){
+  if(/^(postText|extraText|replyText)$/.test(e.target.id)) suggestTags(e.target);
+});
+tagBox.addEventListener("pointerdown", function(e){ e.preventDefault(); }); // keep the keyboard open
+tagBox.addEventListener("click", function(e){
+  e.stopPropagation();
+  var b = e.target.closest("[data-name]"), el = tagField && document.getElementById(tagField.id);
+  var m = b && el && typedTag(el); if(!m) return;
+  var end = el.selectionStart, start = end - m[2].length - 1, ins = "@" + b.dataset.name + " ";
+  el.value = el.value.slice(0, start) + ins + el.value.slice(end);
+  el.focus(); el.setSelectionRange(start + ins.length, start + ins.length);
+  tagBox.hidden = true;
+});
+document.addEventListener("focusout", function(){
+  setTimeout(function(){ if(!/^(postText|extraText|replyText)$/.test((document.activeElement || {}).id)) tagBox.hidden = true; }, 200);
+});
 function activityView(){
   var items = [];
   allPosts().forEach(function(p){
@@ -1381,13 +1447,24 @@ function toggleChild(postId, kind){
   if(p[kind] && p[kind][me()]) remove(ref(db, path));
   else set(ref(db, path), true);
 }
+function setFollowLocal(uid, on){
+  var list = Object.assign({}, S.follows[uid]);
+  if(on) list[me()] = true; else delete list[me()];
+  S.follows[uid] = list;
+}
 function toggleFollow(uid){
   if(uid === me()) return;
   var path = "followers/" + uid + "/" + me();
   var on = !amFollowing(uid);
-  (on ? set(ref(db, path), true) : remove(ref(db, path))).catch(function(){ toast("Couldn\u2019t update follow. Try again."); });
-  resetRank();
+  S.kept = S.kept || {}; S.kept[uid] = true; // keep the suggestion card so it can show "Following"
+  setFollowLocal(uid, on); // update buttons and counts straight away
+  resetRank(); render();
   toast((on ? "Following @" : "Unfollowed @") + userOf(uid));
+  (on ? set(ref(db, path), true) : remove(ref(db, path))).then(saveCache).catch(function(err){
+    console.error("follow", err);
+    setFollowLocal(uid, !on); saveCache(); render();
+    toast("Follow not saved: " + (err.code || err.message));
+  });
 }
 function val(id){ var el = document.getElementById(id); return el ? el.value : ""; }
 function setErr(id, m){ var el = document.getElementById(id); if(el) el.textContent = m; }
@@ -1448,6 +1525,7 @@ document.addEventListener("click", function(e){
     if(box){ if(to) box.value = "@" + userOf(to.uid, to.name) + " "; box.focus(); }
   }
   else if(act === "share"){
+    set(ref(db, "microblog/posts/" + id + "/shares/" + me()), true).catch(function(){});
     var sp = S.posts[id] || {}, st = (el.dataset.rid ? ((sp.replies || {})[el.dataset.rid] || {}).text : sp.text) || "";
     if(navigator.share) navigator.share({ text:st, url:location.href }).catch(function(){});
     else if(navigator.clipboard) navigator.clipboard.writeText(st).then(function(){ toast("Copied"); });
@@ -1462,6 +1540,15 @@ document.addEventListener("click", function(e){
     var ta = document.getElementById("postText");
     if(ta){ ta.value = (ta.value + el.dataset.text).slice(0, 500); ta.focus(); } }
   else if(act === "view"){ stopSong(); S.viewer = id + ":" + el.dataset.i; render(); }
+  else if(act === "vmore"){ var vm = viewerEl.querySelector(".vmenu"); vm.hidden = !vm.hidden; }
+  else if(act === "vopen"){
+    var t = viewerEl.querySelector(".vtrack"), media = t.children[Math.round(t.scrollLeft / (t.clientWidth || 1))].firstChild;
+    viewerEl.querySelector(".vmenu").hidden = true; window.open(media.src, "_blank", "noopener");
+  }
+  else if(act === "vreply"){
+    S.viewer = null; S.threadId = id; S.replyFile = null; S.music = null; S.showAct = false; go("thread");
+    var rb = document.getElementById("replyText"); if(rb) rb.focus();
+  }
   else if(act === "closeviewer"){ S.viewer = null; render(); }
   else if(act === "dropfile"){ var gone = S.files.splice(+el.dataset.i, 1)[0]; if(gone) URL.revokeObjectURL(gone.url); render(); }
   else if(act === "music"){ stopSong(); S.picker = true; loadSongs(""); }

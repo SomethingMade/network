@@ -219,6 +219,33 @@ main.wrap{touch-action:pan-y;min-height:80vh}main.wrap .sugg{touch-action:pan-x 
 .ptext .tag{color:#4d7cff}
 .tagbox{position:fixed;left:12px;right:12px;top:calc(64px + env(safe-area-inset-top,0px));max-width:576px;margin:auto;z-index:60;background:var(--soft);color:var(--ink);border-radius:14px;max-height:240px;overflow-y:auto}
 .tagbox button{display:block;width:100%;text-align:left;padding:11px 16px}
+.vslide{position:relative}.vslide video{max-height:calc(100% - 56px)}
+.vwrap{position:relative}.vwrap video{display:block;width:100%;border-radius:14px}
+.vc{position:absolute;left:8px;right:8px;bottom:6px;display:flex;align-items:center;gap:8px;padding:2px 10px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;font-variant-numeric:tabular-nums}
+.vc button{color:#fff;min-width:32px;height:36px}
+.vc .seek{flex:1;min-width:0;height:28px;margin:0;-webkit-appearance:none;appearance:none;background:transparent;touch-action:none;--p:0%}
+.seek::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(90deg,#8ca2ff var(--p),rgba(255,255,255,.3) var(--p))}
+.seek::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff;margin-top:-5px}
+.seek::-moz-range-track{height:4px;background:rgba(255,255,255,.3)}.seek::-moz-range-progress{height:4px;background:#8ca2ff}
+.seek::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:#fff}
+
+.pf-cover{height:116px;background:#1745ff;margin:0 12px;border-radius:20px;position:relative;overflow:hidden}
+.pf-cover svg{position:absolute;right:-18px;top:-30px;width:200px;height:200px;fill:#fff;opacity:.18;transform:rotate(-8deg)}
+.pf{padding:0 16px 18px}
+.pf-row{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:-40px;margin-bottom:12px;position:relative}
+.pf-row .avatar{border:4px solid var(--bg);display:flex;align-items:center;justify-content:center}
+.pf-btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.pf-btn{border:1px solid var(--rule);border-radius:999px;padding:8px 14px;font-weight:600;font-size:14px}
+.pf-btn.main{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.pf .pname{font-size:24px}
+.pf .puser{color:var(--mute);font-size:15px;margin-top:2px}
+.pf-stats{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:14px;color:var(--mute);font-size:14px}
+.pf-stats b{color:var(--ink);font-size:16px}
+.ptab{position:relative}
+.ptab.sel{border-bottom:0}
+.ptab.sel::after{content:"";position:absolute;left:30%;right:30%;bottom:0;height:3px;border-radius:3px;background:var(--accent)}
+.mgrid{padding:4px 12px;gap:4px}
+.mgrid img,.mgrid video{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block}
 </style>
 </head>
 <body>
@@ -404,7 +431,7 @@ function syncViewer(){
   el.className = "viewer"; el.dataset.key = S.viewer;
   el.innerHTML = '<div class="vtrack">' + list.map(function(m){
       return '<div class="vslide">' + (m.type === "video"
-        ? '<video src="' + esc(m.url) + '" controls playsinline></video>'
+        ? '<video src="' + esc(m.url) + '" playsinline preload="metadata"></video>' + videoBar()
         : '<img src="' + esc(m.url) + '" alt="">') + '</div>';
     }).join("") + '</div>'
     + '<button class="vclose" data-act="closeviewer" aria-label="Close">' + icon("close",24) + '</button>'
@@ -800,8 +827,45 @@ function threadView(){
     + '<button data-act="rbig" aria-label="Expand">' + icon("expand",20) + '</button>'
     + '<button data-act="sendreply" aria-label="Send">' + icon("send",22) + '</button></div></div>';
 }
+// Custom video controls and seek bar.
+function videoBar(){
+  return '<div class="vc"><button type="button" data-vc="play" aria-label="Play or pause">\u25B6</button><span class="vt">0:00</span>'
+    + '<input type="range" class="seek" min="0" max="1000" value="0" aria-label="Seek">'
+    + '<span class="vd">0:00</span><button type="button" data-vc="mute" aria-label="Mute or unmute">\uD83D\uDD0A</button></div>';
+}
+function clock(t){ t = isFinite(t) ? Math.floor(t) : 0; return Math.floor(t / 60) + ":" + ("0" + t % 60).slice(-2); }
+function paintVideo(v){
+  var bar = v.parentNode && v.parentNode.querySelector(".vc"); if(!bar) return;
+  var part = v.duration ? v.currentTime / v.duration : 0, seek = bar.querySelector(".seek");
+  seek.value = part * 1000; seek.style.setProperty("--p", part * 100 + "%");
+  bar.querySelector(".vt").textContent = clock(v.currentTime);
+  bar.querySelector(".vd").textContent = clock(v.duration);
+  bar.querySelector('[data-vc="play"]').textContent = v.paused ? "\u25B6" : "\u275A\u275A";
+  bar.querySelector('[data-vc="mute"]').textContent = v.muted ? "\uD83D\uDD07" : "\uD83D\uDD0A";
+}
+["timeupdate","play","pause","volumechange","loadedmetadata"].forEach(function(type){
+  document.addEventListener(type, function(e){ if(e.target.tagName === "VIDEO") paintVideo(e.target); }, true);
+});
+function toggleVideo(v){
+  if(v.paused){ delete v.dataset.stopped; v.play().catch(function(){}); }
+  else { v.dataset.stopped = "1"; v.pause(); }
+}
+document.addEventListener("click", function(e){
+  var b = e.target.closest("[data-vc]");
+  if(b){
+    e.stopPropagation();
+    var v = b.closest(".vc").parentNode.querySelector("video");
+    if(b.dataset.vc === "play") toggleVideo(v);
+    else { v.muted = !v.muted; if(v.closest(".post")){ soundOn = !v.muted; paintSound(); } }
+  } else if(e.target.tagName === "VIDEO" && e.target.parentNode.querySelector(".vc")) toggleVideo(e.target);
+}, true);
+document.addEventListener("input", function(e){
+  if(!e.target.classList.contains("seek")) return;
+  var v = e.target.closest(".vc").parentNode.querySelector("video");
+  if(v.duration){ v.currentTime = e.target.value / 1000 * v.duration; paintVideo(v); }
+});
 function mediaOfReply(m){
-  return m.type === "video" ? '<video src="' + esc(m.url) + '" controls playsinline style="max-width:100%;border-radius:14px"></video>'
+  return m.type === "video" ? '<div class="vwrap"><video src="' + esc(m.url) + '" playsinline preload="metadata"></video>' + videoBar() + '</div>'
     : '<img src="' + esc(m.url) + '" alt="" style="max-width:100%;max-height:320px;border-radius:14px">';
 }
 function personRow(uid){
@@ -854,28 +918,25 @@ function profileView(){
   var bio = p.bio || "";
   var bioLong = bio.length > 160 || bio.split("\n").length > 4;
   var views = countOf(S.views[uid]);
-  var h = '<div class="prof"><div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px">'
-    + '<div style="min-width:0;padding-top:4px"><div class="pname">' + esc(p.name || "") + ' ' + badge(uid,22) + '</div>'
-    + '<div class="puser">' + esc(p.username || "") + '</div></div>'
-    + avatar(uid, 86, p.name, p.photo, false) + '</div>';
+  var mark = '<svg viewBox="80 80 360 360" aria-hidden="true"><path d="M130 110C195 93 257 112 299 151C325 176 340 211 341 246L293 202C270 179 242 158 211 155C192 153 174 155 158 161C174 176 187 188 196 198C173 214 153 237 148 267C141 313 172 354 214 365C248 374 280 363 310 348L391 313L428 350L337 353C320 354 309 366 308 383C308 396 312 407 320 420L257 420C195 420 139 388 116 331C91 270 111 209 159 171Z"/></svg>';
+  var btns = isMe
+    ? '<button class="pf-btn" data-act="editprofile">Edit profile</button>'
+      + '<button class="pf-btn main" data-act="compose">New thread</button>'
+    : '<button class="pf-btn" data-act="chat" data-uid="' + esc(uid) + '">Message</button>'
+      + '<button class="pf-btn' + (amFollowing(uid) ? '' : ' main') + '" data-act="follow" data-uid="' + esc(uid) + '">'
+      + (amFollowing(uid) ? 'Following' : 'Follow') + '</button>';
+  var h = '<div class="pf-cover">' + mark + '</div><div class="pf">'
+    + '<div class="pf-row">' + avatar(uid, 92, p.name, p.photo, false) + '<div class="pf-btns">' + btns + '</div></div>'
+    + '<div class="pname">' + esc(p.name || "") + ' ' + badge(uid,20) + '</div>'
+    + '<div class="puser">@' + esc(String(p.username || "").replace(/^@/, "")) + '</div>';
   if(bio){
     var shown = (bioLong && !S.bioOpen) ? bio.slice(0, 160) : bio;
     h += '<div class="pbio">' + esc(shown)
       + (bioLong ? ' <button class="muted" data-act="bio">' + (S.bioOpen ? "less" : "\u2026 more") + '</button>' : "")
       + '</div>';
   }
-  h += '<p class="pstats">' + countLink(uid, "followers", followers(uid)) + ' &nbsp;\u00b7&nbsp; ' + countLink(uid, "following", followingList(uid).length) + ' &nbsp;\u00b7&nbsp; '
-    + fmtCount(views) + ' recent views</p><div class="pbtns">';
-  if(isMe)
-    h += '<button class="greybtn" data-act="editprofile">Edit profile</button>'
-      + '<button class="greybtn" data-act="compose">New thread</button>';
-  else
-    h += '<button data-act="follow" data-uid="' + esc(uid) + '" style="flex:1;border-radius:12px;'
-      + 'padding:10px;font-weight:600;font-size:15px;'
-      + (amFollowing(uid) ? "background:var(--soft)" : "background:var(--ink);color:var(--bg)") + '">'
-      + (amFollowing(uid) ? "Following" : "Follow") + '</button>'
-      + '<button class="greybtn" data-act="chat" data-uid="' + esc(uid) + '">Message</button>';
-  h += '</div></div>';
+  h += '<div class="pf-stats">' + countLink(uid, "followers", followers(uid)) + countLink(uid, "following", followingList(uid).length)
+    + '<span><b>' + fmtCount(views) + '</b> recent views</span></div></div>';
   var sugg = Object.keys(S.profiles).filter(function(u){
     return u !== uid && u !== me() && (!amFollowing(u) || (S.kept || {})[u]) && !S.dismissed[u];
   }).sort(function(a,b){ return (followers(b) - amFollowing(b)) - (followers(a) - amFollowing(a)); }).slice(0, 10);
@@ -1357,7 +1418,8 @@ function runAuto(){
   if(!url) autoAudio.pause();
   autoEl = video || (url ? el : null);
   soundBtn.hidden = !autoEl || S.view === "thread";
-  if(video){ video.loop = true; video.playsInline = true; if(video.paused) playAuto(video); }
+  appEl.querySelectorAll(".post video").forEach(paintVideo);
+  if(video){ video.loop = true; video.playsInline = true; if(video.paused && !video.dataset.stopped) playAuto(video); }
   else if(url){
     if(autoAudio.getAttribute("src") !== url) autoAudio.src = url;
     if(autoAudio.paused) playAuto(autoAudio);

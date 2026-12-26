@@ -4,6 +4,28 @@
       ".read": "$node.beginsWith('lmis_') && auth != null",
       ".write": "$node.beginsWith('lmis_') && auth != null"
     },
+    
+  "events": {
+    "$id": {
+      ".read": "auth != null && (data.child('ownerUid').val() === auth.uid || data.child('invitees').child(auth.uid).val() === true)",
+      ".write": "auth != null && (data.exists() ? data.child('ownerUid').val() === auth.uid : newData.child('ownerUid').val() === auth.uid)"
+    }
+  },
+  "userEvents": {
+    "$uid": {
+      ".read": "auth != null && auth.uid === $uid",
+      "$id": {
+        ".write": "auth != null && (auth.uid === $uid || root.child('events').child($id).child('ownerUid').val() === auth.uid)"
+      }
+    }
+  },
+    "devices": {
+    "$uid": {
+      ".read": "auth != null && auth.uid === $uid",
+      ".write": "auth != null && auth.uid === $uid"
+    }
+    },
+
     "blocks": {
       "$uid": {
         "$target": {
@@ -1135,6 +1157,26 @@
         "uid"
       ],
       ".read": "auth != null && (auth.token.admin === true || (query.orderByChild === 'uid' && query.equalTo === auth.uid))"
+    },
+    "microblog": {
+      "posts": {
+        ".read": "auth != null",
+        "$post": {
+          ".write": "(!data.exists() && auth != null && newData.child('uid').val() === auth.uid) || (auth != null && data.child('uid').val() === auth.uid && !newData.exists())",
+          ".validate": "newData.hasChildren(['uid','name','text','at']) && newData.child('text').isString() && newData.child('text').val().length <= 280",
+          "likes": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid"
+            }
+          },
+          "replies": {
+            "$reply": {
+              ".write": "!data.exists() && root.child('microblog/posts/'+$post).exists() && auth != null && newData.child('uid').val() === auth.uid",
+              ".validate": "newData.hasChildren(['uid','name','text','at']) && newData.child('text').isString() && newData.child('text').val().length <= 280"
+            }
+          }
+        }
+      }
     }
   }
 }

@@ -849,7 +849,7 @@ function toggleChild(postId, kind){
 }
 function toggleFollow(uid){
   if(uid === me()) return;
-  var path = "microblog/follows/" + uid + "/" + me();
+  var path = "followers/" + uid + "/" + me();
   if(amFollowing(uid)){ remove(ref(db, path)); toast("Unfollowed @" + userOf(uid)); }
   else { set(ref(db, path), true); toast("Following @" + userOf(uid)); }
 }
@@ -1009,23 +1009,25 @@ function saveProfile(){
   var username = val("pfUser").trim().toLowerCase().split(" ").join("").replace(/^@/, "");
   var bio = val("pfBio").trim();
   if(!name){ setErr("pfErr", "Add your name."); return; }
-  if(!/^[a-z0-9_.]{3,30}$/.test(username)){
-    setErr("pfErr", "Usernames use 3-30 letters, numbers, dots, or underscores."); return; }
-  var taken = Object.keys(S.profiles).some(function(u){
-    return u !== me() && (S.profiles[u] || {}).username === username; });
-  if(taken){ setErr("pfErr", "That username is taken."); return; }
+  var old = (myProf() || {}).username || "";
+  if(username !== old && !/^[a-z0-9_]{3,30}$/.test(username)){
+    setErr("pfErr", "Usernames use 3-30 letters, numbers, or underscores."); return; }
   var fileEl = document.getElementById("avatarFile");
   var file = fileEl && fileEl.files[0];
   var finish = function(photo){
-    var data = { name:name, username:username, bio:bio, updatedAt:Date.now() };
-    if(photo) data.photo = photo;
-    update(ref(db, "microblog/profiles/" + me()), data).then(function(){
+    var data = { name:name, username:username, bio:bio || null };
+    if(photo) data.photoURL = photo;
+    if(!(myProf() || {}).createdAt) data.createdAt = Date.now();
+    var claim = username === old ? Promise.resolve()
+      : set(ref(db, "usernames/" + username), me()).catch(function(){ throw new Error("That username is taken."); });
+    claim.then(function(){ return update(ref(db, "users/" + me()), data); }).then(function(){
+      if(old && old !== username) remove(ref(db, "usernames/" + old)).catch(function(){});
       S.editing = false; toast("Profile saved"); render();
     }).catch(function(err){ setErr("pfErr", err.message); });
   };
   if(file){
-    var path = "microblog/" + me() + "/profile_" + Date.now() + ".jpg";
-    uploadBytes(sref(storage, path), file).then(function(snap){
+    var path = "profile_photos/" + me() + "/" + Date.now() + ".jpg";
+    uploadBytes(sref(storage, path), file, { contentType:file.type }).then(function(snap){
       return getDownloadURL(snap.ref);
     }).then(finish).catch(function(err){ setErr("pfErr", err.message); });
   } else finish(null);
@@ -1053,15 +1055,17 @@ onAuthStateChanged(auth, function(user){
     profMenu:false, loaded:false });
   appEl.innerHTML = "";
   if(!user){ S.loaded = false; render(); return; }
-  subs.push(onValue(ref(db, "microblog/profiles"), function(snap){
-    S.profiles = snap.val() || {}; S.loaded = true;
+  subs.push(onValue(ref(db, "users"), function(snap){
+    var all = snap.val() || {};
+    Object.keys(all).forEach(function(u){ all[u] = all[u] || {}; all[u].photo = all[u].photoURL || ""; });
+    S.profiles = all; S.loaded = true;
     render();
   }, failed("profiles")));
   subs.push(onValue(ref(db, "microblog/posts"), function(snap){
     S.posts = snap.val() || {};
     render();
   }, failed("posts")));
-  subs.push(onValue(ref(db, "microblog/follows"), function(snap){
+  subs.push(onValue(ref(db, "followers"), function(snap){
     S.follows = snap.val() || {};
     render();
   }, failed("follows")));

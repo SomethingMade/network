@@ -1516,44 +1516,63 @@ function submitAuth(){
   var fn = S.authMode === "in" ? signInWithEmailAndPassword : createUserWithEmailAndPassword;
   fn(auth, email, pass).catch(function(err){ setErr("authErr", err.message); });
 }
+// Background posting: the composer closes at once and uploads carry on.
+var jobs = [];
+var jobBar = document.createElement("div");
+jobBar.style.cssText = "position:fixed;left:12px;right:12px;top:calc(64px + env(safe-area-inset-top,0px));max-width:576px;margin:auto;z-index:45";
+document.body.appendChild(jobBar);
+function paintJobs(){
+  jobBar.innerHTML = jobs.map(function(j, i){
+    var done = j.urls.filter(Boolean).length;
+    return '<div role="status" style="display:flex;gap:12px;align-items:center;background:var(--soft);color:var(--ink);border-radius:14px;padding:10px 14px;margin-bottom:6px;font-size:14px">'
+      + '<span style="flex:1">' + (j.error ? "Post didn\u2019t upload" : "Posting\u2026" + (j.files.length ? " " + done + " of " + j.files.length + " files" : "")) + '</span>'
+      + (j.error ? '<button data-job="retry" data-i="' + i + '"><b>Retry</b></button><button data-job="drop" data-i="' + i + '">Discard</button>' : "") + '</div>';
+  }).join("");
+}
+jobBar.addEventListener("click", function(e){
+  var b = e.target.closest("[data-job]"); if(!b) return;
+  var j = jobs[b.dataset.i];
+  if(b.dataset.job === "retry") runJob(j); else jobs.splice(b.dataset.i, 1);
+  paintJobs();
+});
+function dropJob(j){ var i = jobs.indexOf(j); if(i >= 0) jobs.splice(i, 1); paintJobs(); }
+function runJob(j){
+  j.error = false; paintJobs();
+  Promise.allSettled(j.files.map(function(file, i){
+    if(j.urls[i]) return Promise.resolve();
+    var path = "microblog/" + j.post.uid + "/" + Date.now() + "_" + i + "_" + file.name;
+    return uploadBytes(sref(storage, path), file).then(function(snap){ return getDownloadURL(snap.ref); })
+      .then(function(url){ j.urls[i] = { url:url, type:file.type.indexOf("video") === 0 ? "video" : "image" }; paintJobs(); });
+  })).then(function(results){
+    if(me() !== j.post.uid) return dropJob(j);
+    if(results.some(function(r){ return r.status === "rejected"; })) throw new Error("upload failed");
+    var post = Object.assign({ at:serverTimestamp() }, j.post);
+    if(j.urls.length) post.media = j.urls[0];
+    if(j.urls.length > 1) post.gallery = j.urls;
+    if(j.ghost) post.expiresAt = Date.now() + 24*60*60*1000;
+    return push(ref(db, "microblog/posts"), post).then(function(){
+      dropJob(j); resetRank(); render();
+      toast(j.ghost ? "Ghost post live for 24 hours" : "Posted");
+    });
+  }).catch(function(){ j.error = true; paintJobs(); });
+}
+window.addEventListener("beforeunload", function(e){ if(jobs.length){ e.preventDefault(); e.returnValue = ""; } });
 function submitPost(){
-  if(S.busy) return;
   var text = [val("postText").trim(), val("extraText").trim()].filter(Boolean).join("\n\n");
   var files = S.files.map(function(x){ return x.file; });
   if(!text && !files.length && !S.music){ setErr("composeErr", "Write something or add a photo first."); return; }
-  S.busy = true;
-  var btn = document.getElementById("postBtn");
-  if(btn){ btn.disabled = true; btn.textContent = "Posting\u2026"; }
   var mp = myProf() || {};
-  var finish = function(list){
-    var post = { uid:me(), name:mp.name || "", text:text, at:serverTimestamp() };
-    if(mp.photo) post.photo = mp.photo;
-    if(list.length) post.media = list[0];
-    if(list.length > 1) post.gallery = list;
-    if(S.music) post.music = S.music;
-    var comm = val("community").trim();
-    if(comm) post.community = comm;
-    if(S.ghost) post.expiresAt = Date.now() + 24*60*60*1000;
-    if(S.friends) post.audience = "friends";
-    push(ref(db, "microblog/posts"), post).then(function(){
-      var wasGhost = S.ghost;
-      S.busy = false; S.composer = false; S.ghost = false; S.friends = false; S.music = null; stopSong(); clearFiles();
-      resetRank(); S.tab = wasGhost ? "ghost" : "foryou"; go("feed");
-      toast(wasGhost ? "Ghost post live for 24 hours" : "Posted");
-    }).catch(function(err){
-      S.busy = false; setErr("composeErr", err.message);
-      if(btn){ btn.disabled = false; btn.textContent = "Post"; } });
-  };
-  Promise.all(files.map(function(file, i){
-    var path = "microblog/" + me() + "/" + Date.now() + "_" + i + "_" + file.name;
-    return uploadBytes(sref(storage, path), file).then(function(snap){
-      return getDownloadURL(snap.ref);
-    }).then(function(url){
-      return { url:url, type:file.type.indexOf("video") === 0 ? "video" : "image" };
-    });
-  })).then(finish).catch(function(err){
-    S.busy = false; setErr("composeErr", err.message);
-    if(btn){ btn.disabled = false; btn.textContent = "Post"; } });
+  var post = { uid:me(), name:mp.name || "", text:text };
+  if(mp.photo) post.photo = mp.photo;
+  if(S.music) post.music = S.music;
+  var comm = val("community").trim();
+  if(comm) post.community = comm;
+  if(S.friends) post.audience = "friends";
+  var job = { post:post, files:files, urls:files.map(function(){ return null; }), ghost:S.ghost, error:false };
+  jobs.push(job);
+  S.composer = false; S.ghost = false; S.friends = false; S.music = null; stopSong(); clearFiles();
+  render();
+  runJob(job);
 }
 function submitReply(){
   var text = val("replyText").trim(), file = S.replyFile, music = S.music, pid = S.threadId;
@@ -1639,7 +1658,7 @@ onAuthStateChanged(auth, function(user){
     composer:false, viewer:null, picker:false, music:null, editing:false, ghost:false, friends:false, busy:false, menuFor:null,
     profMenu:false, loaded:false });
   appEl.innerHTML = "";
-  if(!user){ S.loaded = false; scrollPos = {}; clearCache(); render(); return; }
+  if(!user){ jobs.length = 0; paintJobs(); S.loaded = false; scrollPos = {}; clearCache(); render(); return; }
   loadCache();
   live = { uid:user.uid, posts:false, follows:false, profiles:false }; notes = null;
   subs.push(onValue(ref(db, "users"), function(snap){

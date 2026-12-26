@@ -294,6 +294,10 @@ main.wrap{touch-action:pan-y;min-height:80vh}main.wrap .sugg{touch-action:pan-x 
 .au-google{border:1px solid var(--rule)}
 .au-or{display:flex;align-items:center;gap:12px;color:var(--mute);font-size:13px;margin:16px 0}
 .au-or::before,.au-or::after{content:"";flex:1;height:1px;background:var(--rule)}
+.top:not(.pf-top),.bottomnav{transition:transform .25s ease}
+.bars-off .top:not(.pf-top){transform:translateY(-100%)}
+.bars-off .bottomnav{transform:translateY(100%)}
+@media(prefers-reduced-motion:reduce){.top:not(.pf-top),.bottomnav{transition:none}}
 </style>
 </head>
 <body>
@@ -1418,6 +1422,15 @@ function clearCache(){
   try { Object.keys(localStorage).forEach(function(k){ if(k.indexOf("threads:") === 0) localStorage.removeItem(k); }); } catch(e){}
 }
 window.addEventListener("scroll", function(){ if(shownKey) scrollPos[shownKey] = window.scrollY; }, { passive:true });
+var lastY = 0;
+window.addEventListener("scroll", function(){
+  var max = document.documentElement.scrollHeight - window.innerHeight;
+  var y = Math.max(0, Math.min(window.scrollY, max));
+  if(y < 60 || S.view === "chat") document.body.classList.remove("bars-off");
+  else if(Math.abs(y - lastY) < 8) return;
+  else document.body.classList.toggle("bars-off", y > lastY);
+  lastY = y;
+}, { passive:true });
 function fieldScope(el){
   if(el.closest("#composer")) return "compose";
   if(el.closest("#musicSheet")) return "music";
@@ -1537,7 +1550,7 @@ var subs = [], chatOff = null;
 function stopChat(){ if(chatOff){ chatOff(); chatOff = null; } }
 function go(view){ if(view !== "chat") stopChat();
   stopSong();
-  S.view = view; S.drawer = false; S.menuFor = null; S.profMenu = false;
+  S.view = view; S.drawer = false; S.menuFor = null; S.profMenu = false; document.body.classList.remove("bars-off"); lastY = 0;
   window.scrollTo(0, 0); render(); }
 function openProfile(uid){
   S.profileUid = uid; S.profileTab = "threads"; S.bioOpen = false;

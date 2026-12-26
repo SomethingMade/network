@@ -315,6 +315,12 @@ main.wrap{touch-action:pan-y;min-height:80vh}main.wrap .sugg{touch-action:pan-x 
 .xacts .act>span{display:flex;align-items:center;gap:6px}
 .xacts em{font-style:normal}
 .xacts .on{color:#f91880}.xacts .green{color:#00ba7c}.xacts .saved{color:#1d9bf0}
+.sheetwrap{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:100%;max-width:600px;max-height:85vh;overflow-y:auto;background:var(--bg);color:var(--ink);border-radius:24px 24px 0 0;padding:12px 8px calc(12px + env(safe-area-inset-bottom,0px))}
+.sheet .si{display:flex;align-items:center;gap:20px;width:100%;text-align:left;padding:13px 16px;font-size:16px;font-weight:700}
+.sheet hr{border:0;border-top:1px solid var(--rule);margin:6px 16px}
+.sh{display:block;padding:10px 16px}.sn{display:flex;gap:8px;padding:10px 16px}
+.sn input{flex:1;min-width:0;font:inherit;padding:8px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--ink)}
 </style>
 </head>
 <body>
@@ -347,10 +353,20 @@ var S = { user:null, profiles:{}, posts:{}, follows:{}, inbox:{}, views:{},
   view:"feed", tab:"foryou", profileUid:null, profileTab:"threads",
   threadId:null, community:"", chatUid:null, chatMsgs:{}, drawer:false, composer:false,
   replyTo:null, ghost:false, friends:false, authMode:"in", busy:false,
-  dismissed:{}, files:[], viewer:null, menuFor:null, profMenu:false, bioOpen:false, loaded:false };
+  dismissed:{}, mine:{ mute:{}, block:{}, skip:{}, lists:{} }, files:[], viewer:null, menuFor:null, profMenu:false, bioOpen:false, loaded:false };
 var appEl = document.getElementById("app");
 
 var P = {
+ frown:'<circle cx="12" cy="12" r="9"/><path d="M8 16c2-2.500 6-2.500 8 0M9 9.500h.01M15 9.500h.01"/>',
+ useradd:'<circle cx="10" cy="7" r="4"/><path d="M3 21c0-4 3-7 7-7 1.500 0 3 .4 4 1.200M18 15v6M15 18h6"/>',
+ listadd:'<path d="M18 11V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6M8 8h6M8 12h5M18 15v6M15 18h6"/>',
+ muteuser:'<path d="M4 9v6h4l5 4V5L8 9zM17 9l4 6M21 3 3 21"/>',
+ block:'<circle cx="12" cy="12" r="9"/><path d="m5.700 5.700 12.600 12.600"/>',
+ flag:'<path d="M5 22V4h14l-3 5 3 5H5"/>',
+ horn:'<path d="M4 9v6h4l10 5V4L8 9zM8 15l1 5h3"/>',
+ bars:'<path d="M5 20v-8M12 20V4M19 20v-5"/>',
+ hidden:'<path d="M17 12v8H5V4h7M8 9h4M8 13h6M8 17h4"/><circle cx="18" cy="6" r="4"/><path d="M16 6h4"/>',
+ trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',
  img:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="m5 19 6-6 4 4 3-3 3 3"/>',
  expand:'<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>',
  vol:'<path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"/>',
@@ -574,7 +590,7 @@ function allPosts(){
 function isGhost(p){ return !!(p.expiresAt && p.expiresAt > Date.now()); }
 function expired(p){ return !!(p.expiresAt && p.expiresAt <= Date.now()); }
 function visible(p){
-  if(expired(p)) return false;
+  if(expired(p) || S.mine.block[p.uid]) return false;
   if(p.audience === "friends" && p.uid !== me()){
     var mine = S.follows[me()] || {};
     if(!mine[p.uid]) return false;
@@ -607,18 +623,6 @@ function postCard(p){
   var saved = !!(p.bookmarks && p.bookmarks[me()]);
   var replies = countOf(p.replies);
   var media = mediaStrip(p);
-  var menu = "";
-  if(S.menuFor === p.id){
-    menu = '<div class="menu">'
-      + '<button data-act="profile" data-uid="' + esc(p.uid) + '">View profile</button>'
-      + (p.uid !== me() ? '<button data-act="follow" data-uid="' + esc(p.uid) + '">'
-          + (amFollowing(p.uid) ? "Unfollow @" : "Follow @") + esc(userOf(p.uid)) + '</button>' : "")
-      + '<button data-act="bookmark" data-id="' + esc(p.id) + '">'
-      + (saved ? "Remove from saved" : "Save") + '</button>'
-      + (p.uid === me() ? '<button data-act="delpost" data-id="' + esc(p.id)
-          + '" style="color:#dc2626">Delete</button>' : "")
-      + '</div>';
-  }
   return '<article class="post"><div class="prow"><div class="pcol">'
     + avatar(p.uid, 40, p.name, p.photo, true)
     + '<div class="line"></div></div><div class="pbody">'
@@ -630,7 +634,7 @@ function postCard(p){
     + '<span class="ptime">' + fmtTime(p.at) + '</span>'
     + '<span style="position:relative;margin-left:auto">'
     + '<button data-act="menu" data-id="' + esc(p.id) + '" aria-label="Post options" '
-    + 'style="padding:4px;color:var(--mute);">' + icon("dots",18) + '</button>' + menu + '</span></div>'
+    + 'style="padding:4px;color:var(--mute);">' + icon("dots",18) + '</button></span></div>'
     + (p.text ? '<button class="ptext" data-act="thread" data-id="' + esc(p.id) + '"><span class="cap' + (openCaps[p.id] ? ' open' : '') + '">'
         + rich(p.text) + '</span></button><button class="capmore" data-cap="' + esc(p.id) + '" hidden>' + (openCaps[p.id] ? 'Show less' : 'Show more') + '</button>' : "")
     + (p.feeling ? '<div class="muted" style="font-size:14px;margin-top:2px">feeling '
@@ -685,8 +689,8 @@ function rankPosts(list){
 }
 function feedPosts(){
   var list = allPosts().filter(visible);
-  if(S.tab === "ghost") return list.filter(isGhost);
-  list = list.filter(function(p){ return !isGhost(p); });
+  if(S.tab === "ghost") return list.filter(function(p){ return isGhost(p) && !quiet(p); });
+  list = list.filter(function(p){ return !isGhost(p) && !quiet(p); });
   if(S.tab === "following")
     return list.filter(function(p){ return p.uid === me() || amFollowing(p.uid); });
   if(S.tab === "saved")
@@ -735,7 +739,7 @@ function settingsView(){
     + (window.Notification && Notification.permission === "default" ? link("askpush","Allow browser notifications") : "")
     + title("Account") + link("editprofile","Edit profile") + link("messages","Messages")
     + '<button data-act="tab" data-tab="saved" style="display:block;width:100%;text-align:left;padding:14px 16px;border-bottom:1px solid var(--rule)">Saved posts</button>'
-    + link("clearcache","Clear cached data") + link("signout","Sign out");
+    + mineSettings() + link("clearcache","Clear cached data") + link("signout","Sign out");
 }
 function header(){
   if(S.view === "thread"){
@@ -744,8 +748,6 @@ function header(){
       + '<span style="margin-right:auto;margin-left:20px;line-height:1.15"><b style="font-size:21px">Thread</b><br><small class="muted">' + fmtCount(views) + (views === 1 ? " view" : " views") + '</small></span>'
       + '<button class="iconbtn" data-act="activity" aria-label="Activity">' + icon("bell",26) + '</button>'
       + '<span style="position:relative;margin-left:16px"><button class="iconbtn" data-act="menu" data-id="' + esc(S.threadId) + '" aria-label="Post options">' + icon("dots",26) + '</button>'
-      + (S.menuFor === S.threadId ? '<div class="menu" style="top:38px"><button data-act="profile" data-uid="' + esc(tp.uid) + '">View profile</button>'
-        + (tp.uid === me() ? '<button data-act="delpost" data-id="' + esc(S.threadId) + '" style="color:#dc2626">Delete</button>' : "") + '</div>' : "")
       + '</span></div></header>';
   }
   if(S.view === "settings" || S.view === "people"){
@@ -780,7 +782,7 @@ function header(){
     else sub = '<div class="subbar"><b>' + TAB_LABEL[S.tab] + '</b></div>';
   } else {
     var titles = { search:"Search", activity:"Activity", messages:"Messages",
-      thread:"Thread", community:S.community, chat:"@" + userOf(S.chatUid) };
+      thread:"Thread", community:S.community, list:(S.mine.lists[S.listId] || {}).name, chat:"@" + userOf(S.chatUid) };
     sub = '<div class="subbar"><button data-act="back" aria-label="Back">' + icon("back",22) + '</button>'
       + (S.view === "chat" ? avatar(S.chatUid, 32) : "")
       + '<b>' + esc(titles[S.view] || "") + '</b>' + (S.view === "chat" ? badge(S.chatUid) : "") + '</div>';
@@ -866,13 +868,72 @@ function actionRow(id, rid, o, card){
     + tbtn("share", id, rid, "Share", icon("share",20))
     + '</div>';
 }
+function emptyMine(){ return { mute:{}, block:{}, skip:{}, lists:{} }; }
+function loadMine(uid){
+  S.mine = emptyMine();
+  try { Object.assign(S.mine, JSON.parse(localStorage.getItem("threads-mine-" + uid)) || {}); } catch(e){}
+}
+function keepMine(){ try { localStorage.setItem("threads-mine-" + me(), JSON.stringify(S.mine)); } catch(e){} }
+function setMine(path, on){
+  var parts = path.split("/"), o = S.mine;
+  while(parts.length > 1){ var k = parts.shift(); o = o[k] = o[k] || {}; }
+  if(on) o[parts[0]] = on; else delete o[parts[0]];
+  keepMine(); render();
+  var r = ref(db, "microblog/prefs/" + me() + "/" + path);
+  (on ? set(r, on) : remove(r)).catch(function(){ toast("Saved on this device only"); });
+}
+function quiet(p){ return !!(S.mine.mute[p.uid] || S.mine.skip[p.id]); }
+function sheetItem(ic, label, act, attrs){
+  return '<button class="si" data-act="' + act + '" ' + (attrs || "") + '>' + icon(ic,24) + '<span>' + esc(label) + '</span></button>';
+}
+function postSheet(){
+  var id = S.menuFor, p = id && S.posts[id];
+  if(!p) return "";
+  var i = 'data-id="' + esc(id) + '"', u = 'data-uid="' + esc(p.uid) + '"', at = "@" + userOf(p.uid, p.name), h;
+  var saved = !!(p.bookmarks && p.bookmarks[me()]);
+  if(S.sheetPage === "lists"){
+    h = '<b class="sh">Lists for ' + esc(at) + '</b>' + Object.keys(S.mine.lists).map(function(k){
+      var l = S.mine.lists[k], has = !!(l.members && l.members[p.uid]);
+      return sheetItem(has ? "save" : "listadd", (has ? "Remove from " : "Add to ") + l.name, "listtoggle", 'data-list="' + esc(k) + '" ' + u);
+    }).join("") + '<div class="sn"><input id="listName" maxlength="30" placeholder="New list name" aria-label="New list name"><button class="pill" data-act="listnew" ' + u + '>Create</button></div>';
+  } else {
+    var other = p.uid !== me();
+    h = (other ? sheetItem("frown", "Not interested in this post", "skip", i) + '<hr>'
+        + sheetItem("useradd", (amFollowing(p.uid) ? "Unfollow " : "Follow ") + at, "follow", u)
+        + sheetItem("listadd", "Add/remove from Lists", "lists")
+        + sheetItem("muteuser", (S.mine.mute[p.uid] ? "Unmute " : "Mute ") + at, "mute", u)
+        + sheetItem("block", (S.mine.block[p.uid] ? "Unblock " : "Block ") + at, "block", u) + '<hr>'
+        + sheetItem("flag", "Report post", "report", i)
+        + sheetItem("horn", "Request Community Note", "note", i) + '<hr>'
+      : sheetItem("trash", "Delete post", "delpost", i) + '<hr>')
+      + sheetItem("save", saved ? "Remove from saved" : "Save", "bookmark", i)
+      + sheetItem("bars", "View Post Interactions", "interactions", i)
+      + sheetItem("hidden", "View Hidden Replies", "hiddenreplies", i);
+  }
+  return '<div class="sheetwrap" data-act="closesheet"><div class="sheet" role="dialog" aria-label="Post options">' + h + '</div></div>';
+}
+function listView(){
+  var l = S.mine.lists[S.listId] || {}, m = l.members || {};
+  var list = allPosts().filter(function(p){ return visible(p) && m[p.uid]; });
+  return list.length ? list.map(postCard).join("") : emptyState("Nothing in this list","Add people from a post\u2019s menu.","Back to feed","home");
+}
+function mineSettings(){
+  function row(label, act, attrs){ return '<button data-act="' + act + '" ' + attrs + ' style="display:block;width:100%;text-align:left;padding:14px 16px;border-bottom:1px solid var(--rule)">' + esc(label) + '</button>'; }
+  return Object.keys(S.mine.lists).map(function(k){ return row("List: " + S.mine.lists[k].name, "openlist", 'data-list="' + esc(k) + '"'); }).join("")
+    + ["mute","block"].map(function(t){ return Object.keys(S.mine[t]).map(function(uid){
+        return row((t === "mute" ? "Unmute @" : "Unblock @") + userOf(uid), t, 'data-uid="' + esc(uid) + '"'); }).join(""); }).join("")
+    + (Object.keys(S.mine.skip).length ? row("Show posts marked not interested", "unskip", "") : "");
+}
 function replyMenu(pid, rid, r){
-  if(r.uid !== me()) return "";
+  var post = S.posts[pid] || {}, mine = r.uid === me(), owner = post.uid === me();
+  if(!mine && !owner) return "";
+  var at = '" data-id="' + esc(pid) + '" data-rid="' + esc(rid) + '"';
   var key = "r:" + rid;
   return '<span style="position:relative;margin-left:auto">'
     + '<button data-act="menu" data-id="' + esc(key) + '" aria-label="Comment options" style="padding:4px;color:var(--mute)">' + icon("dots",18) + '</button>'
-    + (S.menuFor === key ? '<div class="menu"><button data-act="delreply" data-id="' + esc(pid) + '" data-rid="' + esc(rid)
-        + '" style="color:#dc2626">Delete comment</button></div>' : "")
+    + (S.menuFor === key ? '<div class="menu">'
+        + (owner ? '<button data-act="hidereply' + at + '>' + ((post.hiddenReplies || {})[rid] ? "Unhide reply" : "Hide reply") + '</button>' : "")
+        + (mine ? '<button data-act="delreply' + at + ' style="color:#dc2626">Delete comment</button>' : "") + '</div>' : "")
     + '</span>';
 }
 function ctag(name){
@@ -882,7 +943,7 @@ function ctag(name){
 function communityKey(name){ return String(name || "").trim().toLowerCase(); }
 function communityView(){
   var key = communityKey(S.community);
-  var list = allPosts().filter(function(p){ return visible(p) && communityKey(p.community) === key; });
+  var list = allPosts().filter(function(p){ return visible(p) && !quiet(p) && communityKey(p.community) === key; });
   if(!list.length) return emptyState("No posts here","Posts tagged with this community show up here.","Back to feed","home");
   return list.map(postCard).join("");
 }
@@ -893,6 +954,8 @@ function threadView(){
   function who(uid, name){ return '<button class="uname" data-act="profile" data-uid="' + esc(uid) + '">' + esc(userOf(uid, name)) + '</button>' + badge(uid); }
   var replies = Object.keys(p.replies || {}).map(function(id){
     var r = p.replies[id]; r.id = id; return r;
+  }).filter(function(r){
+    return !S.mine.block[r.uid] && !!(p.hiddenReplies || {})[r.id] === !!S.onlyHidden;
   }).sort(function(a,b){ return (S.replySort === "new" ? 0 : countOf(b.likes) - countOf(a.likes)) || (b.at || 0) - (a.at || 0); });
   var song = p.music && songRow(p.music) ? '<div class="song"><button data-act="sound" aria-label="Sound">' + icon(soundOn ? "vol" : "mute",18) + '</button>'
     + '<span class="smeta"><b>' + esc(p.music.trackName) + '</b> <span>\u00b7 ' + esc(p.music.artistName) + '</span></span>'
@@ -906,7 +969,8 @@ function threadView(){
     var ids = Object.keys(Object.assign({}, p.likes, p.reposts));
     h += ids.length ? ids.map(personRow).join("") : '<p class="muted" style="padding:16px">No activity yet.</p>';
   }
-  if(!replies.length) h += '<p class="muted" style="padding:32px 16px;text-align:center;font-size:14px">No replies yet.</p>';
+  if(!replies.length) h += '<p class="muted" style="padding:32px 16px;text-align:center;font-size:14px">' + (S.onlyHidden ? "No hidden replies." : "No replies yet.") + '</p>';
+  if(S.onlyHidden) h += '<button class="muted" data-act="allreplies" style="padding:12px 16px">Show all replies</button>';
   h += replies.map(function(r){
     return '<article class="post treply">' + avatar(r.uid, 40, r.name, r.photo, false) + '<div style="flex:1;min-width:0"><div class="phead">'
       + who(r.uid, r.name) + '<span class="ptime">' + fmtTime(r.at) + '</span>' + replyMenu(p.id, r.id, r) + '</div>'
@@ -1084,7 +1148,7 @@ function tagged(text){
 }
 function events(){
   var out = [], u = me();
-  function add(key, kind, uid, postId, text, at){ if(uid && uid !== u) out.push({ key:key, kind:kind, uid:uid, postId:postId, text:text || "", at:at || 0 }); }
+  function add(key, kind, uid, postId, text, at){ if(uid && uid !== u && !S.mine.block[uid] && !S.mine.mute[uid]) out.push({ key:key, kind:kind, uid:uid, postId:postId, text:text || "", at:at || 0 }); }
   Object.keys(S.follows[u] || {}).forEach(function(f){ add("f:" + f, "follow", f, null); });
   allPosts().filter(visible).forEach(function(p){
     var mine = p.uid === u;
@@ -1190,7 +1254,7 @@ function activityView(){
     follow:"Followed you", reply:"Replied to you" };
   var icons = { mention:icon("at",18), like:icon("heart",18,true), repost:icon("repost",18),
     follow:icon("user",18), reply:icon("reply",18) };
-  return items.slice(0, 80).map(function(it){
+  return items.filter(function(it){ return !S.mine.block[it.uid] && !S.mine.mute[it.uid]; }).slice(0, 80).map(function(it){
     return '<div style="display:flex;gap:12px;border-bottom:1px solid var(--rule);padding:14px 16px">'
       + avatar(it.uid, 38, null, null, true)
       + '<button data-act="' + (it.postId ? "thread" : "profile") + '" data-id="' + esc(it.postId || "")
@@ -1370,7 +1434,7 @@ document.addEventListener("contextmenu", function(e){
   if(!e.target.closest("input,textarea")) e.preventDefault();
 });
 var stack = [], last = null, ignorePop = 0, restoring = false;
-var NAV = ["peopleMode","view","tab","profileUid","profileTab","threadId","community","chatUid","drawer","composer","picker","editing","menuFor","profMenu","viewer"];
+var NAV = ["peopleMode","view","tab","profileUid","profileTab","threadId","community","listId","sheetPage","onlyHidden","chatUid","drawer","composer","picker","editing","menuFor","profMenu","viewer"];
 function snapshot(){
   var o = { y:window.scrollY || 0 };
   NAV.forEach(function(k){ o[k] = S[k]; });
@@ -1378,7 +1442,7 @@ function snapshot(){
 }
 function layer(o){
   return [o.view, o.view === "feed" ? o.tab : "", o.view === "profile" || o.view === "people" ? o.profileUid + (o.peopleMode || "") : "",
-    o.view === "thread" ? o.threadId : "", o.view === "community" ? communityKey(o.community) : "", o.view === "chat" ? o.chatUid : "",
+    o.view === "thread" ? o.threadId : "", o.view === "community" ? communityKey(o.community) : "", o.view === "list" ? o.listId : "", !!o.onlyHidden, o.view === "chat" ? o.chatUid : "",
     !!o.drawer, !!o.composer, !!o.picker, !!o.editing, o.menuFor || "", !!o.profMenu, o.viewer || ""].join("|");
 }
 function atHome(o){
@@ -1581,6 +1645,7 @@ function draw(){
   if(S.view === "feed") body = feedView();
   else if(S.view === "thread") body = threadView();
   else if(S.view === "community") body = communityView();
+  else if(S.view === "list") body = listView();
   else if(S.view === "search") body = searchView();
   else if(S.view === "profile") body = profileView();
   else if(S.view === "activity") body = activityView();
@@ -1589,7 +1654,7 @@ function draw(){
   else if(S.view === "settings") body = settingsView();
   else if(S.view === "people") body = peopleView();
   appEl.innerHTML = header() + '<main class="wrap">' + body + '</main>'
-    + bottomNav() + drawer() + composerView() + musicSheet()
+    + postSheet() + bottomNav() + drawer() + composerView() + musicSheet()
     + (S.editing ? profileForm(false) : "");
   if(S.view === "chat") window.scrollTo(0, document.body.scrollHeight);
 }
@@ -1646,6 +1711,7 @@ document.addEventListener("click", function(e){
   var el = e.target.closest("[data-act]");
   if(stop && el && el.classList.contains("drawerwrap")) return;
   if(!el) return;
+  if(el.classList.contains("sheetwrap") && e.target !== el) return;
   var act = el.dataset.act, uid = el.dataset.uid, id = el.dataset.id;
   if(act === "settings"){ S.drawer = false; go("settings"); }
   else if(act === "people"){ S.drawer = false; S.profileUid = uid; S.peopleMode = el.dataset.mode; go("people"); }
@@ -1675,7 +1741,35 @@ document.addEventListener("click", function(e){
   else if(act === "bookmark"){
     var was = S.posts[id] && S.posts[id].bookmarks && S.posts[id].bookmarks[me()];
     toggleChild(id, "bookmarks"); toast(was ? "Removed from saved" : "Saved"); }
-  else if(act === "menu"){ S.menuFor = S.menuFor === id ? null : id; render(); }
+  else if(act === "menu"){ S.menuFor = S.menuFor === id ? null : id; S.sheetPage = ""; render(); }
+  else if(act === "closesheet"){ S.menuFor = null; render(); }
+  else if(act === "lists"){ S.sheetPage = "lists"; render(); }
+  else if(act === "listnew"){
+    var nm = val("listName").trim(); if(!nm) return;
+    var box2 = document.getElementById("listName"); box2.value = "";
+    var members = {}; members[uid] = true;
+    setMine("lists/l" + Date.now(), { name:nm, members:members }); }
+  else if(act === "listtoggle"){
+    var k = el.dataset.list; setMine("lists/" + k + "/members/" + uid, !(S.mine.lists[k].members || {})[uid]); }
+  else if(act === "openlist"){ S.listId = el.dataset.list; go("list"); }
+  else if(act === "mute" || act === "block"){
+    var on = !S.mine[act][uid]; S.menuFor = null; setMine(act + "/" + uid, on);
+    toast((on ? "" : "Un") + (act === "mute" ? "muted @" : "blocked @") + userOf(uid)); }
+  else if(act === "skip"){ S.menuFor = null; setMine("skip/" + id, true); toast("You\u2019ll see this post less"); if(S.view === "thread") go("feed"); }
+  else if(act === "unskip"){ S.mine.skip = {}; keepMine(); remove(ref(db, "microblog/prefs/" + me() + "/skip")).catch(function(){}); render(); }
+  else if(act === "report" || act === "note"){
+    S.menuFor = null; render();
+    set(ref(db, "microblog/" + (act === "report" ? "reports" : "noteRequests") + "/" + id + "/" + me()), Date.now())
+      .then(function(){ toast(act === "report" ? "Post reported" : "Note requested"); })
+      .catch(function(){ toast("Couldn\u2019t send that"); }); }
+  else if(act === "interactions" || act === "hiddenreplies"){
+    S.menuFor = null; S.threadId = id; S.showAct = act === "interactions"; S.onlyHidden = act === "hiddenreplies"; go("thread"); }
+  else if(act === "allreplies"){ S.onlyHidden = false; render(); }
+  else if(act === "hidereply"){
+    var hr = ref(db, "microblog/posts/" + id + "/hiddenReplies/" + el.dataset.rid);
+    var was2 = ((S.posts[id] || {}).hiddenReplies || {})[el.dataset.rid];
+    S.menuFor = null; render();
+    (was2 ? remove(hr) : set(hr, true)).catch(function(){ toast("Couldn\u2019t save that"); }); }
   else if(act === "delreply"){
     var own = ((S.posts[id] || {}).replies || {})[el.dataset.rid];
     S.menuFor = null; render();
@@ -1688,7 +1782,7 @@ document.addEventListener("click", function(e){
   else if(act === "delpost"){
     S.menuFor = null; remove(ref(db, "microblog/posts/" + id)); toast("Deleted");
     if(S.view === "thread") go("feed"); }
-  else if(act === "thread"){ S.threadId = id; S.replyFile = null; S.music = null; S.showAct = false; S.replyBig = false;
+  else if(act === "thread"){ S.onlyHidden = false; S.threadId = id; S.replyFile = null; S.music = null; S.showAct = false; S.replyBig = false;
     set(ref(db, "microblog/postViews/" + id + "/" + me()), true).catch(function(){}); go("thread"); }
   else if(act === "sound") soundBtn.click();
   else if(act === "rsort"){ S.replySort = S.replySort === "new" ? "top" : "new"; render(); }
@@ -1932,7 +2026,11 @@ onAuthStateChanged(auth, function(user){
     profMenu:false, loaded:false });
   appEl.innerHTML = "";
   if(!user){ jobs.length = 0; paintJobs(); S.loaded = false; scrollPos = {}; clearCache(); render(); return; }
-  loadCache();
+  loadCache(); loadMine(user.uid);
+  subs.push(onValue(ref(db, "microblog/prefs/" + user.uid), function(snap){
+    if(!snap.exists()) return;
+    S.mine = Object.assign(emptyMine(), snap.val()); keepMine(); render();
+  }, function(){}));
   live = { uid:user.uid, posts:false, follows:false, profiles:false }; notes = null;
   subs.push(onValue(ref(db, "users"), function(snap){
     var all = snap.val() || {};

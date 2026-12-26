@@ -152,6 +152,7 @@ html,body{font-family:Figtree,-apple-system,"Segoe UI",Roboto,sans-serif}
 .bottomnav button.sel{color:var(--ink)}
 .bottomnav .plus{background:var(--accent);color:var(--bg);width:56px;height:42px}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input:focus,textarea:focus,input:focus-visible,textarea:focus-visible{outline:none}
 .drawer{display:flex;flex-direction:column;width:82%;max-width:320px;background:var(--bg);color:var(--ink);
 border-radius:0 24px 24px 0;padding:calc(20px + env(safe-area-inset-top,0px)) 14px calc(16px + env(safe-area-inset-bottom,0px))}
 .dtop{display:flex;justify-content:space-between;align-items:flex-start;padding:0 8px}
@@ -162,10 +163,15 @@ border-radius:0 24px 24px 0;padding:calc(20px + env(safe-area-inset-top,0px)) 14
 .drow{display:flex;align-items:center;gap:16px;width:100%;min-height:50px;padding:0 14px;border-radius:14px;font-size:17px;font-weight:600;text-align:left}
 .drow:active{background:var(--soft)}.drow.sel{background:var(--soft);color:var(--accent)}
 .dfoot{margin-top:auto;border-top:1px solid var(--rule);padding-top:8px}.dfoot .drow{color:var(--mute);font-weight:500}
+*{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+img{-webkit-user-drag:none}
+main.wrap{touch-action:pan-y;min-height:80vh}main.wrap .sugg{touch-action:pan-x pan-y}
+.splash{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--accent)}
 </style>
 </head>
 <body>
-<div id="app"></div>
+<div id="app"><div class="splash" role="status" aria-label="Loading"><svg width="84" height="84" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg></div></div>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword,
@@ -772,6 +778,82 @@ function authView(){
     + '<button data-act="authtoggle" style="font-weight:700;color:var(--accent)">'
     + (inn ? "Sign up" : "Log in") + '</button></p></div>';
 }
+var swipe = null;
+function swipeTabs(dir){
+  var feed = S.view === "feed";
+  if(!feed && S.view !== "profile") return;
+  var list = feed ? ["foryou","following","ghost"] : ["threads","replies","media","reposts"];
+  var i = list.indexOf(feed ? S.tab : S.profileTab), next = list[i + dir];
+  if(i < 0 || !next) return;
+  if(feed){ S.tab = next; go("feed"); }
+  else { S.profileTab = next; S.menuFor = null; render(); }
+}
+document.addEventListener("touchstart", function(e){
+  var t = e.target;
+  swipe = (e.touches.length === 1 && t.closest("main") && !t.closest("input,textarea,video,.sugg"))
+    ? { x:e.touches[0].clientX, y:e.touches[0].clientY, at:Date.now() } : null;
+}, { passive:true });
+document.addEventListener("touchend", function(e){
+  if(!swipe) return;
+  var dx = e.changedTouches[0].clientX - swipe.x, dy = e.changedTouches[0].clientY - swipe.y;
+  var quick = Date.now() - swipe.at < 700;
+  swipe = null;
+  if(quick && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) swipeTabs(dx < 0 ? 1 : -1);
+}, { passive:true });
+document.addEventListener("touchcancel", function(){ swipe = null; }, { passive:true });
+document.addEventListener("contextmenu", function(e){
+  if(!e.target.closest("input,textarea")) e.preventDefault();
+});
+var stack = [], last = null, ignorePop = 0, restoring = false;
+var NAV = ["view","tab","profileUid","profileTab","threadId","chatUid","drawer","composer","editing","menuFor","profMenu"];
+function snapshot(){
+  var o = { y:window.scrollY || 0 };
+  NAV.forEach(function(k){ o[k] = S[k]; });
+  return o;
+}
+function layer(o){
+  return [o.view, o.view === "feed" ? o.tab : "", o.view === "profile" ? o.profileUid : "",
+    o.view === "thread" ? o.threadId : "", o.view === "chat" ? o.chatUid : "",
+    !!o.drawer, !!o.composer, !!o.editing, o.menuFor || "", !!o.profMenu].join("|");
+}
+function atHome(o){
+  return o.view === "feed" && o.tab === "foryou" && !o.drawer && !o.composer && !o.editing && !o.menuFor && !o.profMenu;
+}
+function unwind(n){ if(n > 0){ ignorePop++; history.go(-n); } }
+function syncHistory(){
+  if(restoring) return;
+  if(!S.user || !S.loaded){ unwind(stack.length); stack = []; last = null; return; }
+  var now = snapshot(), prev = last;
+  last = now;
+  if(!prev || layer(prev) === layer(now)) return;
+  if(atHome(now)){ unwind(stack.length); stack = []; return; }
+  for(var i = stack.length - 1; i >= 0; i--){
+    if(layer(stack[i]) === layer(now)){ unwind(stack.length - i); stack.length = i; return; }
+  }
+  // moving on from the drawer or a menu replaces it, so back doesn't reopen it
+  if((prev.drawer || prev.menuFor || prev.profMenu) && stack.length) return;
+  if(prev.drawer || prev.menuFor || prev.profMenu){
+    prev = Object.assign({}, prev, { drawer:false, menuFor:null, profMenu:false });
+  }
+  stack.push(prev);
+  history.pushState({ depth:stack.length }, "");
+}
+window.addEventListener("popstate", function(){
+  if(ignorePop){ ignorePop--; return; }
+  var o = stack.pop();
+  if(!o) return;
+  var y = o.y;
+  restoring = true;
+  if(S.composer && !o.composer){ S.ghost = false; S.friends = false; }
+  var reopen = o.view === "chat" && (S.view !== "chat" || S.chatUid !== o.chatUid);
+  NAV.forEach(function(k){ S[k] = o[k]; });
+  if(S.view !== "chat") stopChat();
+  if(reopen) openChat(o.chatUid); else render();
+  window.scrollTo(0, y);
+  last = snapshot();
+  restoring = false;
+});
+window.addEventListener("scroll", function(){ if(last) last.y = window.scrollY; }, { passive:true });
 function fieldScope(el){
   if(el.closest("#composer")) return "compose";
   if(el.closest("#profileForm")) return "profile";
@@ -785,6 +867,7 @@ function render(){
     if(el === document.activeElement) focus = { k:k, a:el.selectionStart, b:el.selectionEnd };
   });
   draw();
+  syncHistory();
   appEl.querySelectorAll("input[id],textarea[id],#photoPreview").forEach(function(el){
     var k = fieldScope(el) + ":" + el.id, old = kept[k];
     if(!old) return;
@@ -800,6 +883,8 @@ function render(){
   if(q && q.value) document.getElementById("searchResults").innerHTML = searchResults(q.value.trim());
 }
 function draw(){
+  if(!S.authReady || (S.user && !S.loaded && !S.loadError)){
+    appEl.innerHTML = '<div class="splash" role="status" aria-label="Loading"><svg width="84" height="84" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg></div>'; return; }
   if(!S.user){ appEl.innerHTML = authView(); return; }
   if(S.loaded && !myProf() && !S.editing){ appEl.innerHTML = profileForm(true); return; }
   var body = "";
@@ -860,6 +945,7 @@ document.addEventListener("click", function(e){
   else if(act === "home"){ S.tab = "foryou"; go("feed"); }
   else if(act === "tab"){ S.tab = el.dataset.tab; go("feed"); }
   else if(act === "back"){
+    if(stack.length) history.back(); else
     if(S.view === "chat") go("messages"); else { S.tab = "foryou"; go("feed"); } }
   else if(act === "search") go("search");
   else if(act === "activity") go("activity");
@@ -1041,7 +1127,7 @@ onAuthStateChanged(auth, function(user){
     }
   }, 10000);
   subs.forEach(function(off){ off(); }); subs = []; stopChat();
-  S.user = user;
+  S.user = user; S.authReady = true;
   Object.assign(S, { profiles:{}, posts:{}, follows:{}, inbox:{}, views:{}, chatMsgs:{}, dismissed:{},
     view:"feed", tab:"foryou", profileUid:null, threadId:null, chatUid:null, drawer:false,
     composer:false, editing:false, ghost:false, friends:false, busy:false, menuFor:null,

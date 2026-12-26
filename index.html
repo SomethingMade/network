@@ -310,6 +310,11 @@ main.wrap{touch-action:pan-y;min-height:80vh}main.wrap .sugg{touch-action:pan-x 
 .cap.open{display:block}
 .capmore{display:block;color:var(--accent);font-size:15px;font-weight:600;padding:4px 0}
 .capmore[hidden]{display:none}
+.xacts{display:flex;align-items:center;justify-content:space-between;margin:8px 0 0 -8px}
+.xacts .act{display:flex;align-items:center;gap:6px;min-height:40px;padding:6px 8px;color:var(--mute);font-size:14px;font-weight:600}
+.xacts .act>span{display:flex;align-items:center;gap:6px}
+.xacts em{font-style:normal}
+.xacts .on{color:#f91880}.xacts .green{color:#00ba7c}.xacts .saved{color:#1d9bf0}
 </style>
 </head>
 <body>
@@ -365,6 +370,8 @@ var P = {
  ghost:'<path d="M5 21V10a7 7 0 0 1 14 0v11l-3-2-2 2-2-2-2 2-2-2zM9 10h.01M15 10h.01"/>',
  star:'<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/>',
  pin:'<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
+ views:'<path d="M5 20v-7M10 20V4M14 20v-9M19 20V8"/>',
+ share:'<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.3 10.8 7.4-4.4M8.3 13.2l7.4 4.4"/>',
  send:'<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',
  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
  home:'<path d="m3 11 9-8 9 8v10h-6v-6H9v6H3z"/>',
@@ -633,20 +640,8 @@ function postCard(p){
         + esc(p.location) + '</div>' : "")
     + media
     + songRow(p.music)
-    + '<div class="actions">'
-    + '<button class="act" data-act="like" data-id="' + esc(p.id) + '" aria-label="Like">'
-    + '<span class="' + (liked ? "on" : "") + '" style="font-size:20px">'
-    + icon("heart",20,liked) + '</span>'
-    + (countOf(p.likes) ? countOf(p.likes) : "") + '</button>'
-    + '<button class="act" data-act="thread" data-id="' + esc(p.id) + '" aria-label="Reply">'
-    + '<span style="font-size:19px">' + icon("reply",19) + '</span>' + (replies || "") + '</button>'
-    + '<button class="act" data-act="repost" data-id="' + esc(p.id) + '" aria-label="Repost">'
-    + '<span class="' + (reposted ? "green" : "") + '" style="font-size:20px">' + icon("repost",20) + '</span>'
-    + (countOf(p.reposts) ? countOf(p.reposts) : "") + '</button>'
-    + '<button class="act" data-act="bookmark" data-id="' + esc(p.id) + '" aria-label="Save" '
-    + 'style="margin-left:auto"><span style="font-size:18px">'
-    + icon("save",19,saved) + '</span></button>'
-    + '</div></div></div></article>';
+    + actionRow(p.id, "", p, true)
+    + '</div></div></article>';
 }
 // "For you" ranking. Scores are kept until refresh so posts don't jump while you read.
 var rank = { uid:"", scores:{} };
@@ -794,7 +789,7 @@ function header(){
   return '<header class="top"><div class="topbar">'
     + '<button class="iconbtn" data-act="drawer" aria-label="Menu">' + icon("menu",24) + '</button>'
     + '<button class="logo" data-act="home" aria-label="Home">' + logo(32) + '</button>'
-    + '<button class="iconbtn" data-act="messages" aria-label="Messages">' + icon("send",23) + '</button>'
+    + '<span style="width:36px" aria-hidden="true"></span>'
     + '</div>' + sub + '</header>';
 }
 function drawer(){
@@ -858,16 +853,19 @@ function feedView(){
 function tbtn(act, id, rid, label, inner){
   return '<button class="act" data-act="' + act + '" data-id="' + esc(id) + '" data-rid="' + esc(rid || "") + '" aria-label="' + label + '">' + inner + '</button>';
 }
-function actionRow(id, rid, o){
+function actionRow(id, rid, o, card){
   var u = me();
-  function n(x){ return countOf(x) || ""; }
+  function n(x){ var c = countOf(x); return c ? '<em>' + fmtCount(c) + '</em>' : ""; }
   function has(x){ return !!(x && x[u]); }
-  return '<div class="tacts">'
-    + tbtn(rid ? "rlike" : "like", id, rid, "Like", '<span class="' + (has(o.likes) ? "on" : "") + '">' + icon("heart",22,has(o.likes)) + '</span>' + n(o.likes))
-    + tbtn("rto", id, rid, "Reply", icon("reply",22) + (rid ? "" : n(o.replies)))
-    + tbtn(rid ? "rrepost" : "repost", id, rid, "Repost", '<span class="' + (has(o.reposts) ? "green" : "") + '">' + icon("repost",22) + '</span>' + n(o.reposts))
-    + tbtn("share", id, rid, "Share", icon("send",22))
-    + tbtn(rid ? "rbookmark" : "bookmark", id, rid, "Save", icon("save",21,has(o.bookmarks))) + '</div>';
+  var replyAct = card ? "thread" : "rto";
+  return '<div class="xacts">'
+    + tbtn(replyAct, id, rid, "Reply", icon("reply",20) + (rid ? "" : n(o.replies)))
+    + tbtn(rid ? "rrepost" : "repost", id, rid, "Repost", '<span class="' + (has(o.reposts) ? "green" : "") + '">' + icon("repost",20) + n(o.reposts) + '</span>')
+    + tbtn(rid ? "rlike" : "like", id, rid, "Like", '<span class="' + (has(o.likes) ? "on" : "") + '">' + icon("heart",20,has(o.likes)) + n(o.likes) + '</span>')
+    + (rid ? "" : tbtn(replyAct, id, rid, "Views", icon("views",20) + n((S.postViews || {})[id])))
+    + tbtn(rid ? "rbookmark" : "bookmark", id, rid, "Save", '<span class="' + (has(o.bookmarks) ? "saved" : "") + '">' + icon("save",20,has(o.bookmarks)) + '</span>')
+    + tbtn("share", id, rid, "Share", icon("share",20))
+    + '</div>';
 }
 function threadView(){
   var p = S.posts[S.threadId];
@@ -1930,7 +1928,7 @@ onAuthStateChanged(auth, function(user){
   }, failed("inbox")));
   subs.push(onValue(ref(db, "microblog/postViews"), function(snap){
     S.postViews = snap.val() || {};
-    if(S.view === "thread") render();
+    if(S.view === "thread" || S.view === "feed" || S.view === "profile") render();
   }, function(){}));
   subs.push(onValue(ref(db, "microblog/profileViews"), function(snap){
     S.views = snap.val() || {};

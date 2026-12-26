@@ -236,6 +236,14 @@ function icon(n, size, fill){
     + (n === "dots" ? 3 : 1.9) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
     + P[n] + '</svg>';
 }
+function badge(uid, size){
+  var p = prof(uid);
+  if(!p || !(p.isBusinessAccount || p.paidVerifiedAt)) return "";
+  var biz = !!p.isBusinessAccount, label = biz ? "Business account" : "Verified";
+  return '<svg class="vbadge" width="' + (size || 15) + '" height="' + (size || 15) + '" viewBox="0 0 24 24" role="img" aria-label="' + label + '">'
+    + '<title>' + label + '</title><path fill="' + (biz ? "#6b6b6b" : "#0095f6") + '" d="m12 1 2.7 2.3 3.5-.2.9 3.4 3 1.9L20.8 12l1.3 3.6-3 1.9-.9 3.4-3.5-.2L12 23l-2.7-2.3-3.5.2-.9-3.4-3-1.9L3.2 12 1.9 8.4l3-1.9.9-3.4 3.5.2z"/>'
+    + '<path d="m7.8 12.2 2.8 2.8 5.4-5.6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+}
 function esc(s){ return String(s == null ? "" : s)
   .split("&").join("&amp;").split("<").join("&lt;").split(">").join("&gt;")
   .split('"').join("&quot;").split("'").join("&#39;"); }
@@ -322,7 +330,7 @@ function postCard(p){
     + avatar(p.uid, 40, p.name, p.photo, true)
     + '<div class="line"></div></div><div class="pbody">'
     + '<div class="phead"><button class="uname" data-act="profile" data-uid="' + esc(p.uid) + '">'
-    + esc(userOf(p.uid, p.name)) + '</button>'
+    + esc(userOf(p.uid, p.name)) + '</button>' + badge(p.uid)
     + (p.community ? '<span class="muted" style="font-size:14px;white-space:nowrap;overflow:hidden;'
         + 'text-overflow:ellipsis">' + icon("chevron",12) + ' ' + esc(p.community) + '</span>' : "")
     + (isGhost(p) ? '<span title="Ghost post" style="font-size:15px">' + icon("ghost",15) + '</span>' : "")
@@ -400,7 +408,7 @@ function header(){
       thread:"Thread", chat:"@" + userOf(S.chatUid) };
     sub = '<div class="subbar"><button data-act="back" aria-label="Back">' + icon("back",22) + '</button>'
       + (S.view === "chat" ? avatar(S.chatUid, 32) : "")
-      + '<b>' + esc(titles[S.view] || "") + '</b></div>';
+      + '<b>' + esc(titles[S.view] || "") + '</b>' + (S.view === "chat" ? badge(S.chatUid) : "") + '</div>';
   }
   return '<header class="top"><div class="topbar">'
     + '<button class="iconbtn" data-act="drawer" aria-label="Menu">' + icon("menu",24) + '</button>'
@@ -420,7 +428,7 @@ function drawer(){
   return '<div class="drawerwrap" data-act="closedrawer"><aside class="drawer" data-stop="1" aria-label="Menu">'
     + '<div class="dtop">' + avatar(me(), 64, mp.name, mp.photo, false)
     + '<button class="iconbtn" data-act="closedrawer" aria-label="Close menu">' + icon("close",22) + '</button></div>'
-    + '<button class="dwho" data-act="myprofile"><b>' + esc(nameOf(me())) + '</b>'
+    + '<button class="dwho" data-act="myprofile"><b>' + esc(nameOf(me())) + ' ' + badge(me(),18) + '</b>'
     + '<span>@' + esc(userOf(me())) + '</span></button>'
     + '<div class="dstats"><span><b>' + fmtCount(followers(me())) + '</b> followers</span>'
     + '<span><b>' + fmtCount(following) + '</b> following</span></div>'
@@ -484,7 +492,7 @@ function threadView(){
   h += replies.map(function(r){
     return '<article class="post"><div class="prow">' + avatar(r.uid, 40, r.name, r.photo, true)
       + '<div class="pbody"><div class="phead"><button class="uname" data-act="profile" data-uid="'
-      + esc(r.uid) + '">' + esc(userOf(r.uid, r.name)) + '</button>'
+      + esc(r.uid) + '">' + esc(userOf(r.uid, r.name)) + '</button>' + badge(r.uid)
       + '<span class="ptime">' + fmtTime(r.at) + '</span></div>'
       + '<div class="ptext">' + esc(r.text) + '</div></div></div></article>';
   }).join("");
@@ -495,7 +503,7 @@ function personRow(uid){
   return '<div class="person">' + avatar(uid, 40, p.name, p.photo, true)
     + '<button data-act="profile" data-uid="' + esc(uid) + '" style="flex:1;min-width:0;text-align:left">'
     + '<span style="display:block;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;'
-    + 'text-overflow:ellipsis">' + esc(userOf(uid)) + '</span>'
+    + 'text-overflow:ellipsis">' + esc(userOf(uid)) + ' ' + badge(uid) + '</span>'
     + '<span class="muted" style="display:block;font-size:14px;white-space:nowrap;overflow:hidden;'
     + 'text-overflow:ellipsis">' + esc(nameOf(uid)) + '</span>'
     + '<span class="muted" style="display:block;font-size:13px">'
@@ -541,7 +549,7 @@ function profileView(){
   var bioLong = bio.length > 160 || bio.split("\n").length > 4;
   var views = countOf(S.views[uid]);
   var h = '<div class="prof"><div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px">'
-    + '<div style="min-width:0;padding-top:4px"><div class="pname">' + esc(p.name || "") + '</div>'
+    + '<div style="min-width:0;padding-top:4px"><div class="pname">' + esc(p.name || "") + ' ' + badge(uid,22) + '</div>'
     + '<div class="puser">' + esc(p.username || "") + '</div></div>'
     + avatar(uid, 86, p.name, p.photo, false) + '</div>';
   if(bio){
@@ -573,7 +581,7 @@ function profileView(){
           + '" aria-label="Dismiss">' + icon("close",18) + '</button>'
           + '<div style="display:flex;justify-content:center">' + avatar(u, 104, sp.name, sp.photo, false) + '</div>'
           + '<button data-act="profile" data-uid="' + esc(u) + '" style="display:block;width:100%">'
-          + '<span class="nm" style="display:block">' + esc(sp.name || "") + '</span>'
+          + '<span class="nm" style="display:block">' + esc(sp.name || "") + ' ' + badge(u) + '</span>'
           + '<span class="un" style="display:block">' + esc(sp.username || "") + '</span></button>'
           + '<button class="fb' + (amFollowing(u) ? " ing" : "") + '" data-act="follow" data-uid="'
           + esc(u) + '">' + (amFollowing(u) ? "Following" : "Follow") + '</button></div>';
@@ -607,7 +615,7 @@ function profileView(){
     return h + reps.map(function(r){
       return '<article class="post"><div class="prow">' + avatar(uid, 40, r.name, r.photo, false)
         + '<div class="pbody"><div class="phead"><span class="uname">' + esc(userOf(uid))
-        + '</span><span class="ptime">' + fmtTime(r.at) + '</span></div>'
+        + '</span>' + badge(uid) + '<span class="ptime">' + fmtTime(r.at) + '</span></div>'
         + '<button class="ptext" data-act="thread" data-id="' + esc(r.postId) + '">'
         + esc(r.text) + '</button></div></div></article>';
     }).join("");
@@ -650,7 +658,7 @@ function activityView(){
       + avatar(it.uid, 38, null, null, true)
       + '<button data-act="' + (it.postId ? "thread" : "profile") + '" data-id="' + esc(it.postId || "")
       + '" data-uid="' + esc(it.uid) + '" style="flex:1;min-width:0;text-align:left">'
-      + '<span style="font-size:15px"><b>' + esc(userOf(it.uid)) + '</b> '
+      + '<span style="font-size:15px"><b>' + esc(userOf(it.uid)) + '</b> ' + badge(it.uid) + ' '
       + '<span class="muted">' + (it.at ? fmtTime(it.at) : "") + '</span></span>'
       + '<span class="muted" style="display:block;font-size:14px">' + labels[it.kind] + '</span>'
       + (it.text ? '<span style="display:block;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere">'
@@ -673,7 +681,7 @@ function messagesView(){
       + avatar(r.uid, 48, r.name, null, false)
       + '<button data-act="chat" data-uid="' + esc(r.uid) + '" style="flex:1;min-width:0;text-align:left">'
       + '<span style="display:flex;gap:8px;align-items:baseline"><b style="white-space:nowrap;overflow:hidden;'
-      + 'text-overflow:ellipsis">' + esc(userOf(r.uid, r.name)) + '</b>'
+      + 'text-overflow:ellipsis">' + esc(userOf(r.uid, r.name)) + '</b>' + badge(r.uid)
       + '<span class="muted" style="font-size:13px;flex-shrink:0">' + fmtTime(r.at) + '</span></span>'
       + '<span class="muted" style="display:block;font-size:14px;white-space:nowrap;overflow:hidden;'
       + 'text-overflow:ellipsis">' + (r.from === me() ? "You: " : "") + esc(r.last || "") + '</span></button>'

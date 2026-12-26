@@ -258,6 +258,23 @@ main.wrap{touch-action:pan-y;min-height:80vh}main.wrap .sugg{touch-action:pan-x 
 .ptab.sel::after{content:"";position:absolute;left:30%;right:30%;bottom:0;height:3px;border-radius:3px;background:var(--accent)}
 .mgrid{padding:4px 12px;gap:4px}
 .mgrid img,.mgrid video{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block}
+.ep-head{justify-content:space-between;font-size:15px}
+.ep-head b{margin:0;font-size:18px}
+.ep-done{background:var(--ink);color:var(--bg);font-weight:700;border-radius:999px;padding:6px 16px}
+#profileForm label{cursor:pointer}
+.ep-cover{display:block;height:160px;background:#1745ff;position:relative;overflow:hidden}
+.ep-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.ep-cover img[hidden],.ep-avatar img[hidden]{display:none}
+.ep-chip{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:6px;background:rgba(0,0,0,.65);color:#fff;border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600}
+.ep-avatar{display:block;width:100px;height:100px;margin:-50px 0 0 16px;position:relative;border-radius:50%;border:4px solid var(--bg);background:var(--soft)}
+.ep-avatar img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+.ep-cam{position:absolute;right:-2px;bottom:-2px;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--bg);border:3px solid var(--bg);display:flex;align-items:center;justify-content:center}
+.ep-group{background:var(--soft);border-radius:16px;margin-bottom:14px;overflow:hidden}
+.ep-row{display:block;padding:10px 14px;border-bottom:1px solid var(--rule)}
+.ep-row:last-child{border-bottom:0}
+.ep-row:focus-within{box-shadow:inset 3px 0 0 var(--accent)}
+.ep-row span{display:block;font-size:12px;font-weight:600;color:var(--mute)}
+.ep-row input,.ep-row textarea{display:block;width:100%;border:0;background:none;color:var(--ink);font:inherit;font-size:16px;padding:4px 0 0;outline:0;resize:none}
 </style>
 </head>
 <body>
@@ -940,7 +957,7 @@ function profileView(){
   var h = '<div class="pf-cover">' + (p.coverURL ? '<img src="' + esc(p.coverURL) + '" alt="">' : mark) + '</div><div class="pf">'
     + '<div class="pf-row"><span class="pf-ring">' + avatar(uid, 92, p.name, p.photo, false) + '</span>'
     + '<div class="pf-stats"><span><b>' + fmtCount(total) + '</b>posts</span>' + stat("followers", followers(uid)) + stat("following", followingList(uid).length) + '</div></div>'
-    + '<div class="pf-name">' + badge(uid,20) + ' <b>' + esc(p.name || "") + '</b>' + (p.category ? '<span class="pf-tag">' + esc(p.category) + '</span>' : '') + '</div>';
+    + '<div class="pf-name">' + '<b>' + esc(p.name || "") + '</b>' + badge(uid,20) + (p.category ? '<span class="pf-tag">' + esc(p.category) + '</span>' : '') + '</div>';
   if(bio){
     var shown = (bioLong && !S.bioOpen) ? bio.slice(0, 160) : bio;
     h += '<div class="pbio">' + esc(shown)
@@ -1204,25 +1221,36 @@ function composerView(){
 }
 function profileForm(setup){
   var p = myProf() || {};
-  return '<div class="full" id="profileForm"><div class="fullin"><div class="chead">'
-    + (setup ? "" : '<button data-act="closeedit" style="font-size:15px">Cancel</button>')
-    + '<b style="margin:0 auto">' + (setup ? "Set up profile" : "Edit profile") + '</b>'
-    + '<button data-act="saveprofile" style="font-weight:700;font-size:15px">Done</button></div>'
-    + '<div class="cbody"><div style="display:flex;align-items:center;gap:16px;margin-bottom:16px">'
-    + '<label style="cursor:pointer">' + avatar(me(), 72, p.name, p.photo, false)
-    + '<input id="avatarFile" type="file" accept="image/*" style="display:none"></label>'
-    + '<p class="muted" style="font-size:14px">Tap the photo to change it.</p></div>'
-    + '<label class="field"><span>Cover photo</span><input id="coverFile" type="file" accept="image/*"></label>'
-    + '<label class="field"><span>Name</span><input id="pfName" maxlength="50" value="'
-    + esc(p.name || "") + '" placeholder="Your name"></label>'
-    + '<label class="field"><span>Username</span><input id="pfUser" maxlength="30" value="'
-    + esc(p.username || "") + '" placeholder="username" autocapitalize="none"></label>'
-    + '<label class="field"><span>Bio</span><textarea id="pfBio" rows="3" maxlength="150" '
-    + 'placeholder="Tell people about yourself">' + esc(p.bio || "") + '</textarea></label>'
-    + '<label class="field"><span>Link</span><input id="pfLink" maxlength="120" value="' + esc(p.link || "") + '" placeholder="yoursite.co.za" autocapitalize="none"></label>'
-    + '<label class="field"><span>Label (optional)</span><input id="pfCat" maxlength="20" value="' + esc(p.category || "") + '" placeholder="Community"></label>'
-    + '<p class="err" id="pfErr"></p></div></div></div>';
+  var cam = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+  var field = function(id, label, value, max, hint, extra){
+    return '<label class="ep-row" for="' + id + '"><span>' + label + '</span><input id="' + id + '" maxlength="' + max + '" value="' + esc(value || "") + '" placeholder="' + hint + '"' + (extra || "") + '></label>';
+  };
+  return '<div class="full" id="profileForm"><div class="fullin"><div class="chead ep-head">'
+    + (setup ? '<span></span>' : '<button data-act="closeedit">Cancel</button>')
+    + '<b>' + (setup ? "Set up profile" : "Edit profile") + '</b>'
+    + '<button class="ep-done" data-act="saveprofile">Done</button></div>'
+    + '<div id="photoPreview"><label class="ep-cover" for="coverFile" aria-label="Change cover photo">'
+    + (p.coverURL ? '<img id="epCover" src="' + esc(p.coverURL) + '" alt="">' : '<img id="epCover" alt="" hidden>')
+    + '<span class="ep-chip">' + cam + ' Change cover</span></label>'
+    + '<label class="ep-avatar" for="avatarFile" aria-label="Change profile photo">'
+    + (p.photo ? '<img id="epAvatar" src="' + esc(p.photo) + '" alt="">' : '<img id="epAvatar" alt="" hidden>')
+    + '<span class="ep-cam">' + cam + '</span></label></div>'
+    + '<input id="coverFile" type="file" accept="image/*" hidden><input id="avatarFile" type="file" accept="image/*" hidden>'
+    + '<div class="cbody"><div class="ep-group">'
+    + field("pfName", "Name", p.name, 50, "Your name")
+    + field("pfUser", "Username", p.username, 30, "username", ' autocapitalize="none"')
+    + '<label class="ep-row" for="pfBio"><span>Bio</span><textarea id="pfBio" rows="3" maxlength="150" placeholder="Tell people about yourself">' + esc(p.bio || "") + '</textarea></label>'
+    + '</div><div class="ep-group">'
+    + field("pfLink", "Link", p.link, 120, "yoursite.co.za", ' autocapitalize="none" inputmode="url"')
+    + field("pfCat", "Label", p.category, 20, "Optional, e.g. Community")
+    + '</div><p class="err" id="pfErr"></p></div></div></div>';
 }
+document.addEventListener("change", function(e){
+  var target = { coverFile:"epCover", avatarFile:"epAvatar" }[e.target.id];
+  var img = target && document.getElementById(target);
+  if(!img || !e.target.files.length) return;
+  img.src = URL.createObjectURL(e.target.files[0]); img.hidden = false;
+});
 function authView(){
   var inn = S.authMode === "in";
   return '<div class="auth"><div class="logo">' + logo(44) + '</div>'
@@ -1349,7 +1377,7 @@ function saveCache(){
     var people = {}, posts = {};
     Object.keys(S.profiles).forEach(function(u){
       var p = S.profiles[u], o = people[u] = {};
-      ["name","username","photo","bio","paidVerifiedAt","isBusinessAccount"].forEach(function(k){ if(p[k]) o[k] = p[k]; });
+      ["name","username","photo","bio","paidVerifiedAt","isBusinessAccount","coverURL","link","category"].forEach(function(k){ if(p[k]) o[k] = p[k]; });
     });
     allPosts().slice(0, 100).forEach(function(p){ posts[p.id] = p; });
     try { localStorage.setItem("threads:" + me(), JSON.stringify({ profiles:people, posts:posts, follows:S.follows })); } catch(e){}

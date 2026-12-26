@@ -123,6 +123,8 @@ overflow-wrap:anywhere;font-size:15px;line-height:1.35}
 .menu{position:absolute;right:0;top:32px;z-index:20;width:208px;background:#fff;border:1px solid #e6e6e6;
 border-radius:16px;padding:6px 0;box-shadow:0 8px 30px rgba(0,0,0,.14)}
 .menu button{display:block;width:100%;text-align:left;padding:10px 16px;font-size:15px}
+svg{display:inline-block;vertical-align:middle;flex-shrink:0}
+.lbl{display:flex;align-items:center;gap:12px}
 .err{color:#dc2626;font-size:14px;overflow-wrap:anywhere}
 </style>
 </head>
@@ -159,6 +161,39 @@ var S = { user:null, profiles:{}, posts:{}, follows:{}, inbox:{}, views:{},
   dismissed:{}, menuFor:null, profMenu:false, bioOpen:false, loaded:false };
 var appEl = document.getElementById("app");
 
+var P = {
+ back:'<path d="M19 12H5M12 19l-7-7 7-7"/>',
+ search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+ menu:'<path d="M4 7h16M4 12h16M4 17h10"/>',
+ at:'<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
+ bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 0 0 4 0"/>',
+ dots:'<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
+ heart:'<path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-3 4.5 4.5 0 0 1 8 3c0 6-8 11-8 11z"/>',
+ reply:'<path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.6A8.4 8.4 0 1 1 21 11.5z"/>',
+ repost:'<path d="m17 2 4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/>',
+ save:'<path d="M6 3h12v18l-6-4-6 4z"/>',
+ ghost:'<path d="M5 21V10a7 7 0 0 1 14 0v11l-3-2-2 2-2-2-2 2-2-2zM9 10h.01M15 10h.01"/>',
+ star:'<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/>',
+ pin:'<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
+ send:'<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>',
+ user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+ home:'<path d="m3 11 9-8 9 8v10h-6v-6H9v6H3z"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ check:'<path d="m5 12 5 5L20 7"/>',
+ close:'<path d="M6 6l12 12M18 6 6 18"/>',
+ chevron:'<path d="m9 6 6 6-6 6"/>',
+ image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
+ smile:'<circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/>',
+ flame:'<path d="M12 22a7 7 0 0 0 7-7c0-5-5-8-6-13-1 4-3 5-3 8-1 0-2-1-2-3-2 2-3 5-3 8a7 7 0 0 0 7 7z"/>',
+ music:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+ spark:'<path d="m12 3 2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>'
+};
+function icon(n, size, fill){
+  return '<svg width="' + (size || 24) + '" height="' + (size || 24) + '" viewBox="0 0 24 24" fill="'
+    + (fill ? "currentColor" : "none") + '" stroke="currentColor" stroke-width="'
+    + (n === "dots" ? 3 : 1.9) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    + P[n] + '</svg>';
+}
 function esc(s){ return String(s == null ? "" : s)
   .split("&").join("&amp;").split("<").join("&lt;").split(">").join("&gt;")
   .split('"').join("&quot;").split("'").join("&#39;"); }
@@ -190,7 +225,7 @@ function avatar(uid, size, fbName, fbPhoto, act){
   var inner = ph ? '<img src="' + esc(ph) + '" alt="' + esc(nm) + '">' : esc(ini);
   var plus = (act && uid !== me() && !amFollowing(uid))
     ? '<span style="position:absolute;bottom:-2px;right:-4px;width:18px;height:18px;border-radius:50%;'
-      + 'border:2px solid #fff;background:#000;color:#fff;font-size:13px;line-height:15px;text-align:center">+</span>' : "";
+      + 'border:2px solid #fff;background:#000;color:#fff;font-size:13px;line-height:0;display:flex;align-items:center;justify-content:center">' + icon("plus",10) + '</span>' : "";
   return '<span style="position:relative;flex-shrink:0;display:inline-block">'
     + '<button class="avatar" data-act="profile" data-uid="' + esc(uid) + '" aria-label="View '
     + esc(userOf(uid)) + '" style="width:' + size + 'px;height:' + size + 'px;font-size:'
@@ -247,33 +282,33 @@ function postCard(p){
     + '<div class="phead"><button class="uname" data-act="profile" data-uid="' + esc(p.uid) + '">'
     + esc(userOf(p.uid, p.name)) + '</button>'
     + (p.community ? '<span class="muted" style="font-size:14px;white-space:nowrap;overflow:hidden;'
-        + 'text-overflow:ellipsis">\u203a ' + esc(p.community) + '</span>' : "")
-    + (isGhost(p) ? '<span title="Ghost post" style="font-size:15px">\ud83d\udc7b</span>' : "")
-    + (p.audience === "friends" ? '<span title="Threads Friends" style="color:#a3a3a3">\u2605</span>' : "")
+        + 'text-overflow:ellipsis">' + icon("chevron",12) + ' ' + esc(p.community) + '</span>' : "")
+    + (isGhost(p) ? '<span title="Ghost post" style="font-size:15px">' + icon("ghost",15) + '</span>' : "")
+    + (p.audience === "friends" ? '<span title="Threads Friends" style="color:#a3a3a3">' + icon("star",14,true) + '</span>' : "")
     + '<span class="ptime">' + fmtTime(p.at) + '</span>'
     + '<span style="position:relative;margin-left:auto">'
     + '<button data-act="menu" data-id="' + esc(p.id) + '" aria-label="Post options" '
-    + 'style="padding:4px;color:#737373;font-size:18px">\u00b7\u00b7\u00b7</button>' + menu + '</span></div>'
+    + 'style="padding:4px;color:#737373;">' + icon("dots",18) + '</button>' + menu + '</span></div>'
     + (p.text ? '<button class="ptext" data-act="thread" data-id="' + esc(p.id) + '">'
         + esc(p.text) + '</button>' : "")
     + (p.feeling ? '<div class="muted" style="font-size:14px;margin-top:2px">feeling '
         + esc(p.feeling) + '</div>' : "")
-    + (p.location ? '<div class="muted" style="font-size:14px">\ud83d\udccd '
+    + (p.location ? '<div class="muted" style="font-size:14px">' + icon("pin",14) + ' '
         + esc(p.location) + '</div>' : "")
     + media
     + '<div class="actions">'
     + '<button class="act" data-act="like" data-id="' + esc(p.id) + '" aria-label="Like">'
     + '<span class="' + (liked ? "on" : "") + '" style="font-size:20px">'
-    + (liked ? "\u2764\ufe0f" : "\u2661") + '</span>'
+    + icon("heart",20,liked) + '</span>'
     + (countOf(p.likes) ? countOf(p.likes) : "") + '</button>'
     + '<button class="act" data-act="thread" data-id="' + esc(p.id) + '" aria-label="Reply">'
-    + '<span style="font-size:19px">\ud83d\udcac</span>' + (replies || "") + '</button>'
+    + '<span style="font-size:19px">' + icon("reply",19) + '</span>' + (replies || "") + '</button>'
     + '<button class="act" data-act="repost" data-id="' + esc(p.id) + '" aria-label="Repost">'
-    + '<span class="' + (reposted ? "green" : "") + '" style="font-size:20px">\u21c4</span>'
+    + '<span class="' + (reposted ? "green" : "") + '" style="font-size:20px">' + icon("repost",20) + '</span>'
     + (countOf(p.reposts) ? countOf(p.reposts) : "") + '</button>'
     + '<button class="act" data-act="bookmark" data-id="' + esc(p.id) + '" aria-label="Save" '
     + 'style="margin-left:auto"><span style="font-size:18px">'
-    + (saved ? "\ud83d\udd16" : "\u2691") + '</span></button>'
+    + icon("save",19,saved) + '</span></button>'
     + '</div></div></div></article>';
 }
 function feedPosts(){
@@ -293,13 +328,13 @@ var TAB_LABEL = { foryou:"For you", following:"Following", saved:"Saved",
 function header(){
   if(S.view === "profile"){
     return '<header class="top"><div class="topbar">'
-      + '<button class="iconbtn" data-act="back" aria-label="Back">\u2190</button>'
+      + '<button class="iconbtn" data-act="back" aria-label="Back">' + icon("back",22) + '</button>'
       + '<span style="display:flex;align-items:center;gap:22px">'
-      + '<button class="iconbtn" data-act="search" aria-label="Search">\u2315</button>'
-      + '<button class="iconbtn" data-act="activity" aria-label="Activity">\ud83d\udd14</button>'
+      + '<button class="iconbtn" data-act="search" aria-label="Search">' + icon("search",24) + '</button>'
+      + '<button class="iconbtn" data-act="activity" aria-label="Activity">' + icon("bell",24) + '</button>'
       + '<span style="position:relative"><button data-act="profmenu" aria-label="Profile options" '
       + 'style="width:32px;height:32px;border-radius:50%;border:2px solid #000;font-weight:700">'
-      + '\u00b7\u00b7\u00b7</button>'
+      + icon("dots",18) + '</button>'
       + (S.profMenu ? '<div class="menu" style="top:38px">'
           + (S.profileUid === me()
             ? '<button data-act="editprofile">Edit profile</button>'
@@ -317,15 +352,15 @@ function header(){
   if(S.view !== "feed"){
     var titles = { search:"Search", activity:"Activity", messages:"Messages",
       thread:"Thread", chat:"@" + userOf(S.chatUid) };
-    sub = '<div class="subbar"><button data-act="back" aria-label="Back" style="font-size:20px">\u2190</button>'
+    sub = '<div class="subbar"><button data-act="back" aria-label="Back" style="font-size:20px">' + icon("back",22) + '</button>'
       + (S.view === "chat" ? avatar(S.chatUid, 32) : "")
       + '<b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'
       + esc(titles[S.view] || "") + '</b></div>';
   }
   return '<header class="top"><div class="topbar">'
-    + '<button class="iconbtn" data-act="drawer" aria-label="Feeds menu">\u2630</button>'
-    + '<button class="logo" data-act="home" aria-label="Home">@</button>'
-    + '<button class="iconbtn" data-act="search" aria-label="Search">\u2315</button>'
+    + '<button class="iconbtn" data-act="drawer" aria-label="Feeds menu">' + icon("menu",24) + '</button>'
+    + '<button class="logo" data-act="home" aria-label="Home">' + icon("at",44) + '</button>'
+    + '<button class="iconbtn" data-act="search" aria-label="Search">' + icon("search",24) + '</button>'
     + '</div>' + sub + '</header>';
 }
 function drawer(){
@@ -334,8 +369,8 @@ function drawer(){
     return '<button class="ditem" data-act="tab" data-tab="' + t + '"><span style="'
       + (S.view === "feed" && S.tab === t ? "font-weight:700" : "font-weight:500") + '">'
       + TAB_LABEL[t] + '</span>'
-      + (t === "ghost" ? '<span style="font-size:24px">\ud83d\udc7b</span>'
-        : (S.view === "feed" && S.tab === t ? '<span>\u2713</span>' : ""))
+      + (t === "ghost" ? '<span style="font-size:24px">' + icon("ghost",22) + '</span>'
+        : (S.view === "feed" && S.tab === t ? '<span>' + icon("check",20) + '</span>' : ""))
       + '</button>';
   }).join("");
   var mp = myProf();
@@ -343,20 +378,20 @@ function drawer(){
     + '<div style="display:flex;align-items:center;justify-content:space-between">'
     + '<span class="dtitle">Feeds</span><span style="display:flex;gap:18px;color:#737373">'
     + '<button data-act="compose" aria-label="New thread" style="width:30px;height:30px;border-radius:50%;'
-    + 'border:2px solid #a3a3a3;font-size:18px">+</button></span></div>'
+    + 'border:2px solid #a3a3a3;">' + icon("plus",16) + '</button></span></div>'
     + '<button class="algo" data-act="tab" data-tab="foryou"><span>Your algo</span>'
-    + '<span style="border:2px solid #000;border-radius:7px;padding:2px 6px;font-size:15px">\u2630\u2665</span></button>'
+    + '<span style="border:2px solid #000;border-radius:7px;padding:2px 6px;font-size:15px">' + icon("menu",18) + '</span></button>'
     + '<div class="drow2"><button class="dsq' + (S.tab === "liked" ? " sel" : "")
-    + '" data-act="tab" data-tab="liked" aria-label="Liked posts">\u2661</button>'
+    + '" data-act="tab" data-tab="liked" aria-label="Liked posts">' + icon("heart",26) + '</button>'
     + '<button class="dsq' + (S.tab === "saved" ? " sel" : "")
-    + '" data-act="tab" data-tab="saved" aria-label="Saved posts">\u2691</button></div>'
+    + '" data-act="tab" data-tab="saved" aria-label="Saved posts">' + icon("save",26) + '</button></div>'
     + '<div class="dcard">' + items + '</div>'
     + '<div class="dcard">'
-    + '<button class="ditem left" data-act="search">\u2315&nbsp; Search</button>'
-    + '<button class="ditem left" data-act="messages">\u27a4&nbsp; Messages</button>'
-    + '<button class="ditem left" data-act="activity">\ud83d\udd14&nbsp; Activity</button>'
+    + '<button class="ditem left" data-act="search"><span class="lbl">' + icon("search",20) + 'Search</span></button>'
+    + '<button class="ditem left" data-act="messages"><span class="lbl">' + icon("send",20) + 'Messages</span></button>'
+    + '<button class="ditem left" data-act="activity"><span class="lbl">' + icon("bell",20) + 'Activity</span></button>'
     + '<button class="ditem left" data-act="myprofile">'
-    + (mp ? avatar(me(), 26) : '<span>\ud83d\udc64</span>')
+    + (mp ? avatar(me(), 26) : icon("user",24))
     + '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'
     + esc(mp ? userOf(me()) : "Set up profile") + '</span></button>'
     + '<button class="ditem left" data-act="signout">Sign out</button>'
@@ -365,15 +400,15 @@ function drawer(){
 function bottomNav(){
   if(S.view !== "profile") return "";
   return '<nav class="bottomnav"><div class="in">'
-    + '<button data-act="home" aria-label="Home" style="color:#000">\u2302</button>'
-    + '<button data-act="messages" aria-label="Messages">\u27a4</button>'
-    + '<button class="plus" data-act="compose" aria-label="New thread">+</button>'
-    + '<button data-act="activity" aria-label="Activity">\u2661<span class="dot"></span></button>'
-    + '<button data-act="myprofile" aria-label="Your profile">\ud83d\udc64</button>'
+    + '<button data-act="home" aria-label="Home" style="color:#000">' + icon("home",28) + '</button>'
+    + '<button data-act="messages" aria-label="Messages">' + icon("send",24) + '</button>'
+    + '<button class="plus" data-act="compose" aria-label="New thread">' + icon("plus",26) + '</button>'
+    + '<button data-act="activity" aria-label="Activity">' + icon("heart",27) + '<span class="dot"></span></button>'
+    + '<button data-act="myprofile" aria-label="Your profile">' + icon("user",27) + '</button>'
     + '</div></nav>';
 }
 function emptyState(title, text, btn, act){
-  return '<div class="empty"><div class="big">@</div><b>' + esc(title) + '</b><p>'
+  return '<div class="empty"><div class="big">' + icon("at",44) + '</div><b>' + esc(title) + '</b><p>'
     + esc(text) + '</p><button class="pill" data-act="' + act + '">' + esc(btn) + '</button></div>';
 }
 function feedView(){
@@ -461,7 +496,7 @@ function searchResults(q){
   return h;
 }
 function searchView(){
-  return '<div class="searchbox"><span class="muted">\u2315</span>'
+  return '<div class="searchbox"><span class="muted">' + icon("search",24) + '</span>'
     + '<input id="searchInput" placeholder="Search" aria-label="Search people and posts"></div>'
     + '<div id="searchResults">' + searchResults("") + '</div>';
 }
@@ -502,7 +537,7 @@ function profileView(){
       + '<div class="sugg">' + sugg.map(function(u){
         var sp = S.profiles[u] || {};
         return '<div class="scard"><button class="x" data-act="dismiss" data-uid="' + esc(u)
-          + '" aria-label="Dismiss">\u00d7</button>'
+          + '" aria-label="Dismiss">' + icon("close",18) + '</button>'
           + '<div style="display:flex;justify-content:center">' + avatar(u, 104, sp.name, sp.photo, false) + '</div>'
           + '<button data-act="profile" data-uid="' + esc(u) + '" style="display:block;width:100%">'
           + '<span class="nm" style="display:block">' + esc(sp.name || "") + '</span>'
@@ -575,7 +610,8 @@ function activityView(){
     return '<p class="muted" style="padding:64px 16px;text-align:center;font-size:14px">No activity yet.</p>';
   var labels = { like:"Liked your post", repost:"Reposted your post",
     follow:"Followed you", reply:"Replied to you" };
-  var icons = { like:"\u2764\ufe0f", repost:"\u21c4", follow:"\ud83d\udc64", reply:"\ud83d\udcac" };
+  var icons = { like:icon("heart",18,true), repost:icon("repost",18),
+    follow:icon("user",18), reply:icon("reply",18) };
   return items.slice(0, 80).map(function(it){
     return '<div style="display:flex;gap:12px;border-bottom:1px solid #e6e6e6;padding:14px 16px">'
       + avatar(it.uid, 38, null, null, true)
@@ -608,7 +644,7 @@ function messagesView(){
       + '<span class="muted" style="font-size:13px;flex-shrink:0">' + fmtTime(r.at) + '</span></span>'
       + '<span class="muted" style="display:block;font-size:14px;white-space:nowrap;overflow:hidden;'
       + 'text-overflow:ellipsis">' + (r.from === me() ? "You: " : "") + esc(r.last || "") + '</span></button>'
-      + '<span style="color:#d4d4d4">\u203a</span></div>';
+      + '<span style="color:#d4d4d4">' + icon("chevron",16) + '</span></div>';
   }).join("");
 }
 function chatView(){
@@ -629,31 +665,31 @@ function chatView(){
   h += '<div class="chatbar"><div class="in">'
     + '<textarea id="chatText" rows="1" maxlength="1000" placeholder="Message @'
     + esc(userOf(S.chatUid)) + '\u2026"></textarea>'
-    + '<button class="send" data-act="sendmsg" aria-label="Send message">\u27a4</button></div></div>';
+    + '<button class="send" data-act="sendmsg" aria-label="Send message">' + icon("send",24) + '</button></div></div>';
   return h;
 }
 function composerView(){
   if(!S.composer) return "";
   var mp = myProf() || {};
-  return '<div class="full"><div class="fullin">'
-    + '<div class="chead"><button data-act="closecompose" aria-label="Close" style="font-size:26px">\u00d7</button>'
+  return '<div class="full" id="composer"><div class="fullin">'
+    + '<div class="chead"><button data-act="closecompose" aria-label="Close" >' + icon("close",26) + '</button>'
     + '<b>New thread</b></div><div class="cbody">'
     + '<div style="display:flex;gap:12px"><div class="pcol">' + avatar(me(), 44, mp.name, mp.photo, false)
     + '<div class="line" style="width:2px"></div></div><div style="flex:1;min-width:0">'
     + '<div style="display:flex;align-items:center;gap:4px"><b style="font-size:16px">'
-    + esc(userOf(me())) + '</b><span class="muted">\u203a</span>'
+    + esc(userOf(me())) + '</b><span class="muted">' + icon("chevron",16) + '</span>'
     + '<input id="community" placeholder="Tag community" maxlength="30" '
     + 'style="border:0;font-size:16px;min-width:0;flex:1"></div>'
     + '<textarea id="postText" class="ctext" rows="3" maxlength="500" placeholder="What\u2019s new?"></textarea>'
     + '<div id="photoPreview"></div>'
     + '<div class="tools">'
-    + '<label aria-label="Add a photo" style="cursor:pointer">\ud83d\uddbc'
+    + '<label aria-label="Add a photo" style="cursor:pointer">' + icon("image") + ''
     + '<input id="postFile" type="file" accept="image/*,video/*" style="display:none"></label>'
-    + '<button data-act="insert" data-text=" \ud83d\ude00" aria-label="Add a sticker">\ud83d\ude42</button>'
-    + '<button class="gif" data-act="insert" data-text=" \ud83d\udd25" aria-label="Add a GIF">GIF</button>'
-    + '<button data-act="insert" data-text="\n\ud83c\udfb5 " aria-label="Add music">\ud83c\udfb5</button>'
-    + '<button data-act="insert" data-text=" \u2764\ufe0f" aria-label="Add a heart">\u2661</button>'
-    + '<button data-act="insert" data-text=" \ud83c\udf89" aria-label="Celebrate">\ud83c\udf89</button>'
+    + '<button data-act="insert" data-text=" \ud83d\ude00" aria-label="Add a sticker">' + icon("smile",24) + '</button>'
+    + '<button data-act="insert" data-text=" \ud83d\udd25" aria-label="Add fire">' + icon("flame",24) + '</button>'
+    + '<button data-act="insert" data-text="\n\ud83c\udfb5 " aria-label="Add music">' + icon("music",24) + '</button>'
+    + '<button data-act="insert" data-text=" \u2764\ufe0f" aria-label="Add a heart">' + icon("heart",24) + '</button>'
+    + '<button data-act="insert" data-text=" \ud83c\udf89" aria-label="Celebrate">' + icon("spark",24) + '</button>'
     + '</div></div></div>'
     + '<div style="display:flex;gap:12px;margin-top:12px;align-items:flex-start">'
     + '<div style="width:44px;display:flex;justify-content:center;opacity:.5">'
@@ -664,20 +700,20 @@ function composerView(){
         + 'Ghost post \u2014 disappears after 24 hours</p>' : "")
     + '<div class="cfoot">'
     + '<button data-act="ghost" aria-label="Post as ghost" class="ghostbtn' + (S.ghost ? " on" : "")
-    + '">\ud83d\udc7b</button>'
+    + '">' + icon("ghost",22) + '</button>'
     + '<button data-act="friends" style="margin-left:auto;display:flex;align-items:center;gap:6px;'
     + 'font-size:15px;font-weight:500;color:' + (S.friends ? "#000" : "#a3a3a3") + '">'
-    + '<span style="font-size:22px">' + (S.friends ? "\u2605" : "\u2606") + '</span>'
+    + '<span style="font-size:22px">' + icon("star",22,S.friends) + '</span>'
     + (S.friends ? "Threads Friends" : "Everyone") + '</button>'
     + '<button class="postbtn" id="postBtn" data-act="post" style="margin-left:0">Post</button>'
     + '</div></div></div>';
 }
 function profileForm(setup){
   var p = myProf() || {};
-  return '<div class="full"><div class="fullin"><div class="chead">'
+  return '<div class="full" id="profileForm"><div class="fullin"><div class="chead">'
     + (setup ? "" : '<button data-act="closeedit" style="font-size:15px">Cancel</button>')
     + '<b style="margin:0 auto">' + (setup ? "Set up profile" : "Edit profile") + '</b>'
-    + '<button data-act="saveprofile" style="font-weight:700;font-size:15px">\u2713 Done</button></div>'
+    + '<button data-act="saveprofile" style="font-weight:700;font-size:15px">Done</button></div>'
     + '<div class="cbody"><div style="display:flex;align-items:center;gap:16px;margin-bottom:16px">'
     + '<label style="cursor:pointer">' + avatar(me(), 72, p.name, p.photo, false)
     + '<input id="avatarFile" type="file" accept="image/*" style="display:none"></label>'
@@ -692,7 +728,7 @@ function profileForm(setup){
 }
 function authView(){
   var inn = S.authMode === "in";
-  return '<div class="auth"><div class="logo">@</div>'
+  return '<div class="auth"><div class="logo">' + icon("at",44) + '</div>'
     + '<h1 style="text-align:center;font-size:22px;margin:16px 0 4px">'
     + (inn ? "Log in" : "Create account") + '</h1>'
     + '<p class="muted" style="text-align:center;font-size:14px;margin:0 0 24px">'
@@ -709,7 +745,34 @@ function authView(){
     + '<button data-act="authtoggle" style="font-weight:700;color:#0095f6">'
     + (inn ? "Sign up" : "Log in") + '</button></p></div>';
 }
+function fieldScope(el){
+  if(el.closest("#composer")) return "compose";
+  if(el.closest("#profileForm")) return "profile";
+  return [me() ? S.view : "auth", S.threadId, S.chatUid].join("|");
+}
 function render(){
+  var kept = {}, focus = null;
+  appEl.querySelectorAll("input[id],textarea[id],#photoPreview").forEach(function(el){
+    var k = fieldScope(el) + ":" + el.id;
+    kept[k] = el;
+    if(el === document.activeElement) focus = { k:k, a:el.selectionStart, b:el.selectionEnd };
+  });
+  draw();
+  appEl.querySelectorAll("input[id],textarea[id],#photoPreview").forEach(function(el){
+    var k = fieldScope(el) + ":" + el.id, old = kept[k];
+    if(!old) return;
+    if(el.type === "file" || el.id === "photoPreview") el.replaceWith(old);
+    else el.value = old.value;
+    if(focus && focus.k === k){
+      var t = old.isConnected ? old : el;
+      t.focus({ preventScroll:true });
+      try { t.setSelectionRange(focus.a, focus.b); } catch(e){}
+    }
+  });
+  var q = document.getElementById("searchInput");
+  if(q && q.value) document.getElementById("searchResults").innerHTML = searchResults(q.value.trim());
+}
+function draw(){
   if(!S.user){ appEl.innerHTML = authView(); return; }
   if(S.loaded && !myProf() && !S.editing){ appEl.innerHTML = profileForm(true); return; }
   var body = "";
@@ -722,12 +785,15 @@ function render(){
   else if(S.view === "chat") body = chatView();
   appEl.innerHTML = header() + '<main class="wrap">' + body + '</main>'
     + (S.view !== "profile" && S.view !== "messages" && S.view !== "chat" && !S.composer
-        ? '<button class="fab" data-act="compose" aria-label="New thread">+</button>' : "")
+        ? '<button class="fab" data-act="compose" aria-label="New thread">' + icon("plus",30) + '</button>' : "")
     + bottomNav() + drawer() + composerView()
     + (S.editing ? profileForm(false) : "");
   if(S.view === "chat") window.scrollTo(0, document.body.scrollHeight);
 }
-function go(view){ S.view = view; S.drawer = false; S.menuFor = null; S.profMenu = false;
+var subs = [], chatOff = null;
+function stopChat(){ if(chatOff){ chatOff(); chatOff = null; } }
+function go(view){ if(view !== "chat") stopChat();
+  S.view = view; S.drawer = false; S.menuFor = null; S.profMenu = false;
   window.scrollTo(0, 0); render(); }
 function openProfile(uid){
   S.profileUid = uid; S.profileTab = "threads"; S.bioOpen = false;
@@ -736,9 +802,9 @@ function openProfile(uid){
   go("profile");
 }
 function openChat(uid){
-  S.chatUid = uid; S.chatMsgs = {};
+  stopChat(); S.chatUid = uid; S.chatMsgs = {};
   var key = [me(), uid].sort().join("_");
-  onValue(ref(db, "microblog/dms/" + key + "/messages"), function(snap){
+  chatOff = onValue(ref(db, "microblog/dms/" + key + "/messages"), function(snap){
     if(S.chatUid === uid){ S.chatMsgs = snap.val() || {}; if(S.view === "chat") render(); }
   });
   go("chat");
@@ -794,18 +860,8 @@ document.addEventListener("click", function(e){
   else if(act === "compose"){ S.drawer = false; S.composer = true; render();
     var t = document.getElementById("postText"); if(t) t.focus(); }
   else if(act === "closecompose"){ S.composer = false; S.ghost = false; S.friends = false; render(); }
-  else if(act === "ghost"){
-    var keep = { text:val("postText"), extra:val("extraText"), comm:val("community") };
-    S.ghost = !S.ghost; render();
-    document.getElementById("postText").value = keep.text;
-    document.getElementById("extraText").value = keep.extra;
-    document.getElementById("community").value = keep.comm; }
-  else if(act === "friends"){
-    var keep2 = { text:val("postText"), extra:val("extraText"), comm:val("community") };
-    S.friends = !S.friends; render();
-    document.getElementById("postText").value = keep2.text;
-    document.getElementById("extraText").value = keep2.extra;
-    document.getElementById("community").value = keep2.comm; }
+  else if(act === "ghost"){ S.ghost = !S.ghost; render(); }
+  else if(act === "friends"){ S.friends = !S.friends; render(); }
   else if(act === "insert"){
     var ta = document.getElementById("postText");
     if(ta){ ta.value = (ta.value + el.dataset.text).slice(0, 500); ta.focus(); } }
@@ -894,9 +950,11 @@ function submitReply(){
   var mp = myProf() || {};
   var reply = { uid:me(), name:mp.name || "", text:text, at:serverTimestamp() };
   if(mp.photo) reply.photo = mp.photo;
+  document.getElementById("replyText").value = "";
   push(ref(db, "microblog/posts/" + S.threadId + "/replies"), reply)
     .then(function(){ toast("Reply posted"); })
-    .catch(function(err){ toast(err.message); });
+    .catch(function(err){ var b = document.getElementById("replyText");
+      if(b && !b.value) b.value = text; toast(err.message); });
 }
 function submitMsg(){
   var text = val("chatText").trim();
@@ -941,28 +999,34 @@ function saveProfile(){
   } else finish(null);
 }
 onAuthStateChanged(auth, function(user){
+  subs.forEach(function(off){ off(); }); subs = []; stopChat();
   S.user = user;
+  Object.assign(S, { profiles:{}, posts:{}, follows:{}, inbox:{}, views:{}, chatMsgs:{}, dismissed:{},
+    view:"feed", tab:"foryou", profileUid:null, threadId:null, chatUid:null, drawer:false,
+    composer:false, editing:false, ghost:false, friends:false, busy:false, menuFor:null,
+    profMenu:false, loaded:false });
+  appEl.innerHTML = "";
   if(!user){ S.loaded = false; render(); return; }
-  onValue(ref(db, "microblog/profiles"), function(snap){
+  subs.push(onValue(ref(db, "microblog/profiles"), function(snap){
     S.profiles = snap.val() || {}; S.loaded = true;
-    if(!S.composer && !S.editing) render();
-  });
-  onValue(ref(db, "microblog/posts"), function(snap){
+    render();
+  }));
+  subs.push(onValue(ref(db, "microblog/posts"), function(snap){
     S.posts = snap.val() || {};
-    if(!S.composer && !S.editing) render();
-  });
-  onValue(ref(db, "microblog/follows"), function(snap){
+    render();
+  }));
+  subs.push(onValue(ref(db, "microblog/follows"), function(snap){
     S.follows = snap.val() || {};
-    if(!S.composer && !S.editing) render();
-  });
-  onValue(ref(db, "microblog/inbox/" + user.uid), function(snap){
+    render();
+  }));
+  subs.push(onValue(ref(db, "microblog/inbox/" + user.uid), function(snap){
     S.inbox = snap.val() || {};
     if(S.view === "messages") render();
-  });
-  onValue(ref(db, "microblog/profileViews"), function(snap){
+  }));
+  subs.push(onValue(ref(db, "microblog/profileViews"), function(snap){
     S.views = snap.val() || {};
     if(S.view === "profile") render();
-  });
+  }));
   render();
 });
 render();

@@ -345,7 +345,7 @@ var storage = getStorage(app);
 
 var S = { user:null, profiles:{}, posts:{}, follows:{}, inbox:{}, views:{},
   view:"feed", tab:"foryou", profileUid:null, profileTab:"threads",
-  threadId:null, chatUid:null, chatMsgs:{}, drawer:false, composer:false,
+  threadId:null, community:"", chatUid:null, chatMsgs:{}, drawer:false, composer:false,
   replyTo:null, ghost:false, friends:false, authMode:"in", busy:false,
   dismissed:{}, files:[], viewer:null, menuFor:null, profMenu:false, bioOpen:false, loaded:false };
 var appEl = document.getElementById("app");
@@ -624,8 +624,7 @@ function postCard(p){
     + '<div class="line"></div></div><div class="pbody">'
     + '<div class="phead"><button class="uname" data-act="profile" data-uid="' + esc(p.uid) + '">'
     + esc(userOf(p.uid, p.name)) + '</button>' + badge(p.uid)
-    + (p.community ? '<span class="ctag" style="font-size:14px;white-space:nowrap;overflow:hidden;'
-        + 'text-overflow:ellipsis">' + icon("chevron",12) + ' ' + esc(p.community) + '</span>' : "")
+    + (p.community ? ctag(p.community) : "")
     + (isGhost(p) ? '<span title="Ghost post" style="font-size:15px">' + icon("ghost",15) + '</span>' : "")
     + (p.audience === "friends" ? '<span title="Threads Friends" style="color:var(--mute)">' + icon("star",14,true) + '</span>' : "")
     + '<span class="ptime">' + fmtTime(p.at) + '</span>'
@@ -781,7 +780,7 @@ function header(){
     else sub = '<div class="subbar"><b>' + TAB_LABEL[S.tab] + '</b></div>';
   } else {
     var titles = { search:"Search", activity:"Activity", messages:"Messages",
-      thread:"Thread", chat:"@" + userOf(S.chatUid) };
+      thread:"Thread", community:S.community, chat:"@" + userOf(S.chatUid) };
     sub = '<div class="subbar"><button data-act="back" aria-label="Back">' + icon("back",22) + '</button>'
       + (S.view === "chat" ? avatar(S.chatUid, 32) : "")
       + '<b>' + esc(titles[S.view] || "") + '</b>' + (S.view === "chat" ? badge(S.chatUid) : "") + '</div>';
@@ -867,6 +866,26 @@ function actionRow(id, rid, o, card){
     + tbtn("share", id, rid, "Share", icon("share",20))
     + '</div>';
 }
+function replyMenu(pid, rid, r){
+  if(r.uid !== me()) return "";
+  var key = "r:" + rid;
+  return '<span style="position:relative;margin-left:auto">'
+    + '<button data-act="menu" data-id="' + esc(key) + '" aria-label="Comment options" style="padding:4px;color:var(--mute)">' + icon("dots",18) + '</button>'
+    + (S.menuFor === key ? '<div class="menu"><button data-act="delreply" data-id="' + esc(pid) + '" data-rid="' + esc(rid)
+        + '" style="color:#dc2626">Delete comment</button></div>' : "")
+    + '</span>';
+}
+function ctag(name){
+  return '<button class="ctag" data-act="community" data-name="' + esc(name) + '" style="font-size:14px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'
+    + icon("chevron",12) + ' ' + esc(name) + '</button>';
+}
+function communityKey(name){ return String(name || "").trim().toLowerCase(); }
+function communityView(){
+  var key = communityKey(S.community);
+  var list = allPosts().filter(function(p){ return visible(p) && communityKey(p.community) === key; });
+  if(!list.length) return emptyState("No posts here","Posts tagged with this community show up here.","Back to feed","home");
+  return list.map(postCard).join("");
+}
 function threadView(){
   var p = S.posts[S.threadId];
   if(!p) return emptyState("Post not found","It may have been deleted.","Back to feed","home");
@@ -881,7 +900,7 @@ function threadView(){
   var h = '<article class="post tv"><div class="thead">' + avatar(p.uid, 46, p.name, p.photo, false) + who(p.uid, p.name)
     + '<span class="ptime">' + fmtTime(p.at) + '</span>'
     + (p.uid !== me() ? '<button class="tfollow' + (amFollowing(p.uid) ? " ing" : "") + '" data-act="follow" data-uid="' + esc(p.uid) + '">' + (amFollowing(p.uid) ? "Following" : "Follow") + '</button>' : "")
-    + '</div>' + (p.text ? '<div class="ptext">' + rich(p.text) + '</div>' : "") + song + mediaStrip(p) + actionRow(p.id, "", p) + '</article>'
+    + '</div>' + (p.community ? '<div>' + ctag(p.community) + '</div>' : "") + (p.text ? '<div class="ptext">' + rich(p.text) + '</div>' : "") + song + mediaStrip(p) + actionRow(p.id, "", p) + '</article>'
     + '<div class="tsort"><button data-act="rsort">' + (S.replySort === "new" ? "Newest" : "Top") + ' \u25BE</button><button class="muted" data-act="tact">View activity \u203A</button></div>';
   if(S.showAct){
     var ids = Object.keys(Object.assign({}, p.likes, p.reposts));
@@ -890,7 +909,7 @@ function threadView(){
   if(!replies.length) h += '<p class="muted" style="padding:32px 16px;text-align:center;font-size:14px">No replies yet.</p>';
   h += replies.map(function(r){
     return '<article class="post treply">' + avatar(r.uid, 40, r.name, r.photo, false) + '<div style="flex:1;min-width:0"><div class="phead">'
-      + who(r.uid, r.name) + '<span class="ptime">' + fmtTime(r.at) + '</span></div>'
+      + who(r.uid, r.name) + '<span class="ptime">' + fmtTime(r.at) + '</span>' + replyMenu(p.id, r.id, r) + '</div>'
       + (r.text ? '<div class="ptext">' + rich(r.text) + '</div>' : "") + songRow(r.music)
       + (r.media ? mediaOfReply(r.media) : "") + actionRow(p.id, r.id, r) + '</div></article>';
   }).join("");
@@ -1036,7 +1055,7 @@ function profileView(){
     allPosts().forEach(function(x){
       Object.keys(x.replies || {}).forEach(function(rid){
         var r = x.replies[rid];
-        if(r.uid === uid) reps.push({ postId:x.id, text:r.text, at:r.at, name:r.name, photo:r.photo });
+        if(r.uid === uid) reps.push({ id:rid, uid:r.uid, postId:x.id, text:r.text, at:r.at, name:r.name, photo:r.photo });
       });
     });
     reps.sort(function(a,b){ return (b.at || 0) - (a.at || 0); });
@@ -1044,7 +1063,7 @@ function profileView(){
     return h + reps.map(function(r){
       return '<article class="post"><div class="prow">' + avatar(uid, 40, r.name, r.photo, false)
         + '<div class="pbody"><div class="phead"><span class="uname">' + esc(userOf(uid))
-        + '</span>' + badge(uid) + '<span class="ptime">' + fmtTime(r.at) + '</span></div>'
+        + '</span>' + badge(uid) + '<span class="ptime">' + fmtTime(r.at) + '</span>' + replyMenu(r.postId, r.id, r) + '</div>'
         + '<button class="ptext" data-act="thread" data-id="' + esc(r.postId) + '">'
         + rich(r.text) + '</button></div></div></article>';
     }).join("");
@@ -1351,7 +1370,7 @@ document.addEventListener("contextmenu", function(e){
   if(!e.target.closest("input,textarea")) e.preventDefault();
 });
 var stack = [], last = null, ignorePop = 0, restoring = false;
-var NAV = ["peopleMode","view","tab","profileUid","profileTab","threadId","chatUid","drawer","composer","picker","editing","menuFor","profMenu","viewer"];
+var NAV = ["peopleMode","view","tab","profileUid","profileTab","threadId","community","chatUid","drawer","composer","picker","editing","menuFor","profMenu","viewer"];
 function snapshot(){
   var o = { y:window.scrollY || 0 };
   NAV.forEach(function(k){ o[k] = S[k]; });
@@ -1359,7 +1378,7 @@ function snapshot(){
 }
 function layer(o){
   return [o.view, o.view === "feed" ? o.tab : "", o.view === "profile" || o.view === "people" ? o.profileUid + (o.peopleMode || "") : "",
-    o.view === "thread" ? o.threadId : "", o.view === "chat" ? o.chatUid : "",
+    o.view === "thread" ? o.threadId : "", o.view === "community" ? communityKey(o.community) : "", o.view === "chat" ? o.chatUid : "",
     !!o.drawer, !!o.composer, !!o.picker, !!o.editing, o.menuFor || "", !!o.profMenu, o.viewer || ""].join("|");
 }
 function atHome(o){
@@ -1561,6 +1580,7 @@ function draw(){
   var body = "";
   if(S.view === "feed") body = feedView();
   else if(S.view === "thread") body = threadView();
+  else if(S.view === "community") body = communityView();
   else if(S.view === "search") body = searchView();
   else if(S.view === "profile") body = profileView();
   else if(S.view === "activity") body = activityView();
@@ -1656,6 +1676,15 @@ document.addEventListener("click", function(e){
     var was = S.posts[id] && S.posts[id].bookmarks && S.posts[id].bookmarks[me()];
     toggleChild(id, "bookmarks"); toast(was ? "Removed from saved" : "Saved"); }
   else if(act === "menu"){ S.menuFor = S.menuFor === id ? null : id; render(); }
+  else if(act === "delreply"){
+    var own = ((S.posts[id] || {}).replies || {})[el.dataset.rid];
+    S.menuFor = null; render();
+    if(own && own.uid === me())
+      remove(ref(db, "microblog/posts/" + id + "/replies/" + el.dataset.rid))
+        .then(function(){ toast("Comment deleted"); })
+        .catch(function(){ toast("Couldn\u2019t delete that comment"); });
+  }
+  else if(act === "community"){ S.community = el.dataset.name; go("community"); }
   else if(act === "delpost"){
     S.menuFor = null; remove(ref(db, "microblog/posts/" + id)); toast("Deleted");
     if(S.view === "thread") go("feed"); }
@@ -1928,7 +1957,7 @@ onAuthStateChanged(auth, function(user){
   }, failed("inbox")));
   subs.push(onValue(ref(db, "microblog/postViews"), function(snap){
     S.postViews = snap.val() || {};
-    if(S.view === "thread" || S.view === "feed" || S.view === "profile") render();
+    if(S.view === "thread" || S.view === "feed" || S.view === "profile" || S.view === "community") render();
   }, function(){}));
   subs.push(onValue(ref(db, "microblog/profileViews"), function(snap){
     S.views = snap.val() || {};

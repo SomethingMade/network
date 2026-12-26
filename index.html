@@ -275,6 +275,25 @@ main.wrap{touch-action:pan-y;min-height:80vh}main.wrap .sugg{touch-action:pan-x 
 .ep-row:focus-within{box-shadow:inset 3px 0 0 var(--accent)}
 .ep-row span{display:block;font-size:12px;font-weight:600;color:var(--mute)}
 .ep-row input,.ep-row textarea{display:block;width:100%;border:0;background:none;color:var(--ink);font:inherit;font-size:16px;padding:4px 0 0;outline:0;resize:none}
+.au{max-width:440px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;background:#1745ff}
+.au-hero{color:#fff;padding:48px 24px 52px;position:relative}
+.au-hero svg{width:76px;height:76px;fill:#fff;display:block;margin-bottom:24px}
+.au-hero h1{font-size:30px;line-height:1.15;margin:0}
+.au-hero p{margin:8px 0 0;font-size:15px}
+.au-sheet{flex:1;background:var(--bg);border-radius:28px 28px 0 0;padding:20px 20px 32px}
+.au-switch{display:flex;background:var(--soft);border-radius:999px;padding:4px;margin-bottom:20px}
+.au-switch button{flex:1;padding:10px;border-radius:999px;font-weight:600;color:var(--mute)}
+.au-switch .sel{background:var(--bg);color:var(--ink)}
+.au-field{display:block;background:var(--soft);border:2px solid transparent;border-radius:14px;padding:8px 14px;margin-bottom:10px}
+.au-field:focus-within{border-color:var(--accent)}
+.au-field span{display:block;font-size:12px;font-weight:600;color:var(--mute)}
+.au-field input{width:100%;border:0;background:none;color:var(--ink);font:inherit;font-size:16px;outline:0;padding:3px 0}
+.au-show{display:block;margin-left:auto;font-size:13px;font-weight:600;color:var(--accent);padding:2px 0}
+.au-go,.au-google{width:100%;border-radius:999px;padding:14px;font-weight:700;font-size:16px}
+.au-go{background:#1745ff;color:#fff;margin-top:8px}
+.au-google{border:1px solid var(--rule)}
+.au-or{display:flex;align-items:center;gap:12px;color:var(--mute);font-size:13px;margin:16px 0}
+.au-or::before,.au-or::after{content:"";flex:1;height:1px;background:var(--rule)}
 </style>
 </head>
 <body>
@@ -1253,23 +1272,28 @@ document.addEventListener("change", function(e){
 });
 function authView(){
   var inn = S.authMode === "in";
-  return '<div class="auth"><div class="logo">' + logo(44) + '</div>'
-    + '<h1 style="text-align:center;font-size:22px;margin:16px 0 4px">'
-    + (inn ? "Log in" : "Create account") + '</h1>'
-    + '<p class="muted" style="text-align:center;font-size:14px;margin:0 0 24px">'
-    + 'Sign in with your Haba account.</p>'
-    + '<label class="field"><span>Email</span><input id="authEmail" type="email" autocomplete="email"></label>'
-    + '<label class="field"><span>Password</span><input id="authPass" type="password" '
-    + 'autocomplete="' + (inn ? "current-password" : "new-password") + '"></label>'
-    + '<p class="err" id="authErr"></p>'
-    + '<button class="blackbtn" data-act="authsubmit">' + (inn ? "Log in" : "Create account") + '</button>'
-    + '<button class="blackbtn" data-act="authgoogle" style="background:var(--soft);color:var(--ink);margin-top:10px">'
-    + 'Continue with Google</button>'
-    + '<p style="text-align:center;font-size:14px;margin-top:20px">'
-    + (inn ? "No account? " : "Already have an account? ")
-    + '<button data-act="authtoggle" style="font-weight:700;color:var(--accent)">'
-    + (inn ? "Sign up" : "Log in") + '</button></p></div>';
+  var mark = '<svg viewBox="80 80 360 360" aria-hidden="true"><path d="M130 110C195 93 257 112 299 151C325 176 340 211 341 246L293 202C270 179 242 158 211 155C192 153 174 155 158 161C174 176 187 188 196 198C173 214 153 237 148 267C141 313 172 354 214 365C248 374 280 363 310 348L391 313L428 350L337 353C320 354 309 366 308 383C308 396 312 407 320 420L257 420C195 420 139 388 116 331C91 270 111 209 159 171Z"/></svg>';
+  var tab = function(on, label){ return '<button type="button"' + (on ? ' class="sel" aria-pressed="true"' : ' data-act="authtoggle"') + '>' + label + '</button>'; };
+  return '<div class="au"><div class="au-hero">' + mark
+    + '<h1>' + (inn ? "Welcome back" : "Join the conversation") + '</h1>'
+    + '<p>' + (inn ? "Log in with your Haba account." : "Create your Haba account to start posting.") + '</p></div>'
+    + '<div class="au-sheet"><div class="au-switch">' + tab(inn, "Log in") + tab(!inn, "Sign up") + '</div>'
+    + '<label class="au-field"><span>Email</span><input id="authEmail" type="email" autocomplete="email" autocapitalize="none" placeholder="you@example.com"></label>'
+    + '<label class="au-field"><span>Password</span><input id="authPass" type="password" autocomplete="' + (inn ? "current-password" : "new-password") + '" placeholder="' + (inn ? "Your password" : "At least 6 characters") + '"></label>'
+    + '<button type="button" class="au-show" data-show="authPass">Show password</button>'
+    + '<p class="err" id="authErr" role="alert"></p>'
+    + '<button class="au-go" data-act="authsubmit">' + (inn ? "Log in" : "Create account") + '</button>'
+    + '<div class="au-or">or</div>'
+    + '<button class="au-google" data-act="authgoogle"><b>G</b> Continue with Google</button></div></div>';
 }
+document.addEventListener("click", function(e){
+  var btn = e.target.closest("[data-show]");
+  var input = btn && document.getElementById(btn.dataset.show);
+  if(!input) return;
+  var hidden = input.type === "password";
+  input.type = hidden ? "text" : "password";
+  btn.textContent = hidden ? "Hide password" : "Show password";
+});
 var swipe = null;
 function swipeTabs(dir){
   var feed = S.view === "feed";

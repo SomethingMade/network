@@ -496,6 +496,47 @@ function postCard(p){
     + icon("save",19,saved) + '</span></button>'
     + '</div></div></div></article>';
 }
+// "For you" ranking. Scores are kept until refresh so posts don't jump while you read.
+var rank = { uid:"", scores:{} };
+function resetRank(){ rank = { uid:me(), scores:{} }; }
+function affinities(){
+  var a = {}, u = me();
+  Object.keys(S.posts).forEach(function(id){
+    var p = S.posts[id]; if(!p || p.uid === u) return;
+    var n = (p.likes && p.likes[u] ? 1 : 0) + (p.reposts && p.reposts[u] ? 2 : 0)
+      + (p.bookmarks && p.bookmarks[u] ? 2 : 0)
+      + Object.keys(p.replies || {}).filter(function(k){ return p.replies[k].uid === u; }).length * 3;
+    if(n) a[p.uid] = (a[p.uid] || 0) + n;
+  });
+  return a;
+}
+function others(obj, author){ return Object.keys(obj || {}).filter(function(k){ return k !== author; }).length; }
+function scoreOf(p, aff){
+  var hours = Math.max(0, (Date.now() - (p.at || Date.now())) / 3600000);
+  var replies = Object.keys(p.replies || {}).filter(function(k){ return p.replies[k].uid !== p.uid; }).length;
+  var engagement = 1 + others(p.likes, p.uid) + replies * 3 + others(p.reposts, p.uid) * 2
+    + others(p.bookmarks, p.uid) * 2;
+  var boost = 1 + Math.min(aff[p.uid] || 0, 20) * 0.1;
+  if(p.uid !== me() && amFollowing(p.uid)) boost *= 2;
+  if(p.uid === me() && hours < 0.25) boost *= 50; // your new post shows first
+  return engagement * boost / Math.pow(hours + 2, 1.5);
+}
+function rankPosts(list){
+  if(rank.uid !== me()) resetRank();
+  var aff = null;
+  list.forEach(function(p){
+    if(rank.scores[p.id] === undefined) rank.scores[p.id] = scoreOf(p, aff || (aff = affinities()));
+  });
+  // each extra post by the same author counts for less, so one person can't fill the feed
+  var seen = {};
+  return list.slice().sort(function(a,b){ return rank.scores[b.id] - rank.scores[a.id]; })
+    .map(function(p){
+      var n = seen[p.uid] || 0; seen[p.uid] = n + 1;
+      return { p:p, s:rank.scores[p.id] * Math.pow(0.6, n) };
+    })
+    .sort(function(a,b){ return b.s - a.s; })
+    .map(function(x){ return x.p; });
+}
 function feedPosts(){
   var list = allPosts().filter(visible);
   if(S.tab === "ghost") return list.filter(isGhost);
@@ -506,7 +547,7 @@ function feedPosts(){
     return allPosts().filter(function(p){ return visible(p) && p.bookmarks && p.bookmarks[me()]; });
   if(S.tab === "liked")
     return allPosts().filter(function(p){ return visible(p) && p.likes && p.likes[me()]; });
-  return list;
+  return rankPosts(list);
 }
 var TAB_LABEL = { foryou:"For you", following:"Following", saved:"Saved",
   liked:"Liked", ghost:"Ghost posts" };
@@ -1053,6 +1094,59 @@ function fieldScope(el){
   if(el.closest("#profileForm")) return "profile";
   return [me() ? S.view : "auth", S.threadId, S.chatUid].join("|");
 }
+// Autoplay: the video or song nearest the middle of the screen loops, muted until you turn sound on.
+var soundOn = false, autoAudio = new Audio(), autoEl = null, autoQueued = false;
+autoAudio.loop = true;
+var soundBtn = document.createElement("button");
+soundBtn.type = "button"; soundBtn.hidden = true;
+soundBtn.style.cssText = "position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:30;padding:10px 14px;border-radius:999px;background:rgba(0,0,0,.75);color:#fff;font-weight:600;font-size:14px";
+function paintSound(){
+  soundBtn.textContent = soundOn ? "\uD83D\uDD0A Sound on" : "\uD83D\uDD07 Tap for sound";
+}
+function playAuto(m){
+  m.muted = !soundOn;
+  var p = m.play();
+  if(p) p.catch(function(err){
+    if(err.name === "NotAllowedError" && !m.muted){ soundOn = false; m.muted = true; paintSound(); m.play().catch(function(){}); }
+  });
+}
+soundBtn.addEventListener("click", function(e){
+  e.stopPropagation(); soundOn = !soundOn; paintSound();
+  if(autoEl) playAuto(autoEl.tagName === "VIDEO" ? autoEl : autoAudio);
+});
+document.body.appendChild(soundBtn); paintSound();
+function pickAuto(){
+  if(document.hidden || S.viewer || S.composer || S.drawer || S.picker || S.editing || player) return null;
+  var best = null, dist = Infinity, mid = window.innerHeight / 2;
+  appEl.querySelectorAll(".post video, .post .song").forEach(function(el){
+    var r = el.getBoundingClientRect(), box = (el.closest(".gallery") || el).getBoundingClientRect();
+    var h = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0);
+    var w = Math.min(r.right, box.right) - Math.max(r.left, box.left);
+    if(!r.height || h / r.height < 0.6 || w / r.width < 0.6) return;
+    var d = Math.abs((r.top + r.bottom) / 2 - mid);
+    if(d < dist){ best = el; dist = d; }
+  });
+  return best;
+}
+function runAuto(){
+  autoQueued = false;
+  var el = pickAuto(), video = el && el.tagName === "VIDEO" ? el : null;
+  var btn = el && !video ? el.querySelector('[data-act="play"]') : null;
+  var url = btn ? btn.dataset.url : "";
+  appEl.querySelectorAll(".post video").forEach(function(v){ if(v !== video) v.pause(); });
+  if(!url) autoAudio.pause();
+  autoEl = video || (url ? el : null);
+  soundBtn.hidden = !autoEl;
+  if(video){ video.loop = true; video.playsInline = true; if(video.paused) playAuto(video); }
+  else if(url){
+    if(autoAudio.getAttribute("src") !== url) autoAudio.src = url;
+    if(autoAudio.paused) playAuto(autoAudio);
+  }
+}
+function queueAuto(){ if(!autoQueued){ autoQueued = true; requestAnimationFrame(runAuto); } }
+document.addEventListener("scroll", queueAuto, { passive:true, capture:true });
+window.addEventListener("resize", queueAuto);
+document.addEventListener("visibilitychange", runAuto);
 function render(){
   var kept = {}, focus = null;
   appEl.querySelectorAll("input[id],textarea[id],#photoPreview").forEach(function(el){
@@ -1070,6 +1164,7 @@ function render(){
   var key = S.view === "feed" ? S.tab : "";
   if(key && key !== shownKey) window.scrollTo(0, scrollPos[key] || 0);
   shownKey = key;
+  queueAuto();
   syncHistory();
   appEl.querySelectorAll("input[id],textarea[id],#photoPreview").forEach(function(el){
     var k = fieldScope(el) + ":" + el.id, old = kept[k];
@@ -1146,8 +1241,8 @@ document.addEventListener("click", function(e){
   var act = el.dataset.act, uid = el.dataset.uid, id = el.dataset.id;
   if(act === "drawer"){ S.drawer = true; render(); }
   else if(act === "closedrawer"){ S.drawer = false; render(); }
-  else if(act === "home"){ S.tab = "foryou"; go("feed"); }
-  else if(act === "tab"){ S.tab = el.dataset.tab; go("feed"); }
+  else if(act === "home"){ resetRank(); S.tab = "foryou"; go("feed"); }
+  else if(act === "tab"){ resetRank(); S.tab = el.dataset.tab; go("feed"); }
   else if(act === "back"){
     if(stack.length) history.back(); else
     if(S.view === "chat") go("messages"); else { S.tab = "foryou"; go("feed"); } }
@@ -1187,7 +1282,7 @@ document.addEventListener("click", function(e){
   else if(act === "closemusic"){ stopSong(); S.picker = false; render(); }
   else if(act === "picksong"){ S.music = songs[el.dataset.i] || null; stopSong(); S.picker = false; render(); }
   else if(act === "nosong"){ stopSong(); S.music = null; render(); }
-  else if(act === "play") playSong(el.dataset.url);
+  else if(act === "play"){ if(S.playing === el.dataset.url) soundOn = false; else autoAudio.pause(); paintSound(); playSong(el.dataset.url); }
   else if(act === "post") submitPost();
   else if(act === "sendreply") submitReply();
   else if(act === "sendmsg") submitMsg();
@@ -1255,7 +1350,7 @@ function submitPost(){
     push(ref(db, "microblog/posts"), post).then(function(){
       var wasGhost = S.ghost;
       S.busy = false; S.composer = false; S.ghost = false; S.friends = false; S.music = null; stopSong(); clearFiles();
-      S.tab = wasGhost ? "ghost" : "foryou"; go("feed");
+      resetRank(); S.tab = wasGhost ? "ghost" : "foryou"; go("feed");
       toast(wasGhost ? "Ghost post live for 24 hours" : "Posted");
     }).catch(function(err){
       S.busy = false; setErr("composeErr", err.message);

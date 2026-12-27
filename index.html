@@ -404,6 +404,21 @@ button:active,.adbar:active{transform:scale(.96)}
 .msg.mine.last .bubble{border-bottom-right-radius:6px}.msg.theirs.last .bubble{border-bottom-left-radius:6px}
 .msgmeta{margin-top:3px;font-size:11px;color:var(--mute)}.msgmeta.mine{text-align:right}.msgmeta.theirs{padding-left:36px}
 .chatbar .send{width:44px;height:44px;display:flex;align-items:center;justify-content:center}.chatbar .send.idle{opacity:.45}
+html,body{-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%;text-size-adjust:100%}
+body,button,input,textarea,select{font-family:Figtree,-apple-system,"Segoe UI",Roboto,sans-serif}
+.firstpost{margin:12px 16px;padding:16px;border-radius:18px;background:var(--soft)}
+.firstpost p{margin:4px 0 8px;font-size:14px}
+.firstpost button{display:block;width:100%;min-height:44px;margin-top:6px;padding:8px 14px;border-radius:12px;background:var(--bg);text-align:left;font-size:14px}
+.firstpost button.muted{background:none;text-align:center}
+.splash svg{animation:splashIn .5s cubic-bezier(.2,1.6,.4,1) both,splashFloat 1.4s .5s ease-in-out infinite}
+@keyframes splashIn{from{opacity:0;transform:scale(.4) rotate(-25deg)}to{opacity:1;transform:none}}
+@keyframes splashFloat{50%{transform:translateY(-8px) scale(1.08) rotate(4deg)}}
+.logo.spin svg{animation:logoSpin .7s cubic-bezier(.3,1.4,.5,1)}
+@keyframes logoSpin{40%{transform:rotate(200deg) scale(.75)}to{transform:rotate(360deg)}}
+.shuffled .post{animation:cardIn .4s ease both}
+.shuffled .post:nth-of-type(2n){animation-delay:.07s}.shuffled .post:nth-of-type(3n){animation-delay:.14s}
+@keyframes cardIn{from{opacity:0;transform:translateX(24px) rotate(1deg)}}
+@media(prefers-reduced-motion:reduce){.splash svg,.logo.spin svg,.shuffled .post{animation:none}}
 </style>
 </head>
 <body>
@@ -815,9 +830,16 @@ function scoreOf(p, aff){
 }
 function rankPosts(list){
   if(rank.uid !== me()) resetRank();
-  var aff = null;
+  var aff = null, total = {};
+  allPosts().forEach(function(p){ total[p.uid] = (total[p.uid] || 0) + 1; });
   list.forEach(function(p){
-    if(rank.scores[p.id] === undefined) rank.scores[p.id] = scoreOf(p, aff || (aff = affinities()));
+    if(rank.scores[p.id] !== undefined) return;
+    var score = scoreOf(p, aff || (aff = affinities()));
+    var hours = (Date.now() - (p.at || Date.now())) / 3600000;
+    if(p.uid !== me() && total[p.uid] <= 3 && hours < 48) score *= 1.8; // help newcomers get seen
+    if(p.uid !== me() && hours < 6 && !Object.keys(p.replies || {}).length) score *= 1.3; // fresh posts awaiting a reply
+    if(rank.shuffle) score *= 0.3 + Math.random() * 1.7;
+    rank.scores[p.id] = score;
   });
   // each extra post by the same author counts for less, so one person can't fill the feed
   var seen = {};
@@ -1051,6 +1073,13 @@ function emptyState(title, text, btn, act){
   return '<div class="empty"><div class="big">' + logo(44) + '</div><b>' + esc(title) + '</b><p>'
     + esc(text) + '</p><button class="pill" data-act="' + act + '">' + esc(btn) + '</button></div>';
 }
+var STARTERS = ["Hi, I\u2019m new here. I\u2019m into ", "Something I\u2019m working on: ", "My unpopular opinion: "];
+function firstPostCard(){
+  if(S.tab !== "foryou" || S.nudgeOff || allPosts().some(function(p){ return p.uid === me(); })) return "";
+  return '<div class="firstpost"><b>Say hello with your first thread</b><p class="muted">One line is enough. Pick a starter:</p>'
+    + STARTERS.map(function(t, i){ return '<button data-act="starter" data-i="' + i + '">' + esc(t.trim()) + '\u2026</button>'; }).join("")
+    + '<button class="muted" data-act="nudgeoff">Not now</button></div>';
+}
 function feedView(){
   var posts = feedPosts();
   var mp = myProf();
@@ -1062,9 +1091,9 @@ function feedView(){
     if(S.tab === "liked") return h + emptyState("Nothing liked yet","Posts you like will show up here.","New thread","compose");
     if(S.tab === "ghost") return h + emptyState("No ghost posts","Ghost posts disappear after 24 hours.","New thread","compose");
     if(S.tab === "following") return h + emptyState("Nothing here yet","Follow people and their posts will show up here.","Find people","search");
-    return h + emptyState("No threads yet","Be the first to post.","New thread","compose");
+    return h + firstPostCard() + emptyState("No threads yet","Be the first to post.","New thread","compose");
   }
-  return h + posts.map(postCard).join("");
+  return h + firstPostCard() + posts.map(postCard).join("");
 }
 function tbtn(act, id, rid, label, inner){
   return '<button class="act" data-act="' + act + '" data-id="' + esc(id) + '" data-rid="' + esc(rid || "") + '" aria-label="' + label + '">' + inner + '</button>';
@@ -1078,7 +1107,7 @@ function actionRow(id, rid, o, card){
     + tbtn(replyAct, id, rid, "Reply", icon("reply",20) + (rid ? "" : n(o.replies)))
     + tbtn(rid ? "rrepost" : "repost", id, rid, "Repost", '<span class="' + (has(o.reposts) ? "green" : "") + '">' + icon("repost",20) + n(o.reposts) + '</span>')
     + tbtn(rid ? "rlike" : "like", id, rid, "Like", '<span class="' + (has(o.likes) ? "on" : "") + '">' + icon("heart",20,has(o.likes)) + n(o.likes) + '</span>')
-    + (rid ? "" : tbtn(replyAct, id, rid, "Views", icon("views",20) + n((S.postViews || {})[id])))
+    + (rid || card ? "" : tbtn(replyAct, id, rid, "Views", icon("views",20) + n((S.postViews || {})[id])))
     + tbtn(rid ? "rbookmark" : "bookmark", id, rid, "Save", '<span class="' + (has(o.bookmarks) ? "saved" : "") + '">' + icon("save",20,has(o.bookmarks)) + '</span>')
     + tbtn("share", id, rid, "Share", icon("share",20))
     + '</div>';
@@ -1995,7 +2024,17 @@ document.addEventListener("click", function(e){
     document.getElementById("drawerList").value = ""; S.drawerAdd = false;
     setMine("lists/l" + Date.now(), { name:dn }); }
   else if(act === "closedrawer"){ S.drawer = false; render(); }
-  else if(act === "home"){ resetRank(); S.tab = "foryou"; go("feed"); }
+  else if(act === "home"){
+    var fromLogo = el.classList.contains("logo");
+    resetRank(); rank.shuffle = fromLogo; S.tab = "foryou"; go("feed");
+    if(fromLogo){
+      render(); window.scrollTo(0, 0);
+      var mark = document.querySelector(".top .logo");
+      if(mark) mark.classList.add("spin");
+      appEl.classList.remove("shuffled"); void appEl.offsetWidth; appEl.classList.add("shuffled");
+      setTimeout(function(){ appEl.classList.remove("shuffled"); }, 700);
+    }
+  }
   else if(act === "tab"){ resetRank(); S.tab = el.dataset.tab; go("feed"); }
   else if(act === "back"){
     if(stack.length) history.back(); else
@@ -2112,6 +2151,12 @@ document.addEventListener("click", function(e){
   else if(act === "closecompose"){ S.quote = null; S.composer = false; S.ghost = false; S.friends = false; S.music = null; stopSong(); clearFiles(); render(); }
   else if(act === "ghost"){ S.ghost = !S.ghost; render(); }
   else if(act === "friends"){ S.friends = !S.friends; render(); }
+  else if(act === "starter"){
+    if(!draft.postText) draft.postText = STARTERS[el.dataset.i];
+    S.friends = prefs.friendsDefault; S.quote = null; S.composer = true; render();
+    var st = document.getElementById("postText"); if(st){ st.focus(); st.setSelectionRange(st.value.length, st.value.length); }
+  }
+  else if(act === "nudgeoff"){ S.nudgeOff = true; render(); }
   else if(act === "adtoggle"){ S.ad = !S.ad; render(); }
   else if(act === "adcta"){ S.adCta = el.dataset.cta; render(); }
   else if(act === "insert"){

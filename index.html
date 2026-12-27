@@ -368,6 +368,10 @@ body.dopen .top,body.dopen main,body.dopen .bottomnav,body.dopen .fab{transform:
 .adchip{padding:7px 14px;border-radius:99px;border:1px solid var(--rule);font-size:14px}
 .adchip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #adTo{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--ink);font-size:16px}
+.qbox{display:block;width:100%;box-sizing:border-box;margin-top:8px;padding:10px 12px;border:1px solid var(--rule);border-radius:14px;text-align:left;color:var(--ink);font-size:14px}
+.qhead{display:flex;align-items:center;gap:6px}
+.qtext{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}
+.qbox>img,.qbox>video{display:block;width:100%;max-height:220px;object-fit:cover;border-radius:10px;margin-top:8px}
 </style>
 </head>
 <body>
@@ -704,6 +708,18 @@ function adTools(){
       return '<button class="adchip' + (c === cta ? ' on' : '') + '" data-act="adcta" data-cta="' + c + '" aria-pressed="' + (c === cta) + '">' + c + '</button>';
     }).join("") + '</div><input id="adTo" maxlength="200" autocapitalize="none" aria-label="Where the button goes" placeholder="' + hint + '"></div>';
 }
+function quoteBox(q){
+  if(!q) return "";
+  var p = S.posts[q.id];
+  var o = p && visible(p) && (q.rid ? (p.replies || {})[q.rid] : p);
+  if(!o || S.mine.block[o.uid] || (q.rid && (p.hiddenReplies || {})[q.rid])) return '<div class="qbox muted">This post is unavailable</div>';
+  var m = mediaOf(o);
+  return '<button class="qbox" data-act="thread" data-id="' + esc(q.id) + '"><span class="qhead">' + avatar(o.uid, 20, o.name, o.photo, false)
+    + '<b>' + esc(userOf(o.uid, o.name)) + '</b>' + badge(o.uid) + '<span class="muted">' + fmtTime(o.at) + '</span></span>'
+    + (o.text ? '<span class="qtext">' + esc(o.text) + '</span>' : '')
+    + (m ? (m.type === "video" ? '<video src="' + esc(m.url) + '#t=0.1" muted playsinline preload="metadata"></video>' : '<img src="' + esc(m.url) + '" alt="" loading="lazy">') : '')
+    + '</button>';
+}
 function postCard(p){
   var liked = !!(p.likes && p.likes[me()]);
   var reposted = !!(p.reposts && p.reposts[me()]);
@@ -729,6 +745,7 @@ function postCard(p){
     + (p.location ? '<div class="muted" style="font-size:14px">' + icon("pin",14) + ' '
         + esc(p.location) + '</div>' : "")
     + media
+    + quoteBox(p.quote)
     + adBar(p)
     + songRow(p.music)
     + actionRow(p.id, "", p, true)
@@ -1014,7 +1031,12 @@ function postSheet(){
   if(!p) return "";
   var i = 'data-id="' + esc(id) + '"', u = 'data-uid="' + esc(p.uid) + '"', at = "@" + userOf(p.uid, p.name), h;
   var saved = !!(p.bookmarks && p.bookmarks[me()]);
-  if(S.sheetPage === "lists"){
+  if(S.sheetPage === "repost"){
+    var rid = S.quoteRid || "", target = rid ? (p.replies || {})[rid] : p;
+    var done = !!(target && target.reposts && target.reposts[me()]);
+    h = sheetItem("repost", done ? "Remove repost" : "Repost", "dorepost", i)
+      + sheetItem("reply", "Quote", "quote", i);
+  } else if(S.sheetPage === "lists"){
     h = '<b class="sh">Lists for ' + esc(at) + '</b>' + Object.keys(S.mine.lists).map(function(k){
       var l = S.mine.lists[k], has = !!(l.members && l.members[p.uid]);
       return sheetItem(has ? "save" : "listadd", (has ? "Remove from " : "Add to ") + l.name, "listtoggle", 'data-list="' + esc(k) + '" ' + u);
@@ -1093,7 +1115,7 @@ function threadView(){
   var h = '<article class="post tv"><div class="thead">' + avatar(p.uid, 46, p.name, p.photo, false) + who(p.uid, p.name)
     + '<span class="ptime">' + (isAd(p) ? 'Sponsored' : fmtTime(p.at)) + '</span>'
     + (p.uid !== me() ? '<button class="tfollow' + (amFollowing(p.uid) ? " ing" : "") + '" data-act="follow" data-uid="' + esc(p.uid) + '">' + (amFollowing(p.uid) ? "Following" : "Follow") + '</button>' : "")
-    + '</div>' + (p.community ? '<div>' + ctag(p.community) + '</div>' : "") + (p.text ? '<div class="ptext">' + rich(p.text) + '</div>' : "") + song + mediaStrip(p) + adBar(p) + actionRow(p.id, "", p) + '</article>'
+    + '</div>' + (p.community ? '<div>' + ctag(p.community) + '</div>' : "") + (p.text ? '<div class="ptext">' + rich(p.text) + '</div>' : "") + song + mediaStrip(p) + quoteBox(p.quote) + adBar(p) + actionRow(p.id, "", p) + '</article>'
     + '<div class="tsort"><button data-act="rsort">' + (S.replySort === "new" ? "Newest" : "Top") + ' \u25BE</button><button class="muted" data-act="tact">View activity \u203A</button></div>';
   if(S.showAct){
     var ids = Object.keys(Object.assign({}, p.likes, p.reposts));
@@ -1478,6 +1500,7 @@ function composerView(){
     + '<div style="width:44px;display:flex;justify-content:center;opacity:.5">'
     + avatar(me(), 24, mp.name, mp.photo, false) + '</div>'
     + '<textarea id="extraText" class="ctext" rows="2" maxlength="500" placeholder="Add to thread"></textarea></div>'
+    + quoteBox(S.quote).replace(' data-act="thread"', ' disabled')
     + adTools()
     + '<p class="err" id="composeErr"></p></div>'
     + (S.ghost ? '<p class="muted" style="text-align:center;font-size:13px;font-weight:500;margin:0">'
@@ -1898,7 +1921,22 @@ document.addEventListener("click", function(e){
   else if(act === "ptab"){ S.profileTab = el.dataset.tab; render(); }
   else if(act === "follow"){ S.profMenu = false; toggleFollow(uid); }
   else if(act === "like") toggleChild(id, "likes");
-  else if(act === "repost") toggleChild(id, "reposts");
+  else if(act === "repost" || act === "rrepost"){ S.menuFor = id; S.quoteRid = act === "rrepost" ? el.dataset.rid : ""; S.sheetPage = "repost"; render(); }
+  else if(act === "dorepost"){
+    var rid = S.quoteRid; S.menuFor = null;
+    if(!rid) toggleChild(id, "reposts");
+    else {
+      var reply = ((S.posts[id] || {}).replies || {})[rid] || {};
+      var at = ref(db, "microblog/posts/" + id + "/replies/" + rid + "/reposts/" + me());
+      (reply.reposts && reply.reposts[me()] ? remove(at) : set(at, true)).catch(function(){ toast("Couldn\u2019t save that"); });
+    }
+    render();
+  }
+  else if(act === "quote"){
+    S.quote = S.quoteRid ? { id:id, rid:S.quoteRid } : { id:id };
+    S.menuFor = null; S.viewer = null; S.composer = true; render();
+    var qt = document.getElementById("postText"); if(qt) qt.focus();
+  }
   else if(act === "bookmark"){
     var was = S.posts[id] && S.posts[id].bookmarks && S.posts[id].bookmarks[me()];
     toggleChild(id, "bookmarks"); toast(was ? "Removed from saved" : "Saved"); }
@@ -1959,8 +1997,8 @@ document.addEventListener("click", function(e){
   else if(act === "tact"){ S.showAct = !S.showAct; render(); }
   else if(act === "rbig"){ S.replyBig = !S.replyBig; render(); }
   else if(act === "rclear"){ S.replyFile = null; S.music = null; render(); }
-  else if(act === "rlike" || act === "rrepost" || act === "rbookmark"){
-    var field = { rlike:"likes", rrepost:"reposts", rbookmark:"bookmarks" }[act];
+  else if(act === "rlike" || act === "rbookmark"){
+    var field = { rlike:"likes", rbookmark:"bookmarks" }[act];
     var rr = ((S.posts[id] || {}).replies || {})[el.dataset.rid] || {};
     var rf = ref(db, "microblog/posts/" + id + "/replies/" + el.dataset.rid + "/" + field + "/" + me());
     (rr[field] && rr[field][me()] ? remove(rf) : set(rf, true)).catch(function(){ toast("Couldn\u2019t save that"); });
@@ -1979,9 +2017,9 @@ document.addEventListener("click", function(e){
     shareApp("Join me on the app. Download it on Google Play:");
   }
   else if(act === "chat") openChat(uid);
-  else if(act === "compose"){ S.drawer = false; S.composer = true; render();
+  else if(act === "compose"){ S.quote = null; S.drawer = false; S.composer = true; render();
     var t = document.getElementById("postText"); if(t) t.focus(); }
-  else if(act === "closecompose"){ S.composer = false; S.ghost = false; S.friends = false; S.music = null; stopSong(); clearFiles(); render(); }
+  else if(act === "closecompose"){ S.quote = null; S.composer = false; S.ghost = false; S.friends = false; S.music = null; stopSong(); clearFiles(); render(); }
   else if(act === "ghost"){ S.ghost = !S.ghost; render(); }
   else if(act === "friends"){ S.friends = !S.friends; render(); }
   else if(act === "adtoggle"){ S.ad = !S.ad; render(); }
@@ -2106,6 +2144,7 @@ function submitPost(){
   var comm = val("community").trim();
   if(comm) post.community = comm;
   if(S.friends) post.audience = "friends";
+  if(S.quote) post.quote = S.quote;
   var ghost = S.ghost;
   if(S.ad && isBiz(me())){
     var cta = S.adCta || CTAS[0];
@@ -2114,7 +2153,7 @@ function submitPost(){
     post.ad = { cta:cta, to:to };
     delete post.audience; ghost = false; // ads are public and don't expire
   }
-  S.ad = false;
+  S.ad = false; S.quote = null;
   var job = { post:post, files:files, urls:files.map(function(){ return null; }), ghost:ghost, error:false };
   jobs.push(job);
   S.composer = false; S.ghost = false; S.friends = false; S.music = null; stopSong(); clearFiles();
@@ -2212,7 +2251,7 @@ onAuthStateChanged(auth, function(user){
   S.user = user; S.authReady = true;
   Object.assign(S, { profiles:{}, posts:{}, follows:{}, inbox:{}, views:{}, chatMsgs:{}, dismissed:{},
     view:"feed", tab:"foryou", profileUid:null, threadId:null, chatUid:null, drawer:false,
-    composer:false, viewer:null, picker:false, music:null, editing:false, ghost:false, friends:false, ad:false, adCta:null, busy:false, menuFor:null,
+    composer:false, viewer:null, picker:false, music:null, editing:false, ghost:false, friends:false, ad:false, adCta:null, quote:null, quoteRid:"", busy:false, menuFor:null,
     profMenu:false, loaded:false });
   appEl.innerHTML = "";
   if(!user){ jobs.length = 0; paintJobs(); S.loaded = false; scrollPos = {}; clearCache(); render(); return; }

@@ -368,10 +368,15 @@ body.dopen .top,body.dopen main,body.dopen .bottomnav,body.dopen .fab{transform:
 .adchip{padding:7px 14px;border-radius:99px;border:1px solid var(--rule);font-size:14px}
 .adchip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #adTo{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--ink);font-size:16px}
-.qbox{display:block;width:100%;box-sizing:border-box;margin-top:8px;padding:10px 12px;border:1px solid var(--rule);border-radius:14px;text-align:left;color:var(--ink);font-size:14px}
-.qhead{display:flex;align-items:center;gap:6px}
-.qtext{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}
-.qbox>img,.qbox>video{display:block;width:100%;max-height:220px;object-fit:cover;border-radius:10px;margin-top:8px}
+.qbox{display:block;width:100%;box-sizing:border-box;margin-top:10px;padding:14px;border:1px solid var(--rule);border-radius:18px;color:var(--ink);cursor:pointer}
+.qhead{display:flex;align-items:center;gap:6px;min-width:0;font-size:15px;white-space:nowrap}
+.qhead>b{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.qcomm{display:flex;align-items:center;gap:4px;min-width:0}.qcomm>span{overflow:hidden;text-overflow:ellipsis}
+.qhead svg,.qtime{flex:none}
+.qtext{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;font-size:15px;line-height:1.4}
+.qmedia{display:block;position:relative;margin-top:10px;border-radius:14px;overflow:hidden}
+.qmedia>img,.qmedia>video{display:block;width:100%;max-height:420px;object-fit:cover}
+.qsnd{position:absolute;right:10px;bottom:10px;width:32px;height:32px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;display:flex;align-items:center;justify-content:center}
 </style>
 </head>
 <body>
@@ -708,17 +713,22 @@ function adTools(){
       return '<button class="adchip' + (c === cta ? ' on' : '') + '" data-act="adcta" data-cta="' + c + '" aria-pressed="' + (c === cta) + '">' + c + '</button>';
     }).join("") + '</div><input id="adTo" maxlength="200" autocapitalize="none" aria-label="Where the button goes" placeholder="' + hint + '"></div>';
 }
-function quoteBox(q){
+function quoteBox(q, preview){
   if(!q) return "";
   var p = S.posts[q.id];
   var o = p && visible(p) && (q.rid ? (p.replies || {})[q.rid] : p);
   if(!o || S.mine.block[o.uid] || (q.rid && (p.hiddenReplies || {})[q.rid])) return '<div class="qbox muted">This post is unavailable</div>';
-  var m = mediaOf(o);
-  return '<button class="qbox" data-act="thread" data-id="' + esc(q.id) + '"><span class="qhead">' + avatar(o.uid, 20, o.name, o.photo, false)
-    + '<b>' + esc(userOf(o.uid, o.name)) + '</b>' + badge(o.uid) + '<span class="muted">' + fmtTime(o.at) + '</span></span>'
-    + (o.text ? '<span class="qtext">' + esc(o.text) + '</span>' : '')
-    + (m ? (m.type === "video" ? '<video src="' + esc(m.url) + '#t=0.1" muted playsinline preload="metadata"></video>' : '<img src="' + esc(m.url) + '" alt="" loading="lazy">') : '')
-    + '</button>';
+  var m = mediaOf(o), media = "";
+  if(m && m.type === "video") media = '<span class="qmedia"><video src="' + esc(m.url) + '#t=0.1" muted playsinline loop preload="metadata"></video>'
+    + (preview ? '' : '<button class="qsnd" data-act="qsound" aria-label="Sound">' + icon(soundOn ? "vol" : "mute",18) + '</button>') + '</span>';
+  else if(m) media = '<span class="qmedia"><img src="' + esc(m.url) + '" alt="' + esc(o.text || "Photo") + '" loading="lazy"></span>';
+  var dots = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="7" cy="12" r="5"/><circle cx="17" cy="6.5" r="3.5"/><circle cx="17" cy="17.5" r="3.5"/></svg>';
+  return '<div class="qbox"' + (preview ? '' : ' data-act="thread" data-id="' + esc(q.id) + '" role="link" tabindex="0"') + '>'
+    + '<div class="qhead">' + avatar(o.uid, 24, o.name, o.photo, false) + '<b>' + esc(userOf(o.uid, o.name)) + '</b>' + badge(o.uid)
+    + (o.community ? '<span class="muted">\u203a</span><span class="ctag qcomm">' + dots + '<span>' + esc(o.community) + '</span></span>' : '')
+    + '<span class="muted qtime">' + fmtTime(o.at) + '</span></div>'
+    + (o.text ? '<div class="qtext">' + esc(o.text) + '</div>' : '')
+    + media + '</div>';
 }
 function postCard(p){
   var liked = !!(p.likes && p.likes[me()]);
@@ -1500,7 +1510,7 @@ function composerView(){
     + '<div style="width:44px;display:flex;justify-content:center;opacity:.5">'
     + avatar(me(), 24, mp.name, mp.photo, false) + '</div>'
     + '<textarea id="extraText" class="ctext" rows="2" maxlength="500" placeholder="Add to thread"></textarea></div>'
-    + quoteBox(S.quote).replace(' data-act="thread"', ' disabled')
+    + quoteBox(S.quote, true)
     + adTools()
     + '<p class="err" id="composeErr"></p></div>'
     + (S.ghost ? '<p class="muted" style="text-align:center;font-size:13px;font-weight:500;margin:0">'
@@ -1724,6 +1734,7 @@ var soundBtn = document.createElement("button");
 soundBtn.type = "button"; soundBtn.hidden = true;
 soundBtn.style.cssText = "position:fixed;left:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:30;padding:10px 14px;border-radius:999px;background:rgba(0,0,0,.75);color:#fff;font-weight:600;font-size:14px";
 function paintSound(){
+  document.querySelectorAll(".qsnd").forEach(function(b){ b.innerHTML = icon(soundOn ? "vol" : "mute",18); });
   soundBtn.textContent = soundOn ? "\uD83D\uDD0A Sound on" : "\uD83D\uDD07 Tap for sound";
   var tb = document.querySelector('[data-act="sound"]'); if(tb) tb.innerHTML = icon(soundOn ? "vol" : "mute",18);
 }
@@ -1761,7 +1772,7 @@ function runAuto(){
   if(!url) autoAudio.pause();
   autoEl = video || (url ? el : null);
   soundBtn.hidden = !autoEl || S.view === "thread";
-  appEl.querySelectorAll(".post video").forEach(paintVideo);
+  appEl.querySelectorAll(".post video").forEach(function(v){ if(!v.closest(".qbox")) paintVideo(v); });
   if(video){ video.loop = true; video.playsInline = true; if(video.paused && !video.dataset.stopped) playAuto(video); }
   else if(url){
     if(autoAudio.getAttribute("src") !== url) autoAudio.src = url;
@@ -1992,7 +2003,7 @@ document.addEventListener("click", function(e){
     if(S.view === "thread") go("feed"); }
   else if(act === "thread"){ S.onlyHidden = false; S.threadId = id; S.replyFile = null; S.music = null; S.showAct = false; S.replyBig = false;
     set(ref(db, "microblog/postViews/" + id + "/" + me()), true).catch(function(){}); go("thread"); }
-  else if(act === "sound") soundBtn.click();
+  else if(act === "sound" || act === "qsound") soundBtn.click();
   else if(act === "rsort"){ S.replySort = S.replySort === "new" ? "top" : "new"; render(); }
   else if(act === "tact"){ S.showAct = !S.showAct; render(); }
   else if(act === "rbig"){ S.replyBig = !S.replyBig; render(); }

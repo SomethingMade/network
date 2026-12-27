@@ -387,6 +387,23 @@ button:active,.adbar:active{transform:scale(.96)}
 #postBtn.idle{opacity:.45}
 #charCount{text-align:right;font-size:13px}#charCount.near{color:#e5484d;font-weight:700}
 .msgfail{display:block;margin-top:6px;min-height:32px;font-size:12px;font-weight:700;text-decoration:underline;color:inherit}
+.dmhead{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 8px}.dmhead h2{margin:0;font-size:26px}
+.dmhead button{min-height:40px;padding:0 16px;border-radius:99px;background:var(--soft);font-weight:700;font-size:14px}
+.dmrow{display:flex;align-items:center;gap:12px;padding:8px 16px}
+.dmopen{flex:1;min-width:0;min-height:56px;text-align:left}
+.dmline{display:flex;align-items:center;gap:6px}.dmline b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dmtime{margin-left:auto;flex:none;font-size:12px;color:var(--mute)}
+.dmlast{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mute);font-size:14px}
+.dmturn{flex:none;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--accent);font-size:11px;font-weight:700}
+.dayrow{text-align:center;margin:16px 0 10px}.dayrow span{padding:4px 12px;border-radius:99px;background:var(--soft);color:var(--mute);font-size:12px}
+.msg{display:flex;align-items:flex-end;gap:8px;margin-top:2px}.msg.first{margin-top:10px}.msg.mine{justify-content:flex-end}
+.msgav{width:28px;flex:none}
+.msg .bubble{margin:0;max-width:76%;border-radius:20px;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+.msg.mine .bubble{margin-left:0;border-radius:20px 6px 6px 20px}.msg.theirs .bubble{border-radius:6px 20px 20px 6px}
+.msg.mine.first .bubble{border-top-right-radius:20px}.msg.theirs.first .bubble{border-top-left-radius:20px}
+.msg.mine.last .bubble{border-bottom-right-radius:6px}.msg.theirs.last .bubble{border-bottom-left-radius:6px}
+.msgmeta{margin-top:3px;font-size:11px;color:var(--mute)}.msgmeta.mine{text-align:right}.msgmeta.theirs{padding-left:36px}
+.chatbar .send{width:44px;height:44px;display:flex;align-items:center;justify-content:center}.chatbar .send.idle{opacity:.45}
 </style>
 </head>
 <body>
@@ -855,6 +872,8 @@ document.addEventListener("toggle", function(e){ if(e.target.dataset && e.target
 // Composer: keep the unsent draft, count characters, show when Post is ready.
 var draft = { postText:"", extraText:"" };
 function syncComposer(){
+  var sb = document.querySelector(".chatbar .send"), ct = document.getElementById("chatText");
+  if(sb && ct) sb.classList.toggle("idle", !(ct.dataset.seen ? ct.value : chatDrafts[S.chatUid] || "").trim());
   var m = document.getElementById("chatText");
   if(m && !m.dataset.seen){ m.dataset.seen = 1; m.value = chatDrafts[S.chatUid] || ""; }
   var t = document.getElementById("postText"), x = document.getElementById("extraText");
@@ -864,7 +883,7 @@ function syncComposer(){
   if(c){ c.textContent = n ? n + "/500" : ""; c.classList.toggle("near", n > 450); }
   if(b) b.classList.toggle("idle", !(t.value.trim() || x.value.trim() || S.files.length || S.music));
 }
-document.addEventListener("input", function(e){ if(e.target.id === "chatText") chatDrafts[S.chatUid] = e.target.value;
+document.addEventListener("input", function(e){ if(e.target.id === "chatText"){ chatDrafts[S.chatUid] = e.target.value; syncComposer(); }
   if(e.target.id in draft){ draft[e.target.id] = e.target.value; syncComposer(); } });
 function settingsView(){
   function line(label, inner){ return '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--rule)"><span>' + label + '</span>' + inner + '</div>'; }
@@ -1491,23 +1510,23 @@ function messagesView(){
   var rows = Object.keys(S.inbox).map(function(uid){
     var v = S.inbox[uid] || {}; v.uid = uid; return v;
   }).sort(function(a,b){ return (b.at || 0) - (a.at || 0); });
-  var h = '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px 8px">'
-    + '<span class="muted" style="font-size:15px">Direct messages</span>'
-    + '<button data-act="search" style="background:var(--ink);color:var(--bg);border-radius:999px;padding:6px 16px;'
-    + 'font-weight:600;font-size:14px">New message</button></div>';
+  var h = '<div class="dmhead"><h2>Chats</h2><button data-act="search">New message</button></div>';
   if(!rows.length)
     return h + emptyState("No messages yet","Find someone and tap Message on their profile.","Find people","search");
   return h + rows.map(function(r){
-    return '<div style="display:flex;align-items:center;gap:12px;padding:12px 16px">'
-      + avatar(r.uid, 48, r.name, null, false)
-      + '<button data-act="chat" data-uid="' + esc(r.uid) + '" style="flex:1;min-width:0;text-align:left">'
-      + '<span style="display:flex;gap:8px;align-items:baseline"><b style="white-space:nowrap;overflow:hidden;'
-      + 'text-overflow:ellipsis">' + esc(userOf(r.uid, r.name)) + '</b>' + badge(r.uid)
-      + '<span class="muted" style="font-size:13px;flex-shrink:0">' + fmtTime(r.at) + '</span></span>'
-      + '<span class="muted" style="display:block;font-size:14px;white-space:nowrap;overflow:hidden;'
-      + 'text-overflow:ellipsis">' + (r.from === me() ? "You: " : "") + esc(r.last || "") + '</span></button>'
-      + '<span style="color:var(--rule)">' + icon("chevron",16) + '</span></div>';
+    var theirs = r.from !== me();
+    return '<div class="dmrow">' + avatar(r.uid, 54, r.name, null, false)
+      + '<button class="dmopen" data-act="chat" data-uid="' + esc(r.uid) + '">'
+      + '<span class="dmline"><b>' + esc(userOf(r.uid, r.name)) + '</b>' + badge(r.uid) + '<span class="dmtime">' + fmtTime(r.at) + '</span></span>'
+      + '<span class="dmline"><span class="dmlast">' + (chatDrafts[r.uid] ? '<em>Draft: </em>' + esc(chatDrafts[r.uid]) : (theirs ? "" : "You: ") + esc(r.last || "")) + '</span>'
+      + (theirs ? '<span class="dmturn">Your turn</span>' : '') + '</span></button></div>';
   }).join("");
+}
+function dayLabel(at){
+  var d = new Date(at), now = new Date(), y = new Date(); y.setDate(y.getDate() - 1);
+  if(d.toDateString() === now.toDateString()) return "Today";
+  if(d.toDateString() === y.toDateString()) return "Yesterday";
+  return d.toLocaleDateString([], { weekday:"short", day:"numeric", month:"short" });
 }
 function chatView(){
   var msgs = Object.keys(S.chatMsgs).map(function(id){
@@ -1519,10 +1538,17 @@ function chatView(){
       + avatar(S.chatUid, 76) + '</div><p style="font-weight:700;font-size:17px;margin:12px 0 0">'
       + esc(nameOf(S.chatUid)) + '</p><p class="muted" style="margin:2px 0 0;font-size:14px">@'
       + esc(userOf(S.chatUid)) + '</p><p class="muted" style="font-size:14px">Say hello below.</p></div>';
-  h += msgs.map(function(m){
-    return '<div class="bubble ' + (m.uid === me() ? "me" : "them") + '">' + esc(m.text)
-      + '<div style="font-size:11px;text-align:right;opacity:.6;margin-top:2px">'
-      + (sending[m.id] ? "Sending\u2026" : fmtTime(m.at)) + '</div></div>';
+  var joined = function(x, y){ return !!(x && y && x.uid === y.uid && Math.abs((y.at || Date.now()) - (x.at || Date.now())) < 300000
+    && dayLabel(x.at || Date.now()) === dayLabel(y.at || Date.now())); };
+  h += msgs.map(function(m, i){
+    var mine = m.uid === me(), at = m.at || Date.now(), prev = msgs[i-1];
+    var first = !joined(prev, m), last = !joined(m, msgs[i+1]);
+    var day = !prev || dayLabel(prev.at || Date.now()) !== dayLabel(at) ? '<div class="dayrow"><span>' + dayLabel(at) + '</span></div>' : '';
+    var meta = sending[m.id] ? "Sending\u2026" : last ? new Date(at).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" }) : "";
+    return day + '<div class="msg ' + (mine ? "mine" : "theirs") + (first ? " first" : "") + (last ? " last" : "") + '">'
+      + (mine ? "" : '<span class="msgav">' + (last ? avatar(S.chatUid, 28, null, null, false) : "") + '</span>')
+      + '<div class="bubble ' + (mine ? "me" : "them") + '">' + esc(m.text) + '</div></div>'
+      + (meta ? '<div class="msgmeta ' + (mine ? "mine" : "theirs") + '">' + meta + '</div>' : '');
   }).join("") + unsent.map(function(x, i){
     return x.to !== S.chatUid ? "" : '<div class="bubble me">' + esc(x.text)
       + '<button class="msgfail" data-act="retrymsg" data-i="' + i + '">Not sent. Tap to retry</button></div>';

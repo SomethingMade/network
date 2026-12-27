@@ -356,6 +356,10 @@ body.dopen .top,body.dopen main,body.dopen .bottomnav,body.dopen .fab{transform:
 .dinvite b,.dinvite small{display:block}.dinvite small{font-size:12px;opacity:.85}
 .dactions{display:flex;justify-content:space-between;padding:10px 4px 0}
 .dactions button{display:flex;align-items:center;gap:8px;padding:10px 4px;color:var(--mute);font-weight:600;font-size:14px}
+.bizbox{padding:14px 16px}.bizbox>#pfBiz{float:right;width:22px;height:22px;accent-color:#1745FF}
+.bizbox>label{display:block}.bizbox small{display:block;color:var(--mute);font-size:13px;margin-right:36px}
+.bizfields{display:none;clear:both;margin:10px -16px -14px}#pfBiz:checked~.bizfields{display:block}
+.pf-biz{color:var(--mute);font-weight:600;font-size:14px}a.pf-btn{display:flex;align-items:center;justify-content:center;flex:1;text-decoration:none;color:inherit}
 </style>
 </head>
 <body>
@@ -775,7 +779,7 @@ function settingsView(){
     + title("Media") + line("Autoplay", toggle("autoplay")) + line("Sound on by default", toggle("sound"))
     + title("Notifications") + line("Alerts", toggle("notify"))
     + (window.Notification && Notification.permission === "default" ? link("askpush","Allow browser notifications") : "")
-    + title("Account") + link("editprofile","Edit profile") + link("messages","Messages")
+    + title("Account") + link("editprofile","Edit profile") + link("editprofile", (myProf() || {}).accountType === "business" ? "Business account details" : "Switch to business account") + link("messages","Messages")
     + '<button data-act="tab" data-tab="saved" style="display:block;width:100%;text-align:left;padding:14px 16px;border-bottom:1px solid var(--rule)">Saved posts</button>'
     + mineSettings() + link("clearcache","Clear cached data") + link("signout","Sign out");
 }
@@ -1170,6 +1174,8 @@ function profileView(){
     + '<div class="pf-row"><span class="pf-ring">' + avatar(uid, 92, p.name, p.photo, false) + '</span>'
     + '<div class="pf-stats"><span><b>' + fmtCount(total) + '</b>posts</span>' + stat("followers", followers(uid)) + stat("following", followingList(uid).length) + '</div></div>'
     + '<div class="pf-name">' + '<b>' + esc(p.name || "") + '</b>' + badge(uid,20) + (p.category ? '<span class="pf-tag">' + esc(p.category) + '</span>' : '') + '</div>';
+  var isBiz = p.accountType === "business";
+  if(isBiz) h += '<div class="pf-biz">Business \u00B7 ' + esc(p.bizCategory || "") + '</div>';
   if(bio){
     var shown = (bioLong && !S.bioOpen) ? bio.slice(0, 160) : bio;
     h += '<div class="pbio">' + esc(shown)
@@ -1177,6 +1183,14 @@ function profileView(){
       + '</div>';
   }
   if(link) h += '<a class="pf-link" target="_blank" rel="noopener noreferrer" href="' + esc(/^https?:\/\//i.test(link) ? link : "https://" + link) + '">\ud83d\udd17 ' + esc(link.replace(/^https?:\/\//i, "")) + '</a>';
+  if(isBiz){
+    var num = String(p.bizPhone || "").replace(/[^0-9+]/g, ""), contact = "";
+    var go2 = function(href, label){ return '<a class="pf-btn" target="_blank" rel="noopener noreferrer" href="' + esc(href) + '">' + label + '</a>'; };
+    if(num) contact += go2("tel:" + num, "Call");
+    if(num.charAt(0) === "+") contact += go2("https://wa.me/" + num.slice(1), "WhatsApp");
+    if(p.bizEmail) contact += go2("mailto:" + p.bizEmail, "Email");
+    if(contact) h += '<div class="pf-btns">' + contact + '</div>';
+  }
   h += '<div class="pf-views">' + fmtCount(views) + ' recent views</div><div class="pf-btns">' + btns + '</div></div>';
   var tabs = [["threads","Threads"],["replies","Replies"],["media","Media"],["reposts","Reposts"]];
   h += '<div class="ptabs">' + tabs.map(function(t){
@@ -1455,7 +1469,14 @@ function profileForm(setup){
     + '</div><div class="ep-group">'
     + field("pfLink", "Link", p.link, 120, "yoursite.co.za", ' autocapitalize="none" inputmode="url"')
     + field("pfCat", "Label", p.category, 20, "Optional, e.g. Community")
-    + '</div><p class="err" id="pfErr"></p></div></div></div>';
+    + '</div><div class="ep-group bizbox">'
+    + '<input type="checkbox" id="pfBiz"' + (p.accountType === "business" ? " checked" : "") + '>'
+    + '<label for="pfBiz"><b>Business account</b><small>Show your category and contact buttons on your profile. These details are public.</small></label>'
+    + '<div class="bizfields">'
+    + field("pfBizCat", "Category", p.bizCategory, 30, "e.g. Phone shop")
+    + field("pfPhone", "Phone", p.bizPhone, 20, "+27 82 123 4567", ' inputmode="tel"')
+    + field("pfEmail", "Email", p.bizEmail, 80, "sales@yoursite.co.za", ' inputmode="email" autocapitalize="none"')
+    + '</div></div><p class="err" id="pfErr"></p></div></div></div>';
 }
 document.addEventListener("change", function(e){
   var target = { coverFile:"epCover", avatarFile:"epAvatar" }[e.target.id];
@@ -1704,7 +1725,7 @@ function render(){
     var k = fieldScope(el) + ":" + el.id, old = kept[k];
     if(!old) return;
     if(el.type === "file" || el.id === "photoPreview") el.replaceWith(old);
-    else el.value = old.value;
+    else { el.value = old.value; if(el.type === "checkbox") el.checked = old.checked; }
     if(focus && focus.k === k){
       var t = old.isConnected ? old : el;
       t.focus({ preventScroll:true });
@@ -2084,6 +2105,11 @@ function saveProfile(){
   var old = (myProf() || {}).username || "";
   if(username !== old && !/^[a-z0-9_]{3,30}$/.test(username)){
     setErr("pfErr", "Usernames use 3-30 letters, numbers, or underscores."); return; }
+  var biz = document.getElementById("pfBiz").checked;
+  var bizCat = val("pfBizCat").trim(), phone = val("pfPhone").trim(), email = val("pfEmail").trim();
+  if(biz && !bizCat){ setErr("pfErr", "Add your business category."); return; }
+  if(biz && phone && !/^\+?[0-9 ()-]{7,20}$/.test(phone)){ setErr("pfErr", "Check your phone number."); return; }
+  if(biz && email && !/^[^\s@?&]+@[^\s@?&]+\.[^\s@?&]+$/.test(email)){ setErr("pfErr", "Check your email address."); return; }
   var fileEl = document.getElementById("avatarFile");
   var file = fileEl && fileEl.files[0];
   var coverEl = document.getElementById("coverFile");
@@ -2093,7 +2119,8 @@ function saveProfile(){
       .then(function(snap){ return getDownloadURL(snap.ref); });
   };
   var finish = function(photo){
-    var data = { name:name, username:username, bio:bio || null, link:val("pfLink").trim() || null, category:val("pfCat").trim() || null };
+    var data = { name:name, username:username, bio:bio || null, link:val("pfLink").trim() || null, category:val("pfCat").trim() || null,
+      accountType:biz ? "business" : null, bizCategory:bizCat || null, bizPhone:phone || null, bizEmail:email || null };
     if(coverUrl) data.coverURL = coverUrl;
     if(photo) data.photoURL = photo;
     if(!(myProf() || {}).createdAt) data.createdAt = Date.now();

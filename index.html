@@ -319,8 +319,8 @@ main.wrap{touch-action:pan-y;min-height:80vh}main.wrap .sugg{touch-action:pan-x 
 .sheet{width:100%;max-width:600px;max-height:85vh;overflow-y:auto;background:var(--bg);color:var(--ink);border-radius:24px 24px 0 0;padding:12px 8px calc(12px + env(safe-area-inset-bottom,0px))}
 .sheet .si{display:flex;align-items:center;gap:20px;width:100%;text-align:left;padding:13px 16px;font-size:16px;font-weight:700}
 .sheet hr{border:0;border-top:1px solid var(--rule);margin:6px 16px}
-.sh{display:block;padding:10px 16px}.sn{display:flex;gap:8px;padding:10px 16px}
-.sn input{flex:1;min-width:0;font:inherit;padding:8px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--ink)}
+.sn .pill{width:100%}.sh{display:block;padding:10px 16px}.sn{display:flex;gap:8px;padding:10px 16px}
+.sn textarea,.sn input{flex:1;min-width:0;font:inherit;padding:8px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--ink)}
 </style>
 </head>
 <body>
@@ -886,6 +886,7 @@ function quiet(p){ return !!(S.mine.mute[p.uid] || S.mine.skip[p.id]); }
 function sheetItem(ic, label, act, attrs){
   return '<button class="si" data-act="' + act + '" ' + (attrs || "") + '>' + icon(ic,24) + '<span>' + esc(label) + '</span></button>';
 }
+var REASONS = ["Spam or scam","Harassment or bullying","Hate speech","Violence or threats","Nudity or sexual content","False information","Something else"];
 function postSheet(){
   var id = S.menuFor, p = id && S.posts[id];
   if(!p) return "";
@@ -896,6 +897,13 @@ function postSheet(){
       var l = S.mine.lists[k], has = !!(l.members && l.members[p.uid]);
       return sheetItem(has ? "save" : "listadd", (has ? "Remove from " : "Add to ") + l.name, "listtoggle", 'data-list="' + esc(k) + '" ' + u);
     }).join("") + '<div class="sn"><input id="listName" maxlength="30" placeholder="New list name" aria-label="New list name"><button class="pill" data-act="listnew" ' + u + '>Create</button></div>';
+  } else if(S.sheetPage === "report"){
+    h = '<b class="sh">Report post by ' + esc(at) + '</b><div role="radiogroup" aria-label="Reason">'
+      + REASONS.map(function(t){ var on = S.reason === t;
+          return '<button class="si" role="radio" aria-checked="' + on + '" data-act="reason" data-reason="' + esc(t) + '"><span aria-hidden="true">' + (on ? "\u25C9" : "\u25CB") + '</span><span>' + esc(t) + '</span></button>';
+        }).join("") + '</div>'
+      + '<div class="sn"><textarea id="reportText" rows="3" maxlength="500" placeholder="Add details (optional)" aria-label="Details"></textarea></div>'
+      + '<div class="sn"><button class="pill" data-act="report" ' + i + (S.reason ? "" : " disabled style=\"opacity:.5\"") + '>Submit report</button></div>';
   } else {
     var other = p.uid !== me();
     h = (other ? sheetItem("frown", "Not interested in this post", "skip", i) + '<hr>'
@@ -903,7 +911,7 @@ function postSheet(){
         + sheetItem("listadd", "Add/remove from Lists", "lists")
         + sheetItem("muteuser", (S.mine.mute[p.uid] ? "Unmute " : "Mute ") + at, "mute", u)
         + sheetItem("block", (S.mine.block[p.uid] ? "Unblock " : "Block ") + at, "block", u) + '<hr>'
-        + sheetItem("flag", "Report post", "report", i)
+        + sheetItem("flag", "Report post", "reportform")
         + sheetItem("horn", "Request Community Note", "note", i) + '<hr>'
       : sheetItem("trash", "Delete post", "delpost", i) + '<hr>')
       + sheetItem("save", saved ? "Remove from saved" : "Save", "bookmark", i)
@@ -1757,10 +1765,19 @@ document.addEventListener("click", function(e){
     toast((on ? "" : "Un") + (act === "mute" ? "muted @" : "blocked @") + userOf(uid)); }
   else if(act === "skip"){ S.menuFor = null; setMine("skip/" + id, true); toast("You\u2019ll see this post less"); if(S.view === "thread") go("feed"); }
   else if(act === "unskip"){ S.mine.skip = {}; keepMine(); remove(ref(db, "microblog/prefs/" + me() + "/skip")).catch(function(){}); render(); }
-  else if(act === "report" || act === "note"){
+  else if(act === "reportform"){ S.sheetPage = "report"; S.reason = ""; render(); }
+  else if(act === "reason"){ S.reason = el.dataset.reason; render(); }
+  else if(act === "report"){
+    if(!S.reason || S.busy) return;
+    S.busy = true;
+    set(ref(db, "microblog/reports/" + id + "/" + me()),
+      { reason:S.reason, details:val("reportText").trim(), author:(S.posts[id] || {}).uid || "", at:serverTimestamp() })
+      .then(function(){ S.busy = false; S.menuFor = null; render(); toast("Report sent"); })
+      .catch(function(){ S.busy = false; toast("Couldn\u2019t send your report. Try again."); }); }
+  else if(act === "note"){
     S.menuFor = null; render();
-    set(ref(db, "microblog/" + (act === "report" ? "reports" : "noteRequests") + "/" + id + "/" + me()), Date.now())
-      .then(function(){ toast(act === "report" ? "Post reported" : "Note requested"); })
+    set(ref(db, "microblog/noteRequests" + "/" + id + "/" + me()), Date.now())
+      .then(function(){ toast("Note requested"); })
       .catch(function(){ toast("Couldn\u2019t send that"); }); }
   else if(act === "interactions" || act === "hiddenreplies"){
     S.menuFor = null; S.threadId = id; S.showAct = act === "interactions"; S.onlyHidden = act === "hiddenreplies"; go("thread"); }

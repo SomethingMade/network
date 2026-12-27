@@ -377,6 +377,15 @@ body.dopen .top,body.dopen main,body.dopen .bottomnav,body.dopen .fab{transform:
 .qmedia{display:block;position:relative;margin-top:10px;border-radius:14px;overflow:hidden}
 .qmedia>img,.qmedia>video{display:block;width:100%;max-height:420px;object-fit:cover}
 .qsnd{position:absolute;right:10px;bottom:10px;width:32px;height:32px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;display:flex;align-items:center;justify-content:center}
+:root[data-textsize="large"] .post .ptext,:root[data-textsize="large"] .qtext{font-size:19px}
+.sgroup{margin:12px;border:1px solid var(--rule);border-radius:16px;overflow:hidden}
+.sgroup>summary{padding:16px;font-weight:700;cursor:pointer}
+.sgroup>:last-child{border-bottom:0!important}
+[data-act="signout"]{color:#e5484d;font-weight:700}
+.act{min-width:44px;min-height:44px}
+button:active,.adbar:active{transform:scale(.96)}
+#postBtn.idle{opacity:.45}
+#charCount{text-align:right;font-size:13px}#charCount.near{color:#e5484d;font-weight:700}
 </style>
 </head>
 <body>
@@ -384,7 +393,7 @@ body.dopen .top,body.dopen main,body.dopen .bottomnav,body.dopen .fab{transform:
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword,
-  createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut }
+  createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, signOut, sendPasswordResetEmail }
   from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { getDatabase, ref, onValue, push, set, remove, update, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
@@ -816,17 +825,19 @@ function feedPosts(){
 }
 var TAB_LABEL = { foryou:"For you", following:"Following", saved:"Saved",
   liked:"Liked", ghost:"Ghost posts" };
-var prefs = { notify:true, theme:"system", autoplay:true, sound:false };
+var prefs = { notify:true, theme:"system", autoplay:true, sound:false, textSize:"normal", friendsDefault:false,
+  n_like:true, n_reply:true, n_repost:true, n_follow:true, n_mention:true };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem("threads-settings")) || {}); } catch(e){}
 function applyTheme(){
   if(prefs.theme === "system") document.documentElement.removeAttribute("data-theme");
   else document.documentElement.setAttribute("data-theme", prefs.theme);
+  document.documentElement.setAttribute("data-textsize", prefs.textSize);
 }
 applyTheme();
 function setPref(k, v){
   prefs[k] = v;
   try { localStorage.setItem("threads-settings", JSON.stringify(prefs)); } catch(e){}
-  if(k === "theme") applyTheme();
+  if(k === "theme" || k === "textSize") applyTheme();
   if(k === "sound"){ soundOn = v; autoAudio.muted = !v; appEl.querySelectorAll(".post video").forEach(function(x){ x.muted = !v; }); paintSound(); }
 }
 function followingList(uid){ return Object.keys(S.follows).filter(function(u){ return S.follows[u] && S.follows[u][uid]; }); }
@@ -838,6 +849,19 @@ function peopleView(){
   return ids.length ? ids.map(personRow).join("")
     : '<p class="muted" style="padding:40px;text-align:center">No ' + esc(S.peopleMode) + ' yet.</p>';
 }
+var openSecs = { Account:true };
+document.addEventListener("toggle", function(e){ if(e.target.dataset && e.target.dataset.sec) openSecs[e.target.dataset.sec] = e.target.open; }, true);
+// Composer: keep the unsent draft, count characters, show when Post is ready.
+var draft = { postText:"", extraText:"" };
+function syncComposer(){
+  var t = document.getElementById("postText"), x = document.getElementById("extraText");
+  if(!t || !x) return;
+  [t, x].forEach(function(el){ if(!el.dataset.seen){ el.dataset.seen = 1; if(!el.value) el.value = draft[el.id]; } });
+  var n = t.value.length, c = document.getElementById("charCount"), b = document.getElementById("postBtn");
+  if(c){ c.textContent = n ? n + "/500" : ""; c.classList.toggle("near", n > 450); }
+  if(b) b.classList.toggle("idle", !(t.value.trim() || x.value.trim() || S.files.length || S.music));
+}
+document.addEventListener("input", function(e){ if(e.target.id in draft){ draft[e.target.id] = e.target.value; syncComposer(); } });
 function settingsView(){
   function line(label, inner){ return '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--rule)"><span>' + label + '</span>' + inner + '</div>'; }
   function pill(k, v, label){
@@ -847,14 +871,33 @@ function settingsView(){
   }
   function toggle(k){ return '<span style="display:flex;gap:6px">' + pill(k,true,"On") + pill(k,false,"Off") + '</span>'; }
   function link(act, label){ return '<button data-act="' + act + '" style="display:block;width:100%;text-align:left;padding:14px 16px;border-bottom:1px solid var(--rule)">' + label + '</button>'; }
-  function title(t){ return '<h2 class="muted" style="font-size:13px;margin:0;padding:18px 16px 4px">' + t + '</h2>'; }
-  return title("Appearance") + line("Theme", '<span style="display:flex;gap:6px">' + pill("theme","system","Auto") + pill("theme","light","Light") + pill("theme","dark","Dark") + '</span>')
+  function title(t){ return '\x00' + t + '\x01'; }
+  function group(h){ return h.split('\x00').slice(1).map(function(part){
+    var x = part.split('\x01');
+    return '<details class="sgroup" data-sec="' + x[0] + '"' + (openSecs[x[0]] ? ' open' : '') + '><summary>' + x[0] + '</summary>' + x[1] + '</details>';
+  }).join(""); }
+  function note(t){ return '<p class="muted" style="margin:0;padding:14px 16px;border-bottom:1px solid var(--rule);font-size:14px;overflow-wrap:anywhere">' + t + '</p>'; }
+  var user = auth.currentUser || {}, mp = myProf() || {};
+  var hasPass = (user.providerData || []).some(function(x){ return x.providerId === "password"; });
+  var lists = mineSettings();
+  return group(title("Account")
+    + note("@" + esc(userOf(me())) + (user.email ? "<br>" + esc(user.email) : "") + "<br>" + (hasPass ? "Signed in with email" : "Signed in with Google"))
+    + link("editprofile","Edit profile")
+    + link("editprofile", mp.accountType === "business" ? "Business account details" : "Switch to business account")
+    + (hasPass ? link("resetpass","Change password") : "")
+    + link("messages","Messages")
+    + '<button data-act="tab" data-tab="saved" style="display:block;width:100%;text-align:left;padding:14px 16px;border-bottom:1px solid var(--rule)">Saved posts</button>'
+    + '<button data-act="tab" data-tab="liked" style="display:block;width:100%;text-align:left;padding:14px 16px;border-bottom:1px solid var(--rule)">Liked posts</button>'
+    + title("Privacy") + line("New posts go to friends only", toggle("friendsDefault"))
+    + title("Lists, muted and blocked") + (lists || note("Nothing here yet. Use a post\u2019s menu to mute, block or add to a list."))
+    + title("Appearance") + line("Theme", '<span style="display:flex;gap:6px">' + pill("theme","system","Auto") + pill("theme","light","Light") + pill("theme","dark","Dark") + '</span>')
+    + line("Text size", '<span style="display:flex;gap:6px">' + pill("textSize","normal","Normal") + pill("textSize","large","Large") + '</span>')
     + title("Media") + line("Autoplay", toggle("autoplay")) + line("Sound on by default", toggle("sound"))
     + title("Notifications") + line("Alerts", toggle("notify"))
+    + (prefs.notify ? line("Likes", toggle("n_like")) + line("Replies", toggle("n_reply")) + line("Reposts", toggle("n_repost"))
+      + line("New followers", toggle("n_follow")) + line("Tags", toggle("n_mention")) : "")
     + (window.Notification && Notification.permission === "default" ? link("askpush","Allow browser notifications") : "")
-    + title("Account") + link("editprofile","Edit profile") + link("editprofile", (myProf() || {}).accountType === "business" ? "Business account details" : "Switch to business account") + link("messages","Messages")
-    + '<button data-act="tab" data-tab="saved" style="display:block;width:100%;text-align:left;padding:14px 16px;border-bottom:1px solid var(--rule)">Saved posts</button>'
-    + mineSettings() + link("clearcache","Clear cached data") + link("signout","Sign out");
+    + title("More") + link("invite","Invite friends") + link("clearcache","Clear cached data") + link("signout","Sign out"));
 }
 function header(){
   if(S.view === "thread"){
@@ -1348,6 +1391,7 @@ function checkNotes(){
   var fresh = events().filter(function(e){ return !notes.seen[e.key]; });
   fresh.forEach(function(e){ notes.seen[e.key] = first ? 1 : Date.now(); });
   if(first || fresh.length) saveNotes();
+  fresh = fresh.filter(function(e){ return prefs["n_" + e.kind] !== false; });
   if(first || !fresh.length || !prefs.notify) return;
   var msg = "@" + userOf(fresh[0].uid) + " " + LABEL[fresh[0].kind] + (fresh.length > 1 ? " (+" + (fresh.length - 1) + " more)" : "");
   toast(msg);
@@ -1512,7 +1556,7 @@ function composerView(){
     + '<textarea id="extraText" class="ctext" rows="2" maxlength="500" placeholder="Add to thread"></textarea></div>'
     + quoteBox(S.quote, true)
     + adTools()
-    + '<p class="err" id="composeErr"></p></div>'
+    + '<div id="charCount" class="muted" aria-live="polite"></div><p class="err" id="composeErr"></p></div>'
     + (S.ghost ? '<p class="muted" style="text-align:center;font-size:13px;font-weight:500;margin:0">'
         + 'Ghost post \u2014 disappears after 24 hours</p>' : "")
     + '<div class="cfoot">'
@@ -1813,6 +1857,7 @@ function render(){
       try { t.setSelectionRange(focus.a, focus.b); } catch(e){}
     }
   });
+  syncComposer();
   var q = document.getElementById("searchInput");
   if(q && q.value) document.getElementById("searchResults").innerHTML = searchResults(q.value.trim());
   fitCaps();
@@ -1945,7 +1990,7 @@ document.addEventListener("click", function(e){
   }
   else if(act === "quote"){
     S.quote = S.quoteRid ? { id:id, rid:S.quoteRid } : { id:id };
-    S.menuFor = null; S.viewer = null; S.composer = true; render();
+    S.menuFor = null; S.viewer = null; S.friends = prefs.friendsDefault; S.composer = true; render();
     var qt = document.getElementById("postText"); if(qt) qt.focus();
   }
   else if(act === "bookmark"){
@@ -2028,7 +2073,7 @@ document.addEventListener("click", function(e){
     shareApp("Join me on the app. Download it on Google Play:");
   }
   else if(act === "chat") openChat(uid);
-  else if(act === "compose"){ S.quote = null; S.drawer = false; S.composer = true; render();
+  else if(act === "compose"){ S.friends = prefs.friendsDefault; S.quote = null; S.drawer = false; S.composer = true; render();
     var t = document.getElementById("postText"); if(t) t.focus(); }
   else if(act === "closecompose"){ S.quote = null; S.composer = false; S.ghost = false; S.friends = false; S.music = null; stopSong(); clearFiles(); render(); }
   else if(act === "ghost"){ S.ghost = !S.ghost; render(); }
@@ -2061,7 +2106,17 @@ document.addEventListener("click", function(e){
   else if(act === "editprofile"){ S.profMenu = false; S.drawer = false; S.editing = true; render(); }
   else if(act === "closeedit"){ S.editing = false; render(); }
   else if(act === "saveprofile") saveProfile();
-  else if(act === "signout") signOut(auth);
+  else if(act === "signout"){ draft.postText = draft.extraText = ""; signOut(auth); }
+  else if(act === "resetpass"){
+    var email = auth.currentUser && auth.currentUser.email;
+    if(email) sendPasswordResetEmail(auth, email).then(function(){ toast("Password reset link sent to your email"); })
+      .catch(function(){ toast("Couldn\u2019t send the reset link. Try again."); });
+  }
+  else if(act === "invite"){
+    var url = location.origin + location.pathname;
+    if(navigator.share) navigator.share({ url:url }).catch(function(){});
+    else navigator.clipboard.writeText(url).then(function(){ toast("Link copied"); }).catch(function(){ toast("Couldn\u2019t copy the link"); });
+  }
   else if(act === "authtoggle"){
     S.authMode = S.authMode === "in" ? "up" : "in"; render(); }
   else if(act === "authsubmit") submitAuth();
@@ -2165,6 +2220,7 @@ function submitPost(){
     delete post.audience; ghost = false; // ads are public and don't expire
   }
   S.ad = false; S.quote = null;
+  draft.postText = draft.extraText = "";
   var job = { post:post, files:files, urls:files.map(function(){ return null; }), ghost:ghost, error:false };
   jobs.push(job);
   S.composer = false; S.ghost = false; S.friends = false; S.music = null; stopSong(); clearFiles();

@@ -360,6 +360,14 @@ body.dopen .top,body.dopen main,body.dopen .bottomnav,body.dopen .fab{transform:
 .bizbox>label{display:block}.bizbox small{display:block;color:var(--mute);font-size:13px;margin-right:36px}
 .bizfields{display:none;clear:both;margin:10px -16px -14px}#pfBiz:checked~.bizfields{display:block}
 .pf-biz{color:var(--mute);font-weight:600;font-size:14px}a.pf-btn{display:flex;align-items:center;justify-content:center;flex:1;text-decoration:none;color:inherit}
+.post.isad{background:var(--soft)}
+.adbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px;padding:8px 8px 8px 14px;border:1px solid var(--rule);border-radius:14px;background:var(--bg);color:var(--ink);text-decoration:none}
+.adbar span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;color:var(--mute)}
+.adbar b{flex:none;padding:9px 18px;border-radius:10px;background:var(--accent);color:var(--bg);font-size:14px}
+.adbox{margin-top:12px}.adctas{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.adchip{padding:7px 14px;border-radius:99px;border:1px solid var(--rule);font-size:14px}
+.adchip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#adTo{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--ink);font-size:16px}
 </style>
 </head>
 <body>
@@ -659,13 +667,50 @@ document.addEventListener("click", function(e){
   btn.previousElementSibling.firstElementChild.classList.toggle("open", open);
   btn.textContent = open ? "Show less" : "Show more";
 });
+var CTAS = ["Shop now","Learn more","Sign up","WhatsApp","Call now","Email us"];
+function isBiz(uid){ var p = prof(uid); return !!(p && (p.accountType === "business" || p.isBusinessAccount)); }
+function isAd(p){ return !!(p.ad && isBiz(p.uid)); }
+// Builds a safe link for the button. Returns "" if the input can't be used.
+function adHref(cta, v){
+  v = String(v || "").trim();
+  if(!v) return "";
+  if(cta === "WhatsApp" || cta === "Call now"){
+    if(!/^\+?[0-9 ()-]{7,20}$/.test(v)) return "";
+    var d = v.replace(/[^0-9]/g, "");
+    if(cta === "Call now") return "tel:" + (v.charAt(0) === "+" ? "+" : "") + d;
+    return "https://wa.me/" + d.replace(/^0/, "27");
+  }
+  if(cta === "Email us") return /^[^\s@?&]+@[^\s@?&]+\.[^\s@?&]+$/.test(v) ? "mailto:" + v : "";
+  if(!/^[a-z]+:/i.test(v)) v = "https://" + v;
+  return /^https?:\/\/[^\s\/]+\.[^\s]+$/i.test(v) ? v : "";
+}
+function adBar(p){
+  if(!isAd(p)) return "";
+  var href = adHref(p.ad.cta, p.ad.to);
+  if(!href || CTAS.indexOf(p.ad.cta) < 0) return "";
+  var host = /^http/.test(href) && p.ad.cta !== "WhatsApp" ? href.split("/")[2].replace(/^www\./, "") : p.ad.to;
+  return '<a class="adbar" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer sponsored">'
+    + '<span>' + esc(host) + '</span><b>' + esc(p.ad.cta) + '</b></a>';
+}
+function adTools(){
+  if(!isBiz(me())) return "";
+  var h = '<div class="adbox"><button class="adchip' + (S.ad ? ' on' : '') + '" data-act="adtoggle" aria-pressed="' + !!S.ad + '">'
+    + (S.ad ? 'Posting as an ad' : 'Make this an ad') + '</button>';
+  if(!S.ad) return h + '</div>';
+  var cta = S.adCta || CTAS[0];
+  var hint = cta === "Email us" ? "Email (blank uses your business email)"
+    : cta === "WhatsApp" || cta === "Call now" ? "Phone (blank uses your business phone)" : "Link, e.g. yoursite.co.za";
+  return h + '<div class="adctas">' + CTAS.map(function(c){
+      return '<button class="adchip' + (c === cta ? ' on' : '') + '" data-act="adcta" data-cta="' + c + '" aria-pressed="' + (c === cta) + '">' + c + '</button>';
+    }).join("") + '</div><input id="adTo" maxlength="200" autocapitalize="none" aria-label="Where the button goes" placeholder="' + hint + '"></div>';
+}
 function postCard(p){
   var liked = !!(p.likes && p.likes[me()]);
   var reposted = !!(p.reposts && p.reposts[me()]);
   var saved = !!(p.bookmarks && p.bookmarks[me()]);
   var replies = countOf(p.replies);
-  var media = mediaStrip(p);
-  return '<article class="post"><div class="prow"><div class="pcol">'
+  var media = mediaStrip(p), ad = isAd(p);
+  return '<article class="post' + (ad ? ' isad' : '') + '"><div class="prow"><div class="pcol">'
     + avatar(p.uid, 40, p.name, p.photo, true)
     + '<div class="line"></div></div><div class="pbody">'
     + '<div class="phead"><button class="uname" data-act="profile" data-uid="' + esc(p.uid) + '">'
@@ -673,7 +718,7 @@ function postCard(p){
     + (p.community ? ctag(p.community) : "")
     + (isGhost(p) ? '<span title="Ghost post" style="font-size:15px">' + icon("ghost",15) + '</span>' : "")
     + (p.audience === "friends" ? '<span title="Threads Friends" style="color:var(--mute)">' + icon("star",14,true) + '</span>' : "")
-    + '<span class="ptime">' + fmtTime(p.at) + '</span>'
+    + '<span class="ptime">' + (ad ? 'Sponsored' : fmtTime(p.at)) + '</span>'
     + '<span style="position:relative;margin-left:auto">'
     + '<button data-act="menu" data-id="' + esc(p.id) + '" aria-label="Post options" '
     + 'style="padding:4px;color:var(--mute);">' + icon("dots",18) + '</button></span></div>'
@@ -684,6 +729,7 @@ function postCard(p){
     + (p.location ? '<div class="muted" style="font-size:14px">' + icon("pin",14) + ' '
         + esc(p.location) + '</div>' : "")
     + media
+    + adBar(p)
     + songRow(p.music)
     + actionRow(p.id, "", p, true)
     + '</div></div></article>';
@@ -1045,9 +1091,9 @@ function threadView(){
     + '<span class="smeta"><b>' + esc(p.music.trackName) + '</b> <span>\u00b7 ' + esc(p.music.artistName) + '</span></span>'
     + '<button hidden data-act="play" data-url="' + esc(p.music.previewUrl) + '"></button></div>' : "";
   var h = '<article class="post tv"><div class="thead">' + avatar(p.uid, 46, p.name, p.photo, false) + who(p.uid, p.name)
-    + '<span class="ptime">' + fmtTime(p.at) + '</span>'
+    + '<span class="ptime">' + (isAd(p) ? 'Sponsored' : fmtTime(p.at)) + '</span>'
     + (p.uid !== me() ? '<button class="tfollow' + (amFollowing(p.uid) ? " ing" : "") + '" data-act="follow" data-uid="' + esc(p.uid) + '">' + (amFollowing(p.uid) ? "Following" : "Follow") + '</button>' : "")
-    + '</div>' + (p.community ? '<div>' + ctag(p.community) + '</div>' : "") + (p.text ? '<div class="ptext">' + rich(p.text) + '</div>' : "") + song + mediaStrip(p) + actionRow(p.id, "", p) + '</article>'
+    + '</div>' + (p.community ? '<div>' + ctag(p.community) + '</div>' : "") + (p.text ? '<div class="ptext">' + rich(p.text) + '</div>' : "") + song + mediaStrip(p) + adBar(p) + actionRow(p.id, "", p) + '</article>'
     + '<div class="tsort"><button data-act="rsort">' + (S.replySort === "new" ? "Newest" : "Top") + ' \u25BE</button><button class="muted" data-act="tact">View activity \u203A</button></div>';
   if(S.showAct){
     var ids = Object.keys(Object.assign({}, p.likes, p.reposts));
@@ -1432,6 +1478,7 @@ function composerView(){
     + '<div style="width:44px;display:flex;justify-content:center;opacity:.5">'
     + avatar(me(), 24, mp.name, mp.photo, false) + '</div>'
     + '<textarea id="extraText" class="ctext" rows="2" maxlength="500" placeholder="Add to thread"></textarea></div>'
+    + adTools()
     + '<p class="err" id="composeErr"></p></div>'
     + (S.ghost ? '<p class="muted" style="text-align:center;font-size:13px;font-weight:500;margin:0">'
         + 'Ghost post \u2014 disappears after 24 hours</p>' : "")
@@ -1937,6 +1984,8 @@ document.addEventListener("click", function(e){
   else if(act === "closecompose"){ S.composer = false; S.ghost = false; S.friends = false; S.music = null; stopSong(); clearFiles(); render(); }
   else if(act === "ghost"){ S.ghost = !S.ghost; render(); }
   else if(act === "friends"){ S.friends = !S.friends; render(); }
+  else if(act === "adtoggle"){ S.ad = !S.ad; render(); }
+  else if(act === "adcta"){ S.adCta = el.dataset.cta; render(); }
   else if(act === "insert"){
     var ta = document.getElementById("postText");
     if(ta){ ta.value = (ta.value + el.dataset.text).slice(0, 500); ta.focus(); } }
@@ -2057,7 +2106,16 @@ function submitPost(){
   var comm = val("community").trim();
   if(comm) post.community = comm;
   if(S.friends) post.audience = "friends";
-  var job = { post:post, files:files, urls:files.map(function(){ return null; }), ghost:S.ghost, error:false };
+  var ghost = S.ghost;
+  if(S.ad && isBiz(me())){
+    var cta = S.adCta || CTAS[0];
+    var to = val("adTo").trim() || (cta === "Email us" ? mp.bizEmail : cta === "WhatsApp" || cta === "Call now" ? mp.bizPhone : "") || "";
+    if(!adHref(cta, to)){ setErr("composeErr", "Check where the \u201c" + cta + "\u201d button should go."); return; }
+    post.ad = { cta:cta, to:to };
+    delete post.audience; ghost = false; // ads are public and don't expire
+  }
+  S.ad = false;
+  var job = { post:post, files:files, urls:files.map(function(){ return null; }), ghost:ghost, error:false };
   jobs.push(job);
   S.composer = false; S.ghost = false; S.friends = false; S.music = null; stopSong(); clearFiles();
   render();
@@ -2154,7 +2212,7 @@ onAuthStateChanged(auth, function(user){
   S.user = user; S.authReady = true;
   Object.assign(S, { profiles:{}, posts:{}, follows:{}, inbox:{}, views:{}, chatMsgs:{}, dismissed:{},
     view:"feed", tab:"foryou", profileUid:null, threadId:null, chatUid:null, drawer:false,
-    composer:false, viewer:null, picker:false, music:null, editing:false, ghost:false, friends:false, busy:false, menuFor:null,
+    composer:false, viewer:null, picker:false, music:null, editing:false, ghost:false, friends:false, ad:false, adCta:null, busy:false, menuFor:null,
     profMenu:false, loaded:false });
   appEl.innerHTML = "";
   if(!user){ jobs.length = 0; paintJobs(); S.loaded = false; scrollPos = {}; clearCache(); render(); return; }

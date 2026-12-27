@@ -340,6 +340,22 @@ body.dopen .top,body.dopen main,body.dopen .bottomnav,body.dopen .fab{transform:
 .flist button+button{border-top:1px solid var(--rule)}
 .fpair .sel,.flist .sel{background:var(--soft);color:var(--accent)}
 @media(prefers-reduced-motion:reduce){.top,main,.bottomnav,.fab{transition:none}}
+.dme{display:flex;justify-content:space-between;align-items:flex-start;padding:0 4px}
+.drawer .dwho{padding:10px 4px 0}.drawer .dstats{border:0;margin:0;padding:8px 4px 16px}
+.dtiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dtiles button{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:14px;border-radius:16px;background:var(--soft);font-weight:700;font-size:14px}
+.dtiles .sel{background:#1745FF;color:#fff}
+.dhead{display:flex;align-items:center;gap:14px;padding:22px 4px 8px}.dhead h3{flex:1;margin:0;font-size:18px}
+.dhead button{color:var(--accent);font-weight:700;font-size:14px;padding:6px 0}
+.dfeeds button{display:flex;align-items:center;gap:14px;width:100%;min-height:48px;padding:0 14px;border-radius:999px;font-weight:600;font-size:16px;text-align:left}
+.dfeeds button span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dfeeds .sel{background:var(--soft);color:var(--accent);font-weight:700}
+.drawer .sn{padding:0 0 8px}
+.dbottom{margin-top:auto;padding-top:20px}
+.dinvite{display:flex;align-items:center;gap:14px;width:100%;padding:14px 16px;border-radius:16px;background:#1745FF;color:#fff;text-align:left}
+.dinvite b,.dinvite small{display:block}.dinvite small{font-size:12px;opacity:.85}
+.dactions{display:flex;justify-content:space-between;padding:10px 4px 0}
+.dactions button{display:flex;align-items:center;gap:8px;padding:10px 4px;color:var(--mute);font-weight:600;font-size:14px}
 </style>
 </head>
 <body>
@@ -840,25 +856,36 @@ function drawer(){
       + (tab ? ' data-tab="' + tab + '"' : "") + '>' + icon(ic,22) + '<span>' + label + '</span></button>';
   }
   function at(t){ return S.view === "feed" && S.tab === t; }
+  function tile(act, ic, label, on, tab){
+    return '<button data-act="' + act + '"' + (tab ? ' data-tab="' + tab + '"' : "") + (on ? ' class="sel"' : "") + '>' + icon(ic,22) + '<span>' + label + '</span></button>';
+  }
+  function feed(act, ic, label, attrs, on){
+    return '<button data-act="' + act + '" ' + attrs + (on ? ' class="sel" aria-current="page"' : "") + '>' + icon(ic,20) + '<span>' + label + '</span></button>';
+  }
+  var lists = Object.keys(S.mine.lists);
   return '<div class="drawerwrap" data-act="closedrawer"><aside class="drawer" data-stop="1" aria-label="Menu">'
-    + '<div class="fhead"><h2>Feeds</h2>'
-    + '<button class="iconbtn" data-act="dadd" aria-label="New list">' + icon("pluso",26) + '</button>'
-    + '<button class="iconbtn" data-act="dedit" aria-label="Edit lists" aria-pressed="' + !!S.drawerEdit + '">' + icon("pencil",26) + '</button></div>'
-    + '<button class="algo" data-act="settings"><span>Your algo</span>' + icon("algo",26) + '</button>'
-    + '<div class="fpair"><button data-act="tab" data-tab="liked" aria-label="Liked"' + (at("liked") ? ' class="sel"' : "") + '>' + icon("heart",24) + '</button>'
-    + '<button data-act="tab" data-tab="saved" aria-label="Saved"' + (at("saved") ? ' class="sel"' : "") + '>' + icon("save",24) + '</button></div>'
-    + '<div class="flist">'
-    + [["foryou","For you"],["following","Following"],["ghost","Ghost posts"]].map(function(t){
-        return '<button data-act="tab" data-tab="' + t[0] + '"' + (at(t[0]) ? ' class="sel"' : "") + '><span>' + t[1] + '</span>' + (t[0] === "ghost" ? icon("ghost",26) : "") + '</button>';
-      }).join("")
-    + Object.keys(S.mine.lists).map(function(k){
-        return '<button data-act="' + (S.drawerEdit ? "ddel" : "openlist") + '" data-list="' + esc(k) + '"><span>' + esc(S.mine.lists[k].name) + '</span>' + (S.drawerEdit ? icon("trash",22) : "") + '</button>';
-      }).join("")
-    + '</div>'
-    + (S.drawerAdd ? '<div class="sn"><input id="drawerList" maxlength="30" placeholder="New list name" aria-label="New list name"><button class="pill" data-act="dsave">Create</button></div>' : "")
-    + '<nav style="margin-top:16px">' + row("myprofile","user","Profile") + row("messages","send","Messages",S.view === "messages")
-    + row("invite","useradd","Invite friends") + row("editprofile","smile","Edit profile") + row("settings","menu","Settings",S.view === "settings") + '</nav>'
-    + '<div class="dfoot">' + row("signout","back","Sign out") + '</div>'
+    + '<div class="dme">' + avatar(me(), 56, mp.name, mp.photo, false)
+    + '<button class="iconbtn" data-act="editprofile" aria-label="Edit profile">' + icon("pencil",20) + '</button></div>'
+    + '<button class="dwho" data-act="myprofile"><b>' + esc(nameOf(me())) + ' ' + badge(me(),18) + '</b><span>@' + esc(userOf(me())) + '</span></button>'
+    + '<div class="dstats">' + countLink(me(), "followers", followers(me())) + countLink(me(), "following", following) + '</div>'
+    + '<div class="dtiles">' + tile("myprofile","user","Profile")
+    + tile("messages","send","Messages",S.view === "messages")
+    + tile("tab","save","Saved",at("saved"),"saved") + tile("tab","heart","Liked",at("liked"),"liked") + '</div>'
+    + '<div class="dhead"><h3>Feeds</h3>'
+    + (lists.length ? '<button data-act="dedit" aria-pressed="' + !!S.drawerEdit + '">' + (S.drawerEdit ? "Done" : "Edit") + '</button>' : "")
+    + '<button data-act="dadd">+ New list</button></div>'
+    + (S.drawerAdd ? '<div class="sn"><input id="drawerList" maxlength="30" placeholder="List name" aria-label="New list name"><button class="pill" data-act="dsave">Create</button></div>' : "")
+    + '<nav class="dfeeds">'
+    + feed("tab","home","For you",'data-tab="foryou"',at("foryou"))
+    + feed("tab","user","Following",'data-tab="following"',at("following"))
+    + feed("tab","ghost","Ghost posts",'data-tab="ghost"',at("ghost"))
+    + lists.map(function(k){
+        return feed(S.drawerEdit ? "ddel" : "openlist", S.drawerEdit ? "trash" : "listadd", esc(S.mine.lists[k].name), 'data-list="' + esc(k) + '"', S.view === "list" && S.listId === k);
+      }).join("") + '</nav>'
+    + '<div class="dbottom"><button class="dinvite" data-act="invite">' + icon("useradd",24)
+    + '<span><b>Invite friends</b><small>Send them the Google Play link</small></span></button>'
+    + '<div class="dactions"><button data-act="settings">' + icon("menu",18) + 'Settings</button>'
+    + '<button data-act="signout">' + icon("back",18) + 'Sign out</button></div></div>'
     + '</aside></div>';
 }
 function bottomNav(){

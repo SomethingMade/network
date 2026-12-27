@@ -386,6 +386,7 @@ body.dopen .top,body.dopen main,body.dopen .bottomnav,body.dopen .fab{transform:
 button:active,.adbar:active{transform:scale(.96)}
 #postBtn.idle{opacity:.45}
 #charCount{text-align:right;font-size:13px}#charCount.near{color:#e5484d;font-weight:700}
+.msgfail{display:block;margin-top:6px;min-height:32px;font-size:12px;font-weight:700;text-decoration:underline;color:inherit}
 </style>
 </head>
 <body>
@@ -854,6 +855,8 @@ document.addEventListener("toggle", function(e){ if(e.target.dataset && e.target
 // Composer: keep the unsent draft, count characters, show when Post is ready.
 var draft = { postText:"", extraText:"" };
 function syncComposer(){
+  var m = document.getElementById("chatText");
+  if(m && !m.dataset.seen){ m.dataset.seen = 1; m.value = chatDrafts[S.chatUid] || ""; }
   var t = document.getElementById("postText"), x = document.getElementById("extraText");
   if(!t || !x) return;
   [t, x].forEach(function(el){ if(!el.dataset.seen){ el.dataset.seen = 1; if(!el.value) el.value = draft[el.id]; } });
@@ -861,7 +864,8 @@ function syncComposer(){
   if(c){ c.textContent = n ? n + "/500" : ""; c.classList.toggle("near", n > 450); }
   if(b) b.classList.toggle("idle", !(t.value.trim() || x.value.trim() || S.files.length || S.music));
 }
-document.addEventListener("input", function(e){ if(e.target.id in draft){ draft[e.target.id] = e.target.value; syncComposer(); } });
+document.addEventListener("input", function(e){ if(e.target.id === "chatText") chatDrafts[S.chatUid] = e.target.value;
+  if(e.target.id in draft){ draft[e.target.id] = e.target.value; syncComposer(); } });
 function settingsView(){
   function line(label, inner){ return '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--rule)"><span>' + label + '</span>' + inner + '</div>'; }
   function pill(k, v, label){
@@ -1518,7 +1522,10 @@ function chatView(){
   h += msgs.map(function(m){
     return '<div class="bubble ' + (m.uid === me() ? "me" : "them") + '">' + esc(m.text)
       + '<div style="font-size:11px;text-align:right;opacity:.6;margin-top:2px">'
-      + fmtTime(m.at) + '</div></div>';
+      + (sending[m.id] ? "Sending\u2026" : fmtTime(m.at)) + '</div></div>';
+  }).join("") + unsent.map(function(x, i){
+    return x.to !== S.chatUid ? "" : '<div class="bubble me">' + esc(x.text)
+      + '<button class="msgfail" data-act="retrymsg" data-i="' + i + '">Not sent. Tap to retry</button></div>';
   }).join("") + '</div>';
   h += '<div class="chatbar"><div class="in">'
     + '<textarea id="chatText" rows="1" maxlength="1000" placeholder="Message @'
@@ -1619,6 +1626,7 @@ function authView(){
     + '<label class="au-field"><span>Email</span><input id="authEmail" type="email" autocomplete="email" autocapitalize="none" placeholder="you@example.com"></label>'
     + '<label class="au-field"><span>Password</span><input id="authPass" type="password" autocomplete="' + (inn ? "current-password" : "new-password") + '" placeholder="' + (inn ? "Your password" : "At least 6 characters") + '"></label>'
     + '<button type="button" class="au-show" data-show="authPass">Show password</button>'
+    + (inn ? '<button type="button" class="au-show" data-act="forgot">Forgot password?</button>' : '')
     + '<p class="err" id="authErr" role="alert"></p>'
     + '<button class="au-go" data-act="authsubmit">' + (inn ? "Log in" : "Create account") + '</button>'
     + '<div class="au-or">or</div>'
@@ -2103,10 +2111,17 @@ document.addEventListener("click", function(e){
   else if(act === "post") submitPost();
   else if(act === "sendreply") submitReply();
   else if(act === "sendmsg") submitMsg();
+  else if(act === "retrymsg"){ var x = unsent.splice(+el.dataset.i, 1)[0]; if(x) sendMsg(x.to, x.text); render(); }
+  else if(act === "forgot"){
+    var addr = val("authEmail").trim();
+    if(!addr){ setErr("authErr", "Type your email above, then tap \u201cForgot password\u201d."); return; }
+    sendPasswordResetEmail(auth, addr).then(function(){ setErr("authErr", "If that email has an account, a reset link is on its way."); })
+      .catch(function(err){ setErr("authErr", authMessage(err)); });
+  }
   else if(act === "editprofile"){ S.profMenu = false; S.drawer = false; S.editing = true; render(); }
   else if(act === "closeedit"){ S.editing = false; render(); }
   else if(act === "saveprofile") saveProfile();
-  else if(act === "signout"){ draft.postText = draft.extraText = ""; signOut(auth); }
+  else if(act === "signout"){ chatDrafts = {}; unsent = []; sending = {}; draft.postText = draft.extraText = ""; signOut(auth); }
   else if(act === "resetpass"){
     var email = auth.currentUser && auth.currentUser.email;
     if(email) sendPasswordResetEmail(auth, email).then(function(){ toast("Password reset link sent to your email"); })
@@ -2122,7 +2137,7 @@ document.addEventListener("click", function(e){
   else if(act === "authsubmit") submitAuth();
   else if(act === "authgoogle"){
     signInWithPopup(auth, new GoogleAuthProvider()).catch(function(err){
-      setErr("authErr", err.message); }); }
+      setErr("authErr", authMessage(err)); }); }
 });
 document.addEventListener("input", function(e){
   if(e.target.id === "musicQ"){
@@ -2152,11 +2167,31 @@ document.addEventListener("change", function(e){
     render();
   }
 });
+function authMessage(err){
+  var c = (err && err.code || "").replace("auth/", "");
+  if(c === "popup-closed-by-user" || c === "cancelled-popup-request") return "";
+  return {
+    "invalid-credential":"That email and password don\u2019t match. Try again or reset your password.",
+    "wrong-password":"That email and password don\u2019t match. Try again or reset your password.",
+    "user-not-found":"That email and password don\u2019t match. Try again or reset your password.",
+    "invalid-email":"Check your email address, for example you@example.com.",
+    "email-already-in-use":"That email already has an account. Tap \u201cLog in\u201d instead.",
+    "weak-password":"Use a password with at least 6 characters.",
+    "too-many-requests":"Too many attempts. Wait a few minutes, then try again.",
+    "network-request-failed":"Check your internet connection and try again.",
+    "popup-blocked":"Allow pop-ups for this site, then tap Google again."
+  }[c] || "Something went wrong. Please try again.";
+}
 function submitAuth(){
   var email = val("authEmail").trim(), pass = val("authPass");
   if(!email || !pass){ setErr("authErr", "Enter your email and password."); return; }
   var fn = S.authMode === "in" ? signInWithEmailAndPassword : createUserWithEmailAndPassword;
-  fn(auth, email, pass).catch(function(err){ setErr("authErr", err.message); });
+  var go = document.querySelector(".au-go");
+  if(go.disabled) return;
+  var label = go.textContent;
+  go.disabled = true; go.textContent = S.authMode === "in" ? "Logging in\u2026" : "Creating account\u2026";
+  setErr("authErr", "");
+  fn(auth, email, pass).catch(function(err){ go.disabled = false; go.textContent = label; setErr("authErr", authMessage(err)); });
 }
 // Background posting: the composer closes at once and uploads carry on.
 var jobs = [];
@@ -2245,21 +2280,27 @@ function submitReply(){
     render(); toast("Reply posted");
   }).catch(function(err){ S.busy = false; toast(err.message); });
 }
+var sending = {}, unsent = [], chatDrafts = {};
+function sendMsg(to, text){
+  var mine = me(), mp = myProf() || {};
+  var r = push(ref(db, "microblog/dms/" + [mine, to].sort().join("_") + "/messages"));
+  sending[r.key] = true;
+  set(r, { uid:mine, name:mp.name || "", text:text, at:serverTimestamp() }).then(function(){
+    delete sending[r.key];
+    var now = Date.now();
+    set(ref(db, "microblog/inbox/" + mine + "/" + to), { name:nameOf(to), last:text, from:mine, at:now });
+    set(ref(db, "microblog/inbox/" + to + "/" + mine), { name:mp.name || "", last:text, from:mine, at:now });
+    render();
+  }).catch(function(){ delete sending[r.key]; unsent.push({ to:to, text:text }); render(); });
+}
 function submitMsg(){
   var text = val("chatText").trim();
   if(!text || !S.chatUid) return;
-  var key = [me(), S.chatUid].sort().join("_");
-  var mp = myProf() || {};
-  push(ref(db, "microblog/dms/" + key + "/messages"),
-    { uid:me(), name:mp.name || "", text:text, at:serverTimestamp() })
-    .catch(function(err){ toast(err.message); });
-  var now = Date.now();
-  set(ref(db, "microblog/inbox/" + me() + "/" + S.chatUid),
-    { name:nameOf(S.chatUid), last:text, from:me(), at:now });
-  set(ref(db, "microblog/inbox/" + S.chatUid + "/" + me()),
-    { name:mp.name || "", last:text, from:me(), at:now });
   var box = document.getElementById("chatText");
   if(box) box.value = "";
+  delete chatDrafts[S.chatUid];
+  sendMsg(S.chatUid, text);
+  render();
 }
 function saveProfile(){
   var name = val("pfName").trim();

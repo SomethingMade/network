@@ -33,6 +33,10 @@ display:flex;align-items:center;justify-content:center;flex-shrink:0;position:re
 .avatar img{width:100%;height:100%;object-fit:cover;display:block}
 .gitem img:not([data-ok]),.avatar img:not([data-ok]){background:var(--soft);color:transparent;animation:imgwait 1s ease-in-out infinite alternate}
 .gitem img:not([data-ok]){min-height:280px}@keyframes imgwait{to{opacity:.4}}
+.news{width:100%;background:none;border:0;font:inherit;text-align:left;display:flex;gap:12px;padding:12px 16px;border-bottom:1px solid var(--rule);color:inherit;text-decoration:none}
+.story{padding:12px 16px}.story img{width:100%;max-height:220px;object-fit:cover;border-radius:12px}.story h2{font-size:18px;margin:10px 0 4px}.story a{display:inline-block;margin-top:8px;color:var(--accent);font-weight:700}
+.news div{flex:1;min-width:0}.news b{display:block;font-size:15px;line-height:1.35}.news span{font-size:13px}
+.news img{width:80px;height:80px;flex:none;object-fit:cover;border-radius:12px}
 .pbody{flex:1;min-width:0}
 .phead{display:flex;align-items:center;gap:6px}
 .mtop{display:flex;align-items:center;gap:5px;max-width:100%;font-size:13px;color:var(--ink);text-align:left;padding:1px 0 4px}
@@ -416,6 +420,8 @@ button:active,.adbar:active{transform:scale(.96)}
 .livepill{display:flex;align-items:center;gap:10px;flex:0 0 auto;padding:4px 16px 4px 4px;border-radius:99px;background:rgba(244,33,46,.14);color:var(--ink);font-weight:700;font-size:15px;white-space:nowrap}
 .livering{width:40px;height:40px;border-radius:50%;border:2px solid #f4212e;background:#fff;display:flex;align-items:center;justify-content:center}
 .livering img{width:24px;height:24px;object-fit:contain}.livepill b{color:#f4212e;margin-left:4px}
+.livestrip{position:sticky;top:var(--headh,56px);z-index:15;background:var(--bg);transition:top .25s ease}
+.bars-off .livestrip{top:env(safe-area-inset-top,0px)}
 .mhead{padding:14px 16px 10px;font-size:20px}.mpills{display:flex;gap:10px;padding:0 16px}
 .mpills button{padding:8px 18px;border-radius:99px;background:var(--soft);font-weight:700}.mpills button[aria-pressed=true]{background:#d92d35;color:#fff}
 .mrow{display:flex;gap:12px;overflow-x:auto;padding:14px 16px;border-bottom:1px solid var(--rule)}
@@ -1380,6 +1386,7 @@ function namesTeam(p){
 }
 function inCommunity(p){
   var k = communityKey(p.community);
+  if(S.story) return k === "sports" || String(p.text || "").indexOf(S.story.link) >= 0;
   if(!S.match) return k === communityKey(S.community);
   return k === "soccer" || k === "football" || namesTeam(p);
 }
@@ -1406,6 +1413,15 @@ function matchBoard(){
 }
 function communityView(){
   var list = allPosts().filter(function(p){ return visible(p) && !quiet(p) && inCommunity(p); });
+  if(S.story){
+    var n = S.story, about = function(p){ return String(p.text || "").indexOf(n.link) >= 0; };
+    list.sort(function(a,b){ return about(b) - about(a) || (b.at || 0) - (a.at || 0); });
+    return '<section class="story">' + (/^https:/.test(n.image_url) ? '<img src="' + esc(n.image_url) + '" alt="" referrerpolicy="no-referrer">' : "")
+      + '<h2>' + esc(n.title) + '</h2><div class="muted">' + esc(n.source_name || n.source_id || "") + '</div>'
+      + '<a href="' + esc(n.link) + '" target="_blank" rel="noopener noreferrer">Read full story</a></section>'
+      + '<div class="matchbar"><b>Story posts</b><button class="pill" data-act="storypost">Post</button></div>'
+      + (list.length ? list.map(postCard).join("") : '<p class="muted" style="padding:32px 16px;text-align:center">No posts about this story yet. Be the first.</p>');
+  }
   if(!S.match) return list.length ? list.map(postCard).join("") : emptyState("No posts here","Posts tagged with this community show up here.","Back to feed","home");
   list.sort(function(a,b){ return namesTeam(b) - namesTeam(a) || (b.at || 0) - (a.at || 0); });
   var head = matchBoard() + '<div class="matchbar"><b>Match posts</b><button class="pill" data-act="matchpost">Post</button></div>';
@@ -1942,7 +1958,7 @@ document.addEventListener("contextmenu", function(e){
   if(!e.target.closest("input,textarea")) e.preventDefault();
 });
 var stack = [], last = null, ignorePop = 0, restoring = false;
-var NAV = ["peopleMode","view","tab","profileUid","profileTab","threadId","community","listId","sheetPage","onlyHidden","chatUid","drawer","composer","picker","editing","menuFor","profMenu","viewer"];
+var NAV = ["story","match","matchId","matchInfo","peopleMode","view","tab","profileUid","profileTab","threadId","community","listId","sheetPage","onlyHidden","chatUid","drawer","composer","picker","editing","menuFor","profMenu","viewer"];
 function snapshot(){
   var o = { y:window.scrollY || 0 };
   NAV.forEach(function(k){ o[k] = S[k]; });
@@ -1950,7 +1966,7 @@ function snapshot(){
 }
 function layer(o){
   return [o.view, o.view === "feed" ? o.tab : "", o.view === "profile" || o.view === "people" ? o.profileUid + (o.peopleMode || "") : "",
-    o.view === "thread" ? o.threadId : "", o.view === "community" ? communityKey(o.community) : "", o.view === "list" ? o.listId : "", !!o.onlyHidden, o.view === "chat" ? o.chatUid : "",
+    o.view === "thread" ? o.threadId : "", o.view === "community" ? communityKey(o.community) + (o.story ? o.story.link : "") : "", o.view === "list" ? o.listId : "", !!o.onlyHidden, o.view === "chat" ? o.chatUid : "",
     !!o.drawer, !!o.composer, !!o.picker, !!o.editing, o.menuFor || "", !!o.profMenu, o.viewer || ""].join("|");
 }
 function atHome(o){
@@ -2122,6 +2138,8 @@ function render(){
   var slid = {};
   appEl.querySelectorAll(".gallery[data-id]").forEach(function(g){ slid[g.dataset.id] = g.scrollLeft; });
   draw(); slidePage();
+  var head = appEl.querySelector(".top");
+  if(head) appEl.style.setProperty("--headh", head.offsetHeight + "px");
   reuseMedia();
   appEl.querySelectorAll(".gallery[data-id]").forEach(function(g){ g.scrollLeft = slid[g.dataset.id] || 0; });
   syncViewer();
@@ -2259,7 +2277,33 @@ function matchesView(){
   var stale = matchData.updatedAt && Date.now() - matchData.updatedAt > 20 * 60000;
   return '<h3 class="mhead">Sports</h3><div class="mpills">' + pills + '</div>'
     + (cards ? '<div class="mrow">' + cards + '</div>' : note("No live matches right now."))
-    + (stale ? note("Scores may be out of date.") : "");
+    + (stale ? note("Scores may be out of date.") : "") + newsView();
+}
+var NEWS_KEY = "pub_46b705cb7f8f480a9764e89a4ff2c9a6"; // from newsdata.io; visible to anyone who views the app's code
+var newsData = null, newsAt = 0, newsBusy = false, newsError = false;
+try { var saved = JSON.parse(localStorage.getItem("news")); if(saved){ newsData = saved.list; newsAt = saved.at; } } catch(e){}
+function loadNews(){
+  if(newsBusy || Date.now() - newsAt < 30 * 60000) return; // saves daily credits
+  newsBusy = true; newsAt = Date.now();
+  fetch("https://newsdata.io/api/1/latest?apikey=" + encodeURIComponent(NEWS_KEY) + "&country=za&category=sports&language=en")
+    .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function(j){
+      newsData = j.results || []; newsError = false;
+      try { localStorage.setItem("news", JSON.stringify({ at:newsAt, list:newsData })); } catch(e){}
+    })
+    .catch(function(){ newsError = true; newsAt = Date.now() - 29 * 60000; }) // retry after a minute
+    .then(function(){ newsBusy = false; if(S.view === "search" && S.searchTab === "sports") render(); });
+}
+function newsView(){
+  var head = '<h3 class="mhead">News</h3>', setUp = NEWS_KEY.indexOf("PASTE") !== 0;
+  if(setUp) loadNews();
+  var items = (newsData || []).filter(function(n){ return /^https?:/.test(n.link); }).map(function(n){
+    return '<button class="news" data-act="story" data-id="' + esc(n.link) + '"><div><b>' + esc(n.title) + '</b><span class="muted">'
+      + esc(n.source_name || n.source_id || "") + '</span></div>'
+      + (/^https:/.test(n.image_url) ? '<img src="' + esc(n.image_url) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : "") + '</button>';
+  }).join("");
+  return head + (items || '<p class="muted" style="padding:24px 16px;text-align:center">'
+    + (!setUp ? "News isn\u2019t set up yet." : newsError ? "Couldn\u2019t load news." : newsData ? "No news right now." : "Loading news\u2026") + '</p>');
 }
 function pushRef(token){ return ref(db, "microblog/fcmTokens/" + me() + "/" + token); }
 // Saves this device's token, or removes it when alerts are switched off.
@@ -2455,8 +2499,15 @@ document.addEventListener("click", function(e){
         .then(function(){ toast("Comment deleted"); })
         .catch(function(){ toast("Couldn\u2019t delete that comment"); });
   }
-  else if(act === "community"){ S.match = null; S.community = el.dataset.name; go("community"); }
-  else if(act === "match"){ S.match = [el.dataset.home, el.dataset.away]; S.matchId = el.dataset.id; S.matchInfo = null; S.community = "Soccer"; go("community"); window.scrollTo(0, 0); }
+  else if(act === "community"){ S.story = null; S.match = null; S.community = el.dataset.name; go("community"); }
+  else if(act === "story"){
+    var story = (newsData || []).filter(function(n){ return n.link === el.dataset.id; })[0];
+    if(story){ S.story = story; S.match = null; S.community = "Sports"; go("community"); } }
+  else if(act === "storypost"){ S.friends = prefs.friendsDefault; S.quote = null; S.composer = true; render();
+    var stag = document.getElementById("community"), sbody = document.getElementById("postText");
+    if(stag) stag.value = "Sports";
+    if(sbody){ if(!sbody.value) sbody.value = S.story.title + "\n" + S.story.link + "\n"; sbody.focus(); } }
+  else if(act === "match"){ S.story = null; S.match = [el.dataset.home, el.dataset.away]; S.matchId = el.dataset.id; S.matchInfo = null; S.community = "Soccer"; go("community"); window.scrollTo(0, 0); }
   else if(act === "matchpost"){ S.friends = prefs.friendsDefault; S.quote = null; S.composer = true; render();
     var tag = document.getElementById("community"), body = document.getElementById("postText");
     if(tag) tag.value = "Soccer";

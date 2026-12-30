@@ -1322,74 +1322,85 @@ function settingsView(){
       + line("Reposts", toggle("n_repost")) + line("Quotes", toggle("n_quote")) + line("New followers", toggle("n_follow")) + line("Tags (in app only)", toggle("n_mention")) : "")
     + title("More") + link("invite","Invite friends") + link("clearcache","Clear cached data") + link("signout","Sign out"));
 }
-// Kyron: the model trained by trainHabaModel, run here on the phone.
-var agentModel = null, agentOff = null, agentError = false;
+// Kyron: the model trained by trainHabaModel, run in the cloud by the askKyron function.
 var agentMsgs = [{ bot:true, text:"Hi! I\u2019m Kyron. What can I help you with?" }];
-function loadAgent(){
-  if(agentOff) return;
-  agentError = false;
-  agentOff = onValue(ref(db, "habaModel"), function(snap){
-    var m = snap.val();
-    if(m) agentModel = { net:JSON.parse(m.net), replies:JSON.parse(m.replies) };
-    else agentError = true;
-    if(S.view === "agent") render();
-  }, function(){ agentError = true; agentOff = null; if(S.view === "agent") render(); });
+// To offer another model, add it here with its id in functions/kyron.js.
+var AGENT_MODELS = [{ name:"Kyron 1 Beta", id:"habaModel" }, { name:"Kyron 2 Preview", id:"kyron2" }], agentPick = 0;
+document.addEventListener("change", function(e){
+  if(e.target.id !== "agentPick") return;
+  agentPick = Number(e.target.value); render();
+});
+// Kyron can look through public posts that the feed has already loaded.
+// Friends-only, ghost, blocked and muted posts are never used.
+function agentTopic(text){
+  var m = text.match(/(?:what(?:\u2019s|'s| is| are)? (?:people|everyone|anyone) (?:saying|posting) (?:about|on)|(?:find|show|search)(?: me)? posts? (?:about|on|for)|search for|posts? (?:about|on)|anything (?:about|on)) +(.+)/i);
+  return m ? m[1].replace(/[?!.]+$/, "").trim() : "";
 }
-function agentReply(model, text){
-  var unsure = "I\u2019m not sure about that yet. Try asking another way.";
-  // Very short greetings are too little for the model to read.
-  if(/^\W*(hi|hey|hello)\W*$/i.test(text)) return "Hi! I\u2019m Kyron. What can I help you with?";
-  if(/^\W*(bye|goodbye)\W*$/i.test(text)) return "Bye! Chat soon.";
-  var net = model.net, x = new Array(net.sizes[0]).fill(0), total = 0, known = 0;
-  (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).forEach(function(w){
-    var t = " " + w + " ";
-    for(var i = 0; i < t.length - 2; i++){
-      var k = t.slice(i, i + 3);
-      total++;
-      if(Object.prototype.hasOwnProperty.call(net.inputLookup, k)){ x[net.inputLookup[k]] = 1; known++; }
-    }
-  });
-  if(!total || known / total < 0.6) return unsure;
-  net.layers.slice(1).forEach(function(l){
-    x = l.weights.map(function(row, n){
-      var sum = l.biases[n];
-      for(var i = 0; i < x.length; i++) sum += row[i] * x[i];
-      return 1 / (1 + Math.exp(-sum));
-    });
-  });
-  var best = null, score = 0;
-  Object.keys(net.outputLookup).forEach(function(k){
-    var v = x[net.outputLookup[k]];
-    if(v > score){ score = v; best = k; }
-  });
-  return score < (known === total ? 0.2 : 0.5) ? unsure : model.replies[Number(best.slice(1))];
+function agentCanUse(p){ return !!p && !!p.text && visible(p) && !p.expiresAt && p.audience !== "friends" && !S.mine.mute[p.uid]; }
+function agentSearch(topic){
+  var words = function(t){ return String(t).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []; };
+  var terms = words(topic).filter(function(w){ return !/^(the|a|an|on|in|of|and|to|haba)$/.test(w); });
+  if(!terms.length) return [];
+  return allPosts().filter(function(p){
+    if(!agentCanUse(p)) return false;
+    var all = words(p.text);
+    return terms.every(function(t){ return all.some(function(w){ return t.length > 2 ? w.indexOf(t) === 0 : w === t; }); });
+  }).slice(0, 3).map(function(p){ return p.id; });
+}
+function agentPosts(ids){
+  return ids.map(function(id){
+    var p = S.posts[id];
+    if(!agentCanUse(p)) return "";
+    var t = p.text.length > 140 ? p.text.slice(0, 140) + "\u2026" : p.text;
+    return '<button data-act="thread" data-id="' + esc(id) + '" style="display:block;width:100%;text-align:left;margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--bg);border:1px solid var(--rule)">' + esc(t) + '</button>';
+  }).join("");
 }
 function askAgent(){
   var el = document.getElementById("agentText"), text = el ? el.value.trim() : "";
-  if(!text || !agentModel) return;
+  if(!text) return;
+  if(agentMsgs.some(function(m){ return m.thinking; })) return;
   el.value = "";
-  agentMsgs.push({ text:text }, { bot:true, text:agentReply(agentModel, text) });
+  var topic = agentTopic(text), found = topic ? agentSearch(topic) : [];
+  var msg = { bot:true, thinking:true, text:"Thinking\u2026" };
+  agentMsgs.push({ text:text }, msg);
   render();
+  function done(reply){
+    if(agentMsgs.indexOf(msg) < 0) return;
+    msg.thinking = false; msg.text = reply; msg.posts = found;
+    if(S.view === "agent") render();
+  }
+  // Post search stays on the phone: it needs no model, only the posts already loaded.
+  if(topic){
+    done(found.length ? "Here are recent posts about \u201c" + topic + "\u201d:"
+      : "I couldn\u2019t find recent posts about \u201c" + topic + "\u201d.");
+    return;
+  }
+  httpsCallable(getFunctions(), "askKyron", { timeout:120000 })({ model:AGENT_MODELS[agentPick].id, text:text })
+    .then(function(res){ done(res.data.reply); })
+    .catch(function(){ done("I couldn\u2019t connect. Check your internet and try again."); });
 }
 function kyronLogo(size){
   return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 392 358" fill="currentColor" aria-hidden="true"><path d="M7 12L2 20 0 27V158L4 167 10 173 19 177H29L39 173 139 114 155 106 158 103 164 101 165 99 174 95 177 92 190 86 191 84 222 66 247 53 255 47H258L262 50V55L157 175 146 180H71L59 186 8 245 2 255 0 261V273L2 280 13 293 23 298 30 299 41 298 51 293 66 278 68 274 96 243 105 231 138 195 146 191 156 190 168 195 179 206 181 210 240 276 242 280 260 299 275 318 297 341 308 348 315 350 316 352 332 356 388 357 391 355V352L240 179 249 167 286 126 288 122 391 5 390 1 327 0 302 5 301 7H298L278 18 268 25 188 70 185 73 169 81 166 84 131 103 123 109 96 123H86L77 119 70 113 66 107 64 101V26L59 14 46 3 31 0 18 3Z"/></svg>';
 }
 function agentView(){
   var fresh = agentMsgs.length === 1;
-  return '<div style="display:flex;flex-direction:column;gap:8px;padding:12px 16px 140px">'
+  return '<div style="display:flex;flex-direction:column;gap:8px;padding:12px 16px 180px">'
     + (fresh ? '<div aria-hidden="true" style="height:55vh;display:flex;align-items:center;justify-content:center;opacity:.1">' + kyronLogo(130) + '</div>'
     : agentMsgs.slice(1).map(function(m){
-        return '<div style="max-width:80%;padding:10px 14px;border-radius:18px;white-space:pre-wrap;overflow-wrap:anywhere;'
-          + (m.bot ? 'align-self:flex-start;background:var(--soft)' : 'align-self:flex-end;background:#1745ff;color:#fff') + '">' + esc(m.text) + '</div>';
+        return '<div' + (m.thinking ? ' role="status" class="muted"' : '') + ' style="max-width:80%;padding:10px 14px;border-radius:18px;white-space:pre-wrap;overflow-wrap:anywhere;'
+          + (m.bot ? 'align-self:flex-start;background:var(--soft)' : 'align-self:flex-end;background:#1745ff;color:#fff') + '">' + esc(m.text) + agentPosts(m.posts || []) + '</div>';
       }).join(""))
-    + (agentError ? '<p class="muted">Kyron couldn\u2019t load. Go back and try again.</p>' : !agentModel ? '<p class="muted">Loading\u2026</p>' : '')
     + '</div>'
     + '<div style="position:fixed;left:0;right:0;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:5;display:flex;justify-content:center;padding:0 14px;pointer-events:none">'
-    + '<div style="pointer-events:auto;display:flex;align-items:center;gap:8px;width:100%;max-width:560px;background:var(--bg);border:1px solid var(--rule);border-radius:32px;padding:6px 6px 6px 20px;box-shadow:0 8px 28px rgba(16,24,40,.16)">'
-    + '<input id="agentText" maxlength="200" placeholder="Message Kyron" aria-label="Message" autocomplete="off" style="flex:1;min-width:0;border:0;background:transparent;color:inherit;font:inherit;outline:0;padding:8px 0">'
+    + '<div style="pointer-events:auto;width:100%;max-width:560px;background:var(--bg);border:1px solid var(--rule);border-radius:28px;padding:10px 8px 8px 18px;box-shadow:0 8px 28px rgba(16,24,40,.16)">'
+    + '<input id="agentText" maxlength="200" placeholder="Message Kyron" aria-label="Message" autocomplete="off" style="display:block;width:100%;border:0;background:transparent;color:inherit;font:inherit;outline:0;padding:4px 0 10px">'
+    + '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">'
+    + '<select id="agentPick" aria-label="Model" style="margin-left:-6px;height:36px;border:0;border-radius:18px;padding:0 10px;background:var(--soft);color:inherit;font:inherit;font-size:14px;font-weight:700">'
+    + AGENT_MODELS.map(function(m, i){ return '<option value="' + i + '"' + (i === agentPick ? ' selected' : '') + '>' + esc(m.name) + '</option>'; }).join("")
+    + '</select>'
     + '<button data-act="askagent" aria-label="Send" style="flex:none;width:44px;height:44px;border-radius:50%;background:#1745ff;color:#fff;display:flex;align-items:center;justify-content:center">'
     + '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>'
-    + '</div></div>';
+    + '</div></div></div>';
 }
 function header(){
   if(S.view === "agent"){
@@ -2803,7 +2814,7 @@ document.addEventListener("click", function(e){
   if(el.classList.contains("sheetwrap") && e.target !== el) return;
   var act = el.dataset.act, uid = el.dataset.uid, id = el.dataset.id;
   if(act === "buybadge") buyBadge();
-  else if(act === "agent"){ loadAgent(); go("agent"); }
+  else if(act === "agent") go("agent");
   else if(act === "askagent") askAgent();
   else if(act === "agentnew"){ agentMsgs.length = 1; render(); }
   else if(act === "settings"){ S.drawer = false; go("settings"); }

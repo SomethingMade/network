@@ -324,7 +324,10 @@ main.wrap{min-height:80vh}
 .au-field:focus-within{border-color:var(--accent)}
 .au-field span{display:block;font-size:12px;font-weight:600;color:var(--mute)}
 .au-field input{width:100%;border:0;background:none;color:var(--ink);font:inherit;font-size:16px;outline:0;padding:3px 0}
-.au-show{display:block;margin-left:auto;font-size:13px;font-weight:600;color:var(--accent);padding:2px 0}
+.au-pw{position:relative;margin-bottom:10px}.au-pw .au-field{margin:0;padding-right:58px}
+.au-eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:50%;color:var(--mute)}
+.au-eye .slash{display:none}.au-eye[aria-pressed="true"]{color:var(--accent)}.au-eye[aria-pressed="true"] .slash{display:inline}
+.au-forgot{display:block;margin-left:auto;font-size:14px;font-weight:600;color:var(--accent);padding:6px 2px}
 .au-go,.au-google{width:100%;border-radius:999px;padding:14px;font-weight:700;font-size:16px}
 .au-go{background:#1745ff;color:#fff;margin-top:8px}
 .au-google{border:1px solid var(--rule)}
@@ -501,6 +504,22 @@ body,button,input,textarea,select{font-family:Figtree,-apple-system,"Segoe UI",R
 @keyframes cardIn{from{opacity:0;transform:translateX(24px) rotate(1deg)}}
 @media(prefers-reduced-motion:reduce){.splash svg,.logo.spin svg,.shuffled .post{animation:none}}
 
+.photoask{display:flex;align-items:center;gap:6px;width:max-content;margin:-58px auto 6px;padding:6px 10px 6px 8px;border-radius:999px;background:var(--bg);box-shadow:0 2px 12px rgba(0,0,0,.18)}
+.photoask button{display:flex;align-items:center;gap:10px;min-height:36px;color:var(--ink)}
+.photoask img{width:36px;height:36px;border-radius:50%;object-fit:cover}
+.viewer .vtrack{height:100%;margin-top:0}
+.viewer .vslide{position:relative}.viewer .vslide video{width:100%;height:calc(100% - 64px - env(safe-area-inset-bottom,0px));max-height:none;align-self:flex-start;object-fit:contain}
+.viewer .vc.vfull{left:0;right:0;bottom:0;height:calc(64px + env(safe-area-inset-bottom,0px));padding:0 12px env(safe-area-inset-bottom,0px);gap:10px;border-radius:0;background:#000;font-size:15px}
+.viewer .vfull button{min-width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800}
+.viewer .vfull .seek{position:absolute;left:0;right:0;top:-14px;width:100%;flex:none}.viewer .vgap{flex:1}
+.viewer .vbar{left:0;right:0;bottom:calc(76px + env(safe-area-inset-bottom,0px));align-items:stretch;gap:12px;padding:0 13px}
+.viewer .vbar button{flex-direction:row;justify-content:center;gap:7px;filter:none;font-size:14px}.viewer .vbar svg{width:22px;height:22px}
+.vfrom{align-self:flex-start;background:rgba(0,0,0,.45);border-radius:10px;padding:5px 10px;font-size:13px}
+.vwho{display:flex;align-items:center;gap:12px;text-shadow:0 1px 3px #000}.vwho img{width:40px;height:40px;border-radius:50%;object-fit:cover}
+.viewer .vwho button{flex-direction:column;align-items:flex-start;gap:0;min-width:0;min-height:40px}.vwho small{font-size:13px;opacity:.8}
+.viewer .vwho .vfollow{margin-left:auto;justify-content:center;align-items:center;padding:0 18px;border-radius:999px;background:rgba(0,0,0,.45);font-weight:700}
+.vacts{display:flex;gap:6px}.viewer .vacts button{min-width:44px;height:44px;border-radius:999px;background:rgba(0,0,0,.45)}
+.viewer .vacts .wide{flex:1}.vacts i{display:flex;font-style:normal}
 </style>
 </head>
 <body>
@@ -512,6 +531,8 @@ import { getAuth, onAuthStateChanged, signInWithEmailAndPassword,
   from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { query as dbQuery, orderByChild, equalTo, limitToLast, getDatabase, ref, onValue, push, set, remove, update, serverTimestamp, increment }
   from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
+import { getFunctions, httpsCallable }
+  from "https://www.gstatic.com/firebasejs/10.8.1/firebase-functions.js";
 import { getStorage, ref as sref, uploadBytes, getDownloadURL }
   from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
 
@@ -706,12 +727,20 @@ var viewerEl = null;
 function paintViewerBar(){
   var bar = viewerEl && viewerEl.querySelector(".vbar"); if(!bar) return;
   var id = S.viewer.slice(0, S.viewer.lastIndexOf(":")), p = S.posts[id] || {};
-  function b(act, label, ic, x){ return '<button data-act="' + act + '" data-id="' + esc(id) + '" aria-label="' + label + '">' + ic + '<span>' + (countOf(x) || "") + '</span></button>'; }
-  var liked = !!(p.likes && p.likes[me()]), reposted = !!(p.reposts && p.reposts[me()]);
-  bar.innerHTML = b("like", "Like", '<i class="' + (liked ? "on" : "") + '">' + icon("heart",24,liked) + '</i>', p.likes)
-    + b("vreply", "Reply", icon("reply",24), p.replies)
-    + b("repost", "Repost", '<i class="' + (reposted ? "green" : "") + '">' + icon("repost",24) + '</i>', p.reposts)
-    + b("share", "Share", icon("send",24), p.shares);
+  function b(act, label, ic, x, cls){ return '<button class="' + (cls || "") + '" data-act="' + act + '" data-id="' + esc(id) + '" aria-label="' + label + '">' + ic + (countOf(x) ? '<span>' + countOf(x) + '</span>' : "") + '</button>'; }
+  var liked = !!(p.likes && p.likes[me()]), reposted = !!(p.reposts && p.reposts[me()]), saved = !!(p.bookmarks && p.bookmarks[me()]);
+  var u = prof(p.uid) || {}, who = ' data-act="vprofile" data-uid="' + esc(p.uid || "") + '"';
+  bar.innerHTML = (p.community ? '<div class="vfrom">From <b>' + esc(p.community) + '</b></div>' : "")
+    + '<div class="vwho">' + (u.photo ? '<img' + who + ' src="' + esc(u.photo) + '" alt="">' : "")
+    + '<button' + who + '><b>' + esc(nameOf(p.uid)) + ' ' + badge(p.uid, 16) + '</b><small>@' + esc(userOf(p.uid)) + '</small></button>'
+    + (p.uid !== me() ? '<button class="vfollow" data-act="follow" data-uid="' + esc(p.uid) + '">' + (amFollowing(p.uid) ? "Following" : "Follow") + '</button>' : "") + '</div>'
+    + '<div class="vacts">'
+    + b("vreply", "Reply", icon("areply",22), p.replies, "wide")
+    + b("repost", "Repost", '<i class="' + (reposted ? "green" : "") + '">' + icon("arepost",22) + '</i>', p.reposts, "wide")
+    + b("like", "Like", '<i class="' + (liked ? "on" : "") + '">' + icon("alike",22,liked) + '</i>', p.likes, "wide")
+    + b("bookmark", "Save", '<i class="' + (saved ? "saved" : "") + '">' + icon("asave",22,saved) + '</i>')
+    + b("share", "Share", icon("ashare",22))
+    + '</div>';
 }
 function syncViewer(){
   if(viewerEl && viewerEl.dataset.key !== S.viewer){ viewerEl.remove(); viewerEl = null; }
@@ -724,10 +753,10 @@ function syncViewer(){
   el.className = "viewer"; el.dataset.key = S.viewer;
   el.innerHTML = '<div class="vtrack">' + list.map(function(m){
       return '<div class="vslide">' + (m.type === "video"
-        ? '<video src="' + esc(m.url) + '" playsinline preload="metadata"></video>' + videoBar()
+        ? '<video src="' + esc(m.url) + '" playsinline loop preload="metadata"></video>' + viewerControls()
         : '<img src="' + esc(m.url) + '" alt="">') + '</div>';
     }).join("") + '</div>'
-    + '<button class="vclose" data-act="closeviewer" aria-label="Close">' + icon("close",24) + '</button>'
+    + '<button class="vclose" data-act="closeviewer" aria-label="Back">' + icon("back",24) + '</button>'
     + (list.length > 1 ? '<span class="vcount">' + (start + 1) + " / " + list.length + '</span>' : "")
     + '<button class="vclose vmore" data-act="vmore" aria-label="More options">' + icon("dots",24) + '</button>'
     + '<div class="vmenu" hidden><button data-act="vreply" data-id="' + esc(S.viewer.slice(0, cutAt)) + '">View post</button><button data-act="vopen">Open original</button></div>'
@@ -736,10 +765,15 @@ function syncViewer(){
   paintViewerBar();
   var track = el.firstChild;
   track.scrollLeft = start * track.clientWidth;
+  track.querySelectorAll("video").forEach(function(v){
+    v.addEventListener("loadedmetadata", function(){ v.style.objectFit = v.videoHeight > v.videoWidth ? "cover" : "contain"; });
+  });
+  var first = track.children[start] && track.children[start].querySelector("video");
+  if(first) first.play().catch(function(){});
   track.addEventListener("scroll", function(){
     var i = Math.round(track.scrollLeft / (track.clientWidth || 1));
     var c = el.querySelector(".vcount"); if(c) c.textContent = (i + 1) + " / " + list.length;
-    track.querySelectorAll("video").forEach(function(v){ if(v.parentNode !== track.children[i]) v.pause(); });
+    track.querySelectorAll("video").forEach(function(v){ if(v.parentNode !== track.children[i]) v.pause(); else if(v.paused && !v.dataset.stopped) v.play().catch(function(){}); });
   }, { passive:true });
 }
 // GIF search (KLIPY). Paste your app key here.
@@ -1211,6 +1245,39 @@ function syncComposer(){
 }
 document.addEventListener("input", function(e){ if(e.target.id === "chatText"){ chatDrafts[S.chatUid] = e.target.value; syncComposer(); }
   if(e.target.id in draft){ draft[e.target.id] = e.target.value; syncComposer(); } });
+// Blue badge: same Yoco checkout as Haba Messenger. The server sets the price and grants the badge.
+var buying = false, premOff = null;
+function watchBadge(){
+  if(premOff) return;
+  var uid = me();
+  premOff = onValue(ref(db, "users/" + uid + "/paidVerifiedAt"), function(snap){
+    if(!snap.exists()) return;
+    setTimeout(function(){ if(premOff){ premOff(); premOff = null; } }, 0);
+    if(me() !== uid) return;
+    if(S.profiles[uid]) S.profiles[uid].paidVerifiedAt = snap.val();
+    buying = false; toast("You\u2019re verified"); render();
+  });
+}
+function buyBadge(){
+  if(buying) return;
+  if(!navigator.onLine){ toast("You\u2019re offline"); return; }
+  // Opened during the tap so popup blockers allow it
+  var win = window.open("about:blank", "_blank");
+  if(win) win.opener = null;
+  buying = true; render();
+  httpsCallable(getFunctions(), "createVerifiedBadgeCheckout")({}).then(function(res){
+    var url = res && res.data && res.data.url;
+    if(typeof url !== "string" || url.indexOf("https://") !== 0) throw new Error("No checkout URL");
+    watchBadge();
+    if(win && !win.closed) win.location.href = url; else location.href = url;
+    setTimeout(function(){ buying = false; render(); }, 5000);
+  }).catch(function(err){
+    console.error("badge checkout failed", err);
+    if(win) win.close();
+    buying = false; render();
+    toast(err && err.code === "functions/already-exists" ? "You\u2019re already verified." : "Couldn\u2019t start the payment. Please try again.");
+  });
+}
 function settingsView(){
   function line(label, inner){ return '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--rule)"><span>' + label + '</span>' + inner + '</div>'; }
   function pill(k, v, label){
@@ -1237,6 +1304,10 @@ function settingsView(){
     + link("messages","Messages")
     + '<button data-act="tab" data-tab="saved" style="display:block;width:100%;text-align:left;padding:14px 16px;border-bottom:1px solid var(--rule)">Saved posts</button>'
     + '<button data-act="tab" data-tab="liked" style="display:block;width:100%;text-align:left;padding:14px 16px;border-bottom:1px solid var(--rule)">Liked posts</button>'
+    + title("Verified badge") + (mp.isBusinessAccount ? note("Your business account already has a badge.")
+      : mp.paidVerifiedAt ? note("You\u2019re verified " + badge(me(), 16))
+      : note("Get the blue badge next to your name across Haba. R19.99, once-off. Secure payment by Yoco.")
+        + link("buybadge", buying ? "Opening secure checkout\u2026" : "<b>Get verified \u00B7 R19.99</b>"))
     + title("Privacy") + line("New posts go to friends only", toggle("friendsDefault"))
     + title("Lists, muted and blocked") + (lists || note("Nothing here yet. Use a post\u2019s menu to mute, block or add to a list."))
     + title("Appearance") + line("Theme", '<span style="display:flex;gap:6px">' + pill("theme","system","Auto") + pill("theme","light","Light") + pill("theme","dark","Dark") + '</span>')
@@ -1251,7 +1322,81 @@ function settingsView(){
       + line("Reposts", toggle("n_repost")) + line("Quotes", toggle("n_quote")) + line("New followers", toggle("n_follow")) + line("Tags (in app only)", toggle("n_mention")) : "")
     + title("More") + link("invite","Invite friends") + link("clearcache","Clear cached data") + link("signout","Sign out"));
 }
+// Kyron: the model trained by trainHabaModel, run here on the phone.
+var agentModel = null, agentOff = null, agentError = false;
+var agentMsgs = [{ bot:true, text:"Hi! I\u2019m Kyron. What can I help you with?" }];
+function loadAgent(){
+  if(agentOff) return;
+  agentError = false;
+  agentOff = onValue(ref(db, "habaModel"), function(snap){
+    var m = snap.val();
+    if(m) agentModel = { net:JSON.parse(m.net), replies:JSON.parse(m.replies) };
+    else agentError = true;
+    if(S.view === "agent") render();
+  }, function(){ agentError = true; agentOff = null; if(S.view === "agent") render(); });
+}
+function agentReply(model, text){
+  var unsure = "I\u2019m not sure about that yet. Try asking another way.";
+  // Very short greetings are too little for the model to read.
+  if(/^\W*(hi|hey|hello)\W*$/i.test(text)) return "Hi! I\u2019m Kyron. What can I help you with?";
+  if(/^\W*(bye|goodbye)\W*$/i.test(text)) return "Bye! Chat soon.";
+  var net = model.net, x = new Array(net.sizes[0]).fill(0), total = 0, known = 0;
+  (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).forEach(function(w){
+    var t = " " + w + " ";
+    for(var i = 0; i < t.length - 2; i++){
+      var k = t.slice(i, i + 3);
+      total++;
+      if(Object.prototype.hasOwnProperty.call(net.inputLookup, k)){ x[net.inputLookup[k]] = 1; known++; }
+    }
+  });
+  if(!total || known / total < 0.6) return unsure;
+  net.layers.slice(1).forEach(function(l){
+    x = l.weights.map(function(row, n){
+      var sum = l.biases[n];
+      for(var i = 0; i < x.length; i++) sum += row[i] * x[i];
+      return 1 / (1 + Math.exp(-sum));
+    });
+  });
+  var best = null, score = 0;
+  Object.keys(net.outputLookup).forEach(function(k){
+    var v = x[net.outputLookup[k]];
+    if(v > score){ score = v; best = k; }
+  });
+  return score < (known === total ? 0.2 : 0.5) ? unsure : model.replies[Number(best.slice(1))];
+}
+function askAgent(){
+  var el = document.getElementById("agentText"), text = el ? el.value.trim() : "";
+  if(!text || !agentModel) return;
+  el.value = "";
+  agentMsgs.push({ text:text }, { bot:true, text:agentReply(agentModel, text) });
+  render();
+}
+function kyronLogo(size){
+  return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 392 358" fill="currentColor" aria-hidden="true"><path d="M7 12L2 20 0 27V158L4 167 10 173 19 177H29L39 173 139 114 155 106 158 103 164 101 165 99 174 95 177 92 190 86 191 84 222 66 247 53 255 47H258L262 50V55L157 175 146 180H71L59 186 8 245 2 255 0 261V273L2 280 13 293 23 298 30 299 41 298 51 293 66 278 68 274 96 243 105 231 138 195 146 191 156 190 168 195 179 206 181 210 240 276 242 280 260 299 275 318 297 341 308 348 315 350 316 352 332 356 388 357 391 355V352L240 179 249 167 286 126 288 122 391 5 390 1 327 0 302 5 301 7H298L278 18 268 25 188 70 185 73 169 81 166 84 131 103 123 109 96 123H86L77 119 70 113 66 107 64 101V26L59 14 46 3 31 0 18 3Z"/></svg>';
+}
+function agentView(){
+  var fresh = agentMsgs.length === 1;
+  return '<div style="display:flex;flex-direction:column;gap:8px;padding:12px 16px 140px">'
+    + (fresh ? '<div aria-hidden="true" style="height:55vh;display:flex;align-items:center;justify-content:center;opacity:.1">' + kyronLogo(130) + '</div>'
+    : agentMsgs.slice(1).map(function(m){
+        return '<div style="max-width:80%;padding:10px 14px;border-radius:18px;white-space:pre-wrap;overflow-wrap:anywhere;'
+          + (m.bot ? 'align-self:flex-start;background:var(--soft)' : 'align-self:flex-end;background:#1745ff;color:#fff') + '">' + esc(m.text) + '</div>';
+      }).join(""))
+    + (agentError ? '<p class="muted">Kyron couldn\u2019t load. Go back and try again.</p>' : !agentModel ? '<p class="muted">Loading\u2026</p>' : '')
+    + '</div>'
+    + '<div style="position:fixed;left:0;right:0;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:5;display:flex;justify-content:center;padding:0 14px;pointer-events:none">'
+    + '<div style="pointer-events:auto;display:flex;align-items:center;gap:8px;width:100%;max-width:560px;background:var(--bg);border:1px solid var(--rule);border-radius:32px;padding:6px 6px 6px 20px;box-shadow:0 8px 28px rgba(16,24,40,.16)">'
+    + '<input id="agentText" maxlength="200" placeholder="Message Kyron" aria-label="Message" autocomplete="off" style="flex:1;min-width:0;border:0;background:transparent;color:inherit;font:inherit;outline:0;padding:8px 0">'
+    + '<button data-act="askagent" aria-label="Send" style="flex:none;width:44px;height:44px;border-radius:50%;background:#1745ff;color:#fff;display:flex;align-items:center;justify-content:center">'
+    + '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>'
+    + '</div></div>';
+}
 function header(){
+  if(S.view === "agent"){
+    return '<header class="top"><div class="topbar"><button class="iconbtn" data-act="goback" aria-label="Back">' + icon("back",24) + '</button>'
+      + '<b style="font-size:19px">Kyron</b>'
+      + '<button class="iconbtn" data-act="agentnew" aria-label="New chat">' + icon("pencil",22) + '</button></div></header>';
+  }
   if(S.view === "thread"){
     var tp = S.posts[S.threadId] || {}, views = countOf((S.postViews || {})[S.threadId]);
     return '<header class="top"><div class="topbar"><button class="iconbtn" data-act="goback" aria-label="Back">' + icon("back",26) + '</button>'
@@ -1306,7 +1451,7 @@ function header(){
   return '<header class="top"><div class="topbar">'
     + '<button class="iconbtn" data-act="drawer" aria-label="Menu">' + icon("menu",24) + '</button>'
     + '<button class="logo" data-act="home" aria-label="Home">' + logo(32) + '</button>'
-    + '<span style="width:36px" aria-hidden="true"></span>'
+    + ('<button class="iconbtn" data-act="agent" aria-label="Kyron" style="width:36px">' + kyronLogo(24) + '</button>')
     + '</div>' + sub + '</header>';
 }
 var PLAY_URL = "https://play.google.com/store/apps/details?id=haba.app.feed.com";
@@ -1601,6 +1746,19 @@ function threadView(){
     + '<button data-act="sendreply" aria-label="Send">' + icon("send",22) + '</button></div></div>';
 }
 // Custom video controls and seek bar.
+var VI = {
+  play:'<path d="M7 4l13 8-13 8z"/>', pause:'<path d="M7 4h3v16H7zM14 4h3v16h-3z"/>',
+  sound:'<path d="M4 9h3l5-4v14l-5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18.5 6.500a8 8 0 0 1 0 11" fill="none"/>',
+  mute:'<path d="M4 9h3l5-4v14l-5-4H4z"/><path d="M16 9l6 6M22 9l-6 6" fill="none"/>',
+  pip:'<path d="M5 9V4h15v16h-5M4 20l8-8M6 12h6v6" fill="none"/>' };
+function vi(n){ return '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + VI[n] + '</svg>'; }
+function viewerControls(){
+  return '<div class="vc vfull"><input type="range" class="seek" min="0" max="1000" value="0" aria-label="Seek">'
+    + '<button type="button" data-vc="play" aria-label="Play or pause">' + vi("play") + '</button><span class="vt">-0:00</span><span class="vd" hidden></span><span class="vgap"></span>'
+    + '<button type="button" data-vc="speed" aria-label="Playback speed">1x</button>'
+    + '<button type="button" data-vc="mute" aria-label="Mute or unmute">' + vi("sound") + '</button>'
+    + (document.pictureInPictureEnabled ? '<button type="button" data-vc="pip" aria-label="Picture in picture">' + vi("pip") + '</button>' : "") + '</div>';
+}
 function videoBar(){
   return '<div class="vc"><button type="button" data-vc="play" aria-label="Play or pause">\u25B6</button><span class="vt">0:00</span>'
     + '<input type="range" class="seek" min="0" max="1000" value="0" aria-label="Seek">'
@@ -1613,6 +1771,14 @@ function paintVideo(v){
   seek.value = part * 1000; seek.style.setProperty("--p", part * 100 + "%");
   bar.querySelector(".vt").textContent = clock(v.currentTime);
   bar.querySelector(".vd").textContent = clock(v.duration);
+  if(bar.classList.contains("vfull")){
+    bar.querySelector(".vt").textContent = "-" + clock((v.duration || 0) - v.currentTime);
+    [["play", v.paused ? "play" : "pause"], ["mute", v.muted ? "mute" : "sound"]].forEach(function(x){
+      var btn = bar.querySelector('[data-vc="' + x[0] + '"]');
+      if(btn.dataset.ic !== x[1]){ btn.dataset.ic = x[1]; btn.innerHTML = vi(x[1]); }
+    });
+    return;
+  }
   bar.querySelector('[data-vc="play"]').textContent = v.paused ? "\u25B6" : "\u275A\u275A";
   bar.querySelector('[data-vc="mute"]').textContent = v.muted ? "\uD83D\uDD07" : "\uD83D\uDD0A";
 }
@@ -1629,6 +1795,8 @@ document.addEventListener("click", function(e){
     e.stopPropagation();
     var v = b.closest(".vc").parentNode.querySelector("video");
     if(b.dataset.vc === "play") toggleVideo(v);
+    else if(b.dataset.vc === "speed"){ v.playbackRate = v.playbackRate === 1 ? 1.5 : v.playbackRate === 1.5 ? 2 : 1; b.textContent = v.playbackRate + "x"; }
+    else if(b.dataset.vc === "pip"){ if(v.requestPictureInPicture) v.requestPictureInPicture().catch(function(){}); }
     else { v.muted = !v.muted; if(v.closest(".post")){ soundOn = !v.muted; paintSound(); } }
   } else if(e.target.tagName === "VIDEO" && e.target.parentNode.querySelector(".vc")) toggleVideo(e.target);
 }, true);
@@ -1971,7 +2139,33 @@ function dayLabel(at){
 }
 // A chat message that is only a KLIPY link is shown as the GIF itself.
 function isGif(t){ return /^https:\/\/static\d*\.klipy\.com\/\S+$/.test(t || ""); }
-function msgBody(t){ return isGif(t) ? '<img class="msggif" src="' + esc(t) + '" alt="GIF" onload="if(innerHeight+scrollY>document.body.scrollHeight-this.height-80)scrollTo(0,document.body.scrollHeight)">' : esc(t); }
+function msgBody(t){ return isGif(t) || isPhoto(t) ? '<img class="msggif" src="' + esc(t) + '" alt="' + (isGif(t) ? "GIF" : "Photo") + '" onload="if(innerHeight+scrollY>document.body.scrollHeight-this.height-80)scrollTo(0,document.body.scrollHeight)">' : esc(t); }
+function isPhoto(t){ return /^https:\/\/firebasestorage\.googleapis\.com\/\S*microblog%2F\S*$/.test(t || ""); }
+var pendingPhoto = null;
+function askPhoto(file){
+  if(!file || file.type.indexOf("image/") !== 0 || !S.chatUid) return;
+  dropPhoto();
+  pendingPhoto = { file:file, to:S.chatUid, url:URL.createObjectURL(file), busy:false };
+  render();
+}
+function dropPhoto(){ if(pendingPhoto){ URL.revokeObjectURL(pendingPhoto.url); pendingPhoto = null; } }
+function sendPhoto(){
+  var p = pendingPhoto, mine = me();
+  if(!p || p.busy) return;
+  p.busy = true; render();
+  var path = "microblog/" + mine + "/" + Date.now() + "_chat_" + (p.file.name || "photo.png");
+  shrink(p.file).then(function(f){ return uploadBytes(sref(storage, path), f, { cacheControl:CACHE, contentType:p.file.type }); })
+    .then(function(snap){ return getDownloadURL(snap.ref); })
+    .then(function(url){
+      if(pendingPhoto !== p || me() !== mine) return;
+      dropPhoto(); sendMsg(p.to, url); render();
+    }).catch(function(){ p.busy = false; toast("Photo not sent. Try again."); render(); });
+}
+document.addEventListener("paste", function(e){
+  if(e.target.id !== "chatText" || !e.clipboardData) return;
+  var item = Array.prototype.find.call(e.clipboardData.items || [], function(i){ return i.type.indexOf("image/") === 0; });
+  if(item){ e.preventDefault(); askPhoto(item.getAsFile()); }
+});
 function chatView(){
   var msgs = Object.keys(S.chatMsgs).map(function(id){
     var m = S.chatMsgs[id]; m.id = id; return m;
@@ -1991,15 +2185,20 @@ function chatView(){
     var meta = sending[m.id] ? "Sending\u2026" : last ? new Date(at).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" }) : "";
     return day + '<div class="msg ' + (mine ? "mine" : "theirs") + (first ? " first" : "") + (last ? " last" : "") + '">'
       + (mine ? "" : '<span class="msgav">' + (last ? avatar(S.chatUid, 28, null, null, false) : "") + '</span>')
-      + '<div class="bubble ' + (mine ? "me" : "them") + (isGif(m.text) ? " gifonly" : "") + '">' + msgBody(m.text) + '</div></div>'
+      + '<div class="bubble ' + (mine ? "me" : "them") + (isGif(m.text) || isPhoto(m.text) ? " gifonly" : "") + '">' + msgBody(m.text) + '</div></div>'
       + (meta ? '<div class="msgmeta ' + (mine ? "mine" : "theirs") + '">' + meta + '</div>' : '');
   }).join("") + unsent.map(function(x, i){
     return x.to !== S.chatUid ? "" : '<div class="bubble me">' + msgBody(x.text)
       + '<button class="msgfail" data-act="retrymsg" data-i="' + i + '">Not sent. Tap to retry</button></div>';
   }).join("") + '</div>';
-  h += '<div class="chatbar"><div class="in">'
+  h += '<div class="chatbar">';
+  if(pendingPhoto && pendingPhoto.to === S.chatUid)
+    h += '<div class="photoask"><button data-act="photosend"><img src="' + pendingPhoto.url + '" alt=""><b>' + (pendingPhoto.busy ? "Sending\u2026" : "Send photo?") + '</b></button>'
+      + '<button data-act="photodrop" aria-label="Cancel photo">' + icon("close",18) + '</button></div>';
+  h += '<div class="in">'
     + '<textarea id="chatText" rows="1" maxlength="1000" placeholder="Message @'
     + esc(userOf(S.chatUid)) + '\u2026"></textarea>'
+    + '<button class="chatgif" data-act="cphoto" aria-label="Send a photo">' + icon("image",22) + '</button>'
     + '<button class="chatgif" data-act="cgif" aria-label="Send a GIF"><b class="giftag">GIF</b></button>'
     + '<button class="send" data-act="sendmsg" aria-label="Send message">' + icon("send",24) + '</button></div></div>';
   return h;
@@ -2097,9 +2296,9 @@ function authView(){
     + '<p>' + (inn ? "Log in with your Haba account." : "Create your Haba account to start posting.") + '</p></div>'
     + '<div class="au-sheet"><div class="au-switch">' + tab(inn, "Log in") + tab(!inn, "Sign up") + '</div>'
     + '<label class="au-field"><span>Email</span><input id="authEmail" type="email" autocomplete="email" autocapitalize="none" placeholder="you@example.com"></label>'
-    + '<label class="au-field"><span>Password</span><input id="authPass" type="password" autocomplete="' + (inn ? "current-password" : "new-password") + '" placeholder="' + (inn ? "Your password" : "At least 6 characters") + '"></label>'
-    + '<button type="button" class="au-show" data-show="authPass">Show password</button>'
-    + (inn ? '<button type="button" class="au-show" data-act="forgot">Forgot password?</button>' : '')
+    + '<div class="au-pw"><label class="au-field"><span>Password</span><input id="authPass" type="password" autocomplete="' + (inn ? "current-password" : "new-password") + '" placeholder="' + (inn ? "Your password" : "At least 6 characters") + '"></label>'
+    + '<button type="button" class="au-eye" data-show="authPass" aria-label="Show password" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/></svg></button></div>'
+    + (inn ? '<button type="button" class="au-forgot" data-act="forgot">Forgot password?</button>' : '')
     + '<p class="err" id="authErr" role="alert"></p>'
     + '<button class="au-go" data-act="authsubmit">' + (inn ? "Log in" : "Create account") + '</button>'
     + '<div class="au-or">or</div>'
@@ -2111,7 +2310,8 @@ document.addEventListener("click", function(e){
   if(!input) return;
   var hidden = input.type === "password";
   input.type = hidden ? "text" : "password";
-  btn.textContent = hidden ? "Hide password" : "Show password";
+  btn.setAttribute("aria-pressed", String(hidden));
+  btn.setAttribute("aria-label", hidden ? "Hide password" : "Show password");
 });
 ["load","error"].forEach(function(type){
   document.addEventListener(type, function(e){ if(e.target.tagName === "IMG") e.target.dataset.ok = "1"; }, true);
@@ -2384,11 +2584,12 @@ function draw(){
   else if(S.view === "messages") body = messagesView();
   else if(S.view === "chat") body = chatView();
   else if(S.view === "settings") body = settingsView();
+  else if(S.view === "agent") body = agentView();
   else if(S.view === "people") body = peopleView();
   paint(header() + '<main class="wrap">' + body + '</main>'
     + postSheet() + bottomNav() + drawer() + composerView() + musicSheet()
     + (S.editing ? profileForm(false) : ""));
-  if(S.view === "chat") window.scrollTo(0, document.body.scrollHeight);
+  if(S.view === "chat" || S.view === "agent") window.scrollTo(0, document.body.scrollHeight);
 }
 var subs = [], chatOff = null;
 // Posts are fetched in slices, never all at once. Sources: "recent", "u:<uid>" (one person) and "p:<id>" (one post).
@@ -2601,7 +2802,11 @@ document.addEventListener("click", function(e){
   if(!el) return;
   if(el.classList.contains("sheetwrap") && e.target !== el) return;
   var act = el.dataset.act, uid = el.dataset.uid, id = el.dataset.id;
-  if(act === "settings"){ S.drawer = false; go("settings"); }
+  if(act === "buybadge") buyBadge();
+  else if(act === "agent"){ loadAgent(); go("agent"); }
+  else if(act === "askagent") askAgent();
+  else if(act === "agentnew"){ agentMsgs.length = 1; render(); }
+  else if(act === "settings"){ S.drawer = false; go("settings"); }
   else if(act === "people"){ S.drawer = false; S.profileUid = uid; S.peopleMode = el.dataset.mode; go("people"); }
   else if(act === "goback"){ if(stack.length) history.back(); else go("feed"); }
   else if(act === "pref"){ var v = el.dataset.v; setPref(el.dataset.k, v === "true" ? true : v === "false" ? false : v); render(); if(el.dataset.k === "notify" || el.dataset.k.indexOf("n_") === 0) syncPush(); }
@@ -2783,6 +2988,7 @@ document.addEventListener("click", function(e){
     S.viewer = null; S.threadId = id; S.replyFile = null; S.replyGifUrl = null; S.music = null; S.showAct = false; go("thread");
     var rb = document.getElementById("replyText"); if(rb) rb.focus();
   }
+  else if(act === "vprofile"){ S.viewer = null; S.profileUid = uid; go("profile"); }
   else if(act === "closeviewer"){ S.viewer = null; render(); }
   else if(act === "dropfile"){ var gone = S.files.splice(+el.dataset.i, 1)[0]; if(gone) URL.revokeObjectURL(gone.url); render(); }
   else if(act === "gif") openGifs(false);
@@ -2797,6 +3003,13 @@ document.addEventListener("click", function(e){
   else if(act === "post") submitPost();
   else if(act === "sendreply") submitReply();
   else if(act === "sendmsg") submitMsg();
+  else if(act === "cphoto"){
+    var pick = document.createElement("input"); pick.type = "file"; pick.accept = "image/*";
+    pick.onchange = function(){ askPhoto(pick.files[0]); };
+    pick.click();
+  }
+  else if(act === "photosend") sendPhoto();
+  else if(act === "photodrop"){ dropPhoto(); render(); }
   else if(act === "retrymsg"){ var x = unsent.splice(+el.dataset.i, 1)[0]; if(x) sendMsg(x.to, x.text); render(); }
   else if(act === "forgot"){
     var addr = val("authEmail").trim();
@@ -2841,6 +3054,7 @@ document.addEventListener("keydown", function(e){
   if(e.target.id === "replyText" && !e.shiftKey){ e.preventDefault(); submitReply(); }
   if(e.target.id === "chatText" && !e.shiftKey){ e.preventDefault(); submitMsg(); }
   if(e.target.id === "authPass") submitAuth();
+  if(e.target.id === "agentText"){ e.preventDefault(); askAgent(); }
 });
 document.addEventListener("change", function(e){
   if((e.target.id === "replyImg" || e.target.id === "replyGif") && e.target.files.length){
@@ -2977,7 +3191,7 @@ function sendMsg(to, text){
   var mine = me(), mp = myProf() || {};
   var r = push(ref(db, "microblog/dms/" + [mine, to].sort().join("_") + "/messages"));
   sending[r.key] = true;
-  var preview = isGif(text) ? "GIF" : text;
+  var preview = isGif(text) ? "GIF" : isPhoto(text) ? "Photo" : text;
   set(r, { uid:mine, name:mp.name || "", text:text, at:serverTimestamp() }).then(function(){
     delete sending[r.key];
     var now = Date.now();

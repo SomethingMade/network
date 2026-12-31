@@ -520,6 +520,11 @@ body,button,input,textarea,select{font-family:Figtree,-apple-system,"Segoe UI",R
 .viewer .vwho .vfollow{margin-left:auto;justify-content:center;align-items:center;padding:0 18px;border-radius:999px;background:rgba(0,0,0,.45);font-weight:700}
 .vacts{display:flex;gap:6px}.viewer .vacts button{min-width:44px;height:44px;border-radius:999px;background:rgba(0,0,0,.45)}
 .viewer .vacts .wide{flex:1}.vacts i{display:flex;font-style:normal}
+.kdots{display:flex;gap:5px;align-items:center;height:21px}
+.kdots i{width:8px;height:8px;border-radius:50%;background:currentColor;animation:kdot 1.2s infinite ease-in-out}
+.kdots i:nth-child(2){animation-delay:.15s}.kdots i:nth-child(3){animation-delay:.3s}
+@keyframes kdot{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-5px);opacity:1}}
+@media(prefers-reduced-motion:reduce){.kdots i{animation:none}}
 </style>
 </head>
 <body>
@@ -1325,7 +1330,7 @@ function settingsView(){
 // Kyron: the model trained by trainHabaModel, run in the cloud by the askKyron function.
 var agentMsgs = [{ bot:true, text:"Hi! I\u2019m Kyron. What can I help you with?" }];
 // To offer another model, add it here with its id in functions/kyron.js.
-var AGENT_MODELS = [{ name:"Kyron 1 Beta", id:"habaModel" }, { name:"Kyron 2 Preview", id:"kyron2" }], agentPick = 0;
+var AGENT_MODELS = [{ name:"Kyron 1 Beta", id:"habaModel" }, { name:"Kyron 2 Preview", id:"kyron2" }], agentPick = 1;
 document.addEventListener("change", function(e){
   if(e.target.id !== "agentPick") return;
   agentPick = Number(e.target.value); render();
@@ -1355,14 +1360,70 @@ function agentPosts(ids){
     return '<button data-act="thread" data-id="' + esc(id) + '" style="display:block;width:100%;text-align:left;margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--bg);border:1px solid var(--rule)">' + esc(t) + '</button>';
   }).join("");
 }
-function askAgent(){
-  var el = document.getElementById("agentText"), text = el ? el.value.trim() : "";
+// Action buttons under each Kyron reply.
+var KYRON_ICONS = {
+  copy:'<rect x="4" y="8" width="12" height="12" rx="3"/><path d="M8 5a2 2 0 0 1 2-1h7a3 3 0 0 1 3 3v7a2 2 0 0 1-1 2"/>',
+  share:'<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.5M8.2 13.2l7.6 4.5"/>',
+  up:'<path d="M7 10v10H4V10zM7 10l4-7c2 0 3 1.500 2.500 3.500L13 9h6a2 2 0 0 1 2 2.300l-1.300 7A2 2 0 0 1 17.700 20H7"/>',
+  down:'<path d="M17 14V4h3v10zM17 14l-4 7c-2 0-3-1.500-2.500-3.500L11 15H5a2 2 0 0 1-2-2.300l1.300-7A2 2 0 0 1 6.300 4H17"/>',
+  speak:'<path d="M11 5 6 9H3v6h3l5 4zM15.500 9a4 4 0 0 1 0 6M18.500 6a8 8 0 0 1 0 12"/>',
+  again:'<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>' };
+function agentActions(m, i){
+  if(!m.q || m.thinking) return "";
+  var btn = function(k, label, on){
+    return '<button class="iconbtn" data-act="kyronact" data-k="' + k + '" data-id="' + i + '" aria-label="' + label + '"'
+      + (on === undefined ? '' : ' aria-pressed="' + on + '"') + ' style="width:40px;height:36px">'
+      + '<svg width="19" height="19" viewBox="0 0 24 24" fill="' + (on ? "currentColor" : "none") + '" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+      + KYRON_ICONS[k] + '</svg></button>';
+  };
+  return '<div class="muted" style="display:flex;align-self:flex-start;margin-top:-4px">'
+    + btn("copy", "Copy") + btn("share", "Share") + btn("up", "Good reply", m.vote === "up")
+    + btn("down", "Bad reply", m.vote === "down") + btn("speak", "Read aloud") + btn("again", "Try again") + '</div>';
+}
+function agentStopSpeech(){ if(window.speechSynthesis) speechSynthesis.cancel(); }
+function agentCopy(text){
+  if(!navigator.clipboard){ toast("Copying isn\u2019t available here"); return; }
+  navigator.clipboard.writeText(text).then(function(){ toast("Copied"); })
+    .catch(function(){ toast("Couldn\u2019t copy"); });
+}
+function agentFeedback(m, vote){
+  if(!me()) return;
+  var old = m.vote;
+  m.vote = old === vote ? null : vote;
+  if(!m.fid) m.fid = push(ref(getDatabase(), "kyronFeedback/" + me())).key;
+  var at = ref(getDatabase(), "kyronFeedback/" + me() + "/" + m.fid);
+  render();
+  (m.vote ? set(at, { q:m.q, a:m.text.slice(0, 500), model:m.model, vote:m.vote, at:serverTimestamp() }) : remove(at))
+    .then(function(){ if(m.vote) toast("Thanks for the feedback"); })
+    .catch(function(){ m.vote = old; render(); toast("Couldn\u2019t save your feedback"); });
+}
+function agentAct(k, i){
+  var m = agentMsgs[i];
+  if(!m || !m.q || m.thinking) return;
+  if(k === "copy") agentCopy(m.text);
+  else if(k === "share"){
+    if(!navigator.share) agentCopy(m.text);
+    else navigator.share({ text:m.text }).catch(function(e){ if(e.name !== "AbortError") agentCopy(m.text); });
+  }
+  else if(k === "up" || k === "down") agentFeedback(m, k);
+  else if(k === "speak"){
+    if(!window.speechSynthesis){ toast("Read aloud isn\u2019t available here"); return; }
+    if(speechSynthesis.speaking){ agentStopSpeech(); return; }
+    var say = new SpeechSynthesisUtterance(m.text); say.lang = "en-ZA";
+    speechSynthesis.speak(say);
+  }
+  else if(k === "again") askAgent(m);
+}
+function askAgent(redo){
+  var el = document.getElementById("agentText"), text = redo ? redo.q : el ? el.value.trim() : "";
   if(!text) return;
   if(agentMsgs.some(function(m){ return m.thinking; })) return;
-  el.value = "";
+  agentStopSpeech();
+  if(!redo) el.value = "";
   var topic = agentTopic(text), found = topic ? agentSearch(topic) : [];
-  var msg = { bot:true, thinking:true, text:"Thinking\u2026" };
-  agentMsgs.push({ text:text }, msg);
+  var msg = { bot:true, thinking:true, text:"Thinking\u2026", q:text, model:AGENT_MODELS[agentPick].id };
+  if(redo) agentMsgs[agentMsgs.indexOf(redo)] = msg;    // replace that reply in place
+  else agentMsgs.push({ text:text }, msg);
   render();
   function done(reply){
     if(agentMsgs.indexOf(msg) < 0) return;
@@ -1386,9 +1447,9 @@ function agentView(){
   var fresh = agentMsgs.length === 1;
   return '<div style="display:flex;flex-direction:column;gap:8px;padding:12px 16px 180px">'
     + (fresh ? '<div aria-hidden="true" style="height:55vh;display:flex;align-items:center;justify-content:center;opacity:.1">' + kyronLogo(130) + '</div>'
-    : agentMsgs.slice(1).map(function(m){
+    : agentMsgs.slice(1).map(function(m, n){
         return '<div' + (m.thinking ? ' role="status" class="muted"' : '') + ' style="max-width:80%;padding:10px 14px;border-radius:18px;white-space:pre-wrap;overflow-wrap:anywhere;'
-          + (m.bot ? 'align-self:flex-start;background:var(--soft)' : 'align-self:flex-end;background:#1745ff;color:#fff') + '">' + esc(m.text) + agentPosts(m.posts || []) + '</div>';
+          + (m.bot ? 'align-self:flex-start;background:var(--soft)' : 'align-self:flex-end;background:#1745ff;color:#fff') + '">' + (m.thinking ? '<span class="kdots" role="img" aria-label="Kyron is thinking"><i></i><i></i><i></i></span>' : esc(m.text) + agentPosts(m.posts || [])) + '</div>' + agentActions(m, n + 1);
       }).join(""))
     + '</div>'
     + '<div style="position:fixed;left:0;right:0;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:5;display:flex;justify-content:center;padding:0 14px;pointer-events:none">'
@@ -2816,7 +2877,8 @@ document.addEventListener("click", function(e){
   if(act === "buybadge") buyBadge();
   else if(act === "agent") go("agent");
   else if(act === "askagent") askAgent();
-  else if(act === "agentnew"){ agentMsgs.length = 1; render(); }
+  else if(act === "kyronact") agentAct(el.dataset.k, Number(id));
+  else if(act === "agentnew"){ agentStopSpeech(); agentMsgs.length = 1; render(); }
   else if(act === "settings"){ S.drawer = false; go("settings"); }
   else if(act === "people"){ S.drawer = false; S.profileUid = uid; S.peopleMode = el.dataset.mode; go("people"); }
   else if(act === "goback"){ if(stack.length) history.back(); else go("feed"); }

@@ -1330,7 +1330,7 @@ function settingsView(){
 // Kyron: the model trained by trainHabaModel, run in the cloud by the askKyron function.
 var agentMsgs = [{ bot:true, text:"Hi! I\u2019m Kyron. What can I help you with?" }];
 // To offer another model, add it here with its id in functions/kyron.js.
-var AGENT_MODELS = [{ name:"Kyron 1 Beta", id:"habaModel" }, { name:"Kyron 2 Preview", id:"kyron2" }], agentPick = 1;
+var AGENT_MODELS = [{ name:"Kyron 1 Beta", id:"habaModel" }, { name:"Kyron 2 Preview", id:"kyron2" }, { name:"Kyron 3 Preview", id:"kyron3" }], agentPick = 1;
 document.addEventListener("change", function(e){
   if(e.target.id !== "agentPick") return;
   agentPick = Number(e.target.value); render();
@@ -1414,14 +1414,24 @@ function agentAct(k, i){
   }
   else if(k === "again") askAgent(m);
 }
-function askAgent(redo){
-  var el = document.getElementById("agentText"), text = redo ? redo.q : el ? el.value.trim() : "";
+// Open Kyron with a post's caption as the prompt. The server takes up to 200 characters.
+function askPost(id){
+  var p = S.posts[id], cap = p && p.text ? String(p.text).replace(/\s+/g, " ").trim() : "";
+  if(!cap) return;
+  if(agentMsgs.some(function(m){ return m.thinking; })){ toast("Kyron is still replying"); return; }
+  if(cap.length > 200) cap = cap.slice(0, 200).replace(/[\uD800-\uDBFF]$/, "");
+  go("agent");
+  askAgent(null, cap);
+}
+function askAgent(redo, prompt){
+  var el = document.getElementById("agentText"), text = prompt || (redo ? redo.q : el ? el.value.trim() : "");
+  var fromPost = !!(prompt || (redo && redo.fromPost));   // a caption is never treated as a post search
   if(!text) return;
   if(agentMsgs.some(function(m){ return m.thinking; })) return;
   agentStopSpeech();
-  if(!redo) el.value = "";
-  var topic = agentTopic(text), found = topic ? agentSearch(topic) : [];
-  var msg = { bot:true, thinking:true, text:"Thinking\u2026", q:text, model:AGENT_MODELS[agentPick].id };
+  if(!redo && !prompt) el.value = "";
+  var topic = fromPost ? "" : agentTopic(text), found = topic ? agentSearch(topic) : [];
+  var msg = { bot:true, thinking:true, text:"Thinking\u2026", q:text, fromPost:fromPost, model:AGENT_MODELS[agentPick].id };
   if(redo) agentMsgs[agentMsgs.indexOf(redo)] = msg;    // replace that reply in place
   else agentMsgs.push({ text:text }, msg);
   render();
@@ -1633,6 +1643,7 @@ function actionRow(id, rid, o, card){
     + tbtn(replyAct, id, rid, "Reply", icon("areply",21) + (rid ? "" : n(o.replies)))
     + tbtn(rid ? "rrepost" : "repost", id, rid, "Repost", '<span class="' + (has(o.reposts) ? "green" : "") + '">' + icon("arepost",21) + n(o.reposts) + '</span>')
     + tbtn("share", id, rid, "Share", icon("ashare",21))
+    + (!rid && o.text ? tbtn("kpost", id, rid, "Ask Kyron", kyronLogo(20)) : "")
     + (rid || card ? "" : tbtn(replyAct, id, rid, "Views", icon("views",21) + n((S.postViews || {})[id])))
     + tbtn(rid ? "rbookmark" : "bookmark", id, rid, "Save", '<span class="' + (has(o.bookmarks) ? "saved" : "") + '">' + icon("asave",21,has(o.bookmarks)) + '</span>')
     + '</div>';
@@ -1680,7 +1691,8 @@ function postSheet(){
       + '<div class="sn"><button class="pill" data-act="report" ' + i + (S.reason ? "" : " disabled style=\"opacity:.5\"") + '>Submit report</button></div>';
   } else {
     var other = p.uid !== me();
-    h = (other ? sheetItem("frown", "Not interested in this post", "skip", i) + '<hr>'
+    h = (p.text ? '<button class="si" data-act="kpost" ' + i + '>' + kyronLogo(24) + '<span>Ask Kyron</span></button><hr>' : "")
+      + (other ? sheetItem("frown", "Not interested in this post", "skip", i) + '<hr>'
         + sheetItem("useradd", (amFollowing(p.uid) ? "Unfollow " : "Follow ") + at, "follow", u)
         + sheetItem("listadd", "Add/remove from Lists", "lists")
         + sheetItem("muteuser", (S.mine.mute[p.uid] ? "Unmute " : "Mute ") + at, "mute", u)
@@ -2877,6 +2889,7 @@ document.addEventListener("click", function(e){
   if(act === "buybadge") buyBadge();
   else if(act === "agent") go("agent");
   else if(act === "askagent") askAgent();
+  else if(act === "kpost") askPost(id);
   else if(act === "kyronact") agentAct(el.dataset.k, Number(id));
   else if(act === "agentnew"){ agentStopSpeech(); agentMsgs.length = 1; render(); }
   else if(act === "settings"){ S.drawer = false; go("settings"); }
